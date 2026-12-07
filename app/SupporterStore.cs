@@ -22,8 +22,8 @@ public sealed record SupporterPurchaseResult(
 /// - Unpackaged (local build / GitHub release): never crashes; guides the user cleanly to Microsoft Store.
 public sealed class SupporterStore
 {
-    /// Official Partner Center durable Add-on Store ID for "Sonor Supporter" ($2.99 lifetime).
-    public const string SupporterAddOnStoreId = "9P8K01RKGCRG";
+    /// Official Partner Center durable Add-on Store ID for "Sonor Supporter" ($2.99 lifetime, Product ID: sonor_supporter).
+    public const string SupporterAddOnStoreId = "9PD1QZTL4831";
     public const string SupporterPriceDisplay = "$2.99";
     public const string StoreProductUrl = "ms-windows-store://pdp/?productid=9NKGLJC028NH";
 
