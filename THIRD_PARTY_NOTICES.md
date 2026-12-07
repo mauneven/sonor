@@ -1,6 +1,6 @@
 # Third-Party Open-Source Notices
 
-Melode is open-source software licensed under the [MIT License](LICENSE) and makes use of the following open-source libraries and runtimes. We gratefully acknowledge their authors and contributors:
+Sonor is open-source software licensed under the [MIT License](LICENSE) and makes use of the following open-source libraries and runtimes. We gratefully acknowledge their authors and contributors:
 
 ## .NET & Windows App SDK (`app/`)
 - **Microsoft Windows App SDK / WinUI 3** (`Microsoft.WindowsAppSDK`) — MIT License / Microsoft Software License Terms  

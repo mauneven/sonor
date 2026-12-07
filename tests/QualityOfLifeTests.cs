@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
-using Melode;
+using Sonor;
 using Xunit;
 
-namespace Melode.Tests;
+namespace Sonor.Tests;
 
 public class QualityOfLifeTests
 {
@@ -398,7 +398,7 @@ public class QualityOfLifeTests
             DurationSecs: 180,
             RecentTracks: recent);
 
-        var tempFile = Path.Combine(Path.GetTempPath(), $"melode_state_test_{Guid.NewGuid():N}.json");
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sonor_state_test_{Guid.NewGuid():N}.json");
         try
         {
             PlaybackStateStore.Save(state, tempFile);
@@ -418,7 +418,7 @@ public class QualityOfLifeTests
     [Fact]
     public void CoreBridge_AllDllImportExportsExistInNativeLibrary()
     {
-        var dllPath = Path.Combine(AppContext.BaseDirectory, "melode_core.dll");
+        var dllPath = Path.Combine(AppContext.BaseDirectory, "sonor_core.dll");
         if (!File.Exists(dllPath))
             return;
 
@@ -435,7 +435,7 @@ public class QualityOfLifeTests
             foreach (var m in methods)
             {
                 var attr = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Runtime.InteropServices.DllImportAttribute>(m);
-                if (attr is null || !string.Equals(attr.Value, "melode_core.dll", StringComparison.OrdinalIgnoreCase))
+                if (attr is null || !string.Equals(attr.Value, "sonor_core.dll", StringComparison.OrdinalIgnoreCase))
                     continue;
                 var exportName = string.IsNullOrEmpty(attr.EntryPoint) ? m.Name : attr.EntryPoint;
                 checkedCount++;

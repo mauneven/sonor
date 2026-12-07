@@ -2,7 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation;
 
-namespace Melode;
+namespace Sonor;
 
 /// Lightweight left-to-right wrapping layout panel for multi-artist link rows.
 public sealed class FlowWrapPanel : Panel

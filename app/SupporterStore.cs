@@ -1,7 +1,7 @@
 using Windows.Services.Store;
 using WinRT.Interop;
 
-namespace Melode;
+namespace Sonor;
 
 public enum SupporterPurchaseOutcome
 {
@@ -17,12 +17,12 @@ public sealed record SupporterPurchaseResult(
     string? Message = null
 );
 
-/// Manages the optional one-time lifetime "Melode Supporter" ($2.99) Microsoft Store durable add-on.
+/// Manages the optional one-time lifetime "Sonor Supporter" ($2.99) Microsoft Store durable add-on.
 /// - Packaged (Microsoft Store MSIX): verifies & purchases natively via Windows.Services.Store.StoreContext.
 /// - Unpackaged (local build / GitHub release): never crashes; guides the user cleanly to Microsoft Store.
 public sealed class SupporterStore
 {
-    /// Official Partner Center durable Add-on Store ID for "Melode Supporter" ($2.99 lifetime).
+    /// Official Partner Center durable Add-on Store ID for "Sonor Supporter" ($2.99 lifetime).
     public const string SupporterAddOnStoreId = "9P8K01RKGCRG";
     public const string SupporterPriceDisplay = "$2.99";
     public const string StoreProductUrl = "ms-windows-store://pdp/?productid=9NKGLJC028NH";
@@ -107,7 +107,7 @@ public sealed class SupporterStore
         }
     }
 
-    /// Launches the native Microsoft Store one-time purchase dialog for Melode Supporter ($2.99).
+    /// Launches the native Microsoft Store one-time purchase dialog for Sonor Supporter ($2.99).
     public async Task<SupporterPurchaseResult> PurchaseAsync(IntPtr ownerHwnd)
     {
         if (!HasPackageIdentity())

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Window
-    x:Class="Melode.PremiumAudioWindow"
+    x:Class="Sonor.PremiumAudioWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Melode Audio Host">
+    Title="Sonor Audio Host">
     <Grid Width="480" Height="360">
         <WebView2 x:Name="AudioWebView" Width="480" Height="360" />
     </Grid>

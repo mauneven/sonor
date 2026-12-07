@@ -30,7 +30,7 @@ struct CoreContext {
 static CORE: OnceLock<CoreContext> = OnceLock::new();
 
 fn settings_file_path() -> Option<PathBuf> {
-    ProjectDirs::from("com", "melode", "Melode")
+    ProjectDirs::from("com", "sonor", "Sonor")
         .map(|dirs| dirs.data_local_dir().join("settings.json"))
 }
 
@@ -135,26 +135,26 @@ unsafe fn from_c_str(ptr: *const c_char) -> String {
 }
 
 #[no_mangle]
-pub extern "C" fn melode_init() {
+pub extern "C" fn sonor_init() {
     ffi_guard_void(|| {
         let _ = ctx();
     });
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_free_string(ptr: *mut c_char) {
+pub unsafe extern "C" fn sonor_free_string(ptr: *mut c_char) {
     if !ptr.is_null() {
         let _ = CString::from_raw(ptr);
     }
 }
 
 #[no_mangle]
-pub extern "C" fn melode_get_settings() -> *mut c_char {
+pub extern "C" fn sonor_get_settings() -> *mut c_char {
     ffi_guard(|| Ok(current_settings()))
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_set_settings(json_ptr: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn sonor_set_settings(json_ptr: *const c_char) -> *mut c_char {
     let raw = from_c_str(json_ptr);
     ffi_guard(move || match serde_json::from_str::<AppSettings>(&raw) {
         Ok(s) => {
@@ -169,7 +169,7 @@ pub unsafe extern "C" fn melode_set_settings(json_ptr: *const c_char) -> *mut c_
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_search(
+pub unsafe extern "C" fn sonor_search(
     query: *const c_char,
     filter: *const c_char,
 ) -> *mut c_char {
@@ -190,7 +190,7 @@ pub unsafe extern "C" fn melode_search(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_search_suggestions(query: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn sonor_search_suggestions(query: *const c_char) -> *mut c_char {
     let q = from_c_str(query);
     ffi_guard(move || {
         let c = ctx();
@@ -206,7 +206,7 @@ pub unsafe extern "C" fn melode_search_suggestions(query: *const c_char) -> *mut
 }
 
 #[no_mangle]
-pub extern "C" fn melode_get_home() -> *mut c_char {
+pub extern "C" fn sonor_get_home() -> *mut c_char {
     ffi_guard(|| {
         let c = ctx();
         let sess = current_session();
@@ -216,7 +216,7 @@ pub extern "C" fn melode_get_home() -> *mut c_char {
 }
 
 #[no_mangle]
-pub extern "C" fn melode_get_explore() -> *mut c_char {
+pub extern "C" fn sonor_get_explore() -> *mut c_char {
     ffi_guard(|| {
         let c = ctx();
         let sess = current_session();
@@ -226,7 +226,7 @@ pub extern "C" fn melode_get_explore() -> *mut c_char {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_browse(
+pub unsafe extern "C" fn sonor_browse(
     browse_id: *const c_char,
     params: *const c_char,
 ) -> *mut c_char {
@@ -248,7 +248,7 @@ pub unsafe extern "C" fn melode_browse(
 }
 
 #[no_mangle]
-pub extern "C" fn melode_get_library() -> *mut c_char {
+pub extern "C" fn sonor_get_library() -> *mut c_char {
     ffi_guard(|| {
         let c = ctx();
         let sess = current_session();
@@ -258,7 +258,7 @@ pub extern "C" fn melode_get_library() -> *mut c_char {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_get_collection(browse_id: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn sonor_get_collection(browse_id: *const c_char) -> *mut c_char {
     let bid = from_c_str(browse_id);
     ffi_guard(move || {
         let c = ctx();
@@ -274,7 +274,7 @@ pub unsafe extern "C" fn melode_get_collection(browse_id: *const c_char) -> *mut
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_get_artist(
+pub unsafe extern "C" fn sonor_get_artist(
     browse_id: *const c_char,
     fallback_name: *const c_char,
 ) -> *mut c_char {
@@ -295,7 +295,7 @@ pub unsafe extern "C" fn melode_get_artist(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_resolve_album(
+pub unsafe extern "C" fn sonor_resolve_album(
     video_id: *const c_char,
     title: *const c_char,
     artist: *const c_char,
@@ -323,7 +323,7 @@ pub unsafe extern "C" fn melode_resolve_album(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_create_playlist(
+pub unsafe extern "C" fn sonor_create_playlist(
     title: *const c_char,
     description: *const c_char,
     privacy: *const c_char,
@@ -347,7 +347,7 @@ pub unsafe extern "C" fn melode_create_playlist(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_add_to_playlist(
+pub unsafe extern "C" fn sonor_add_to_playlist(
     playlist_id: *const c_char,
     video_id: *const c_char,
 ) -> *mut c_char {
@@ -369,7 +369,7 @@ pub unsafe extern "C" fn melode_add_to_playlist(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_remove_from_playlist(
+pub unsafe extern "C" fn sonor_remove_from_playlist(
     playlist_id: *const c_char,
     video_id: *const c_char,
     set_video_id: *const c_char,
@@ -394,7 +394,7 @@ pub unsafe extern "C" fn melode_remove_from_playlist(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_edit_playlist(
+pub unsafe extern "C" fn sonor_edit_playlist(
     playlist_id: *const c_char,
     title: *const c_char,
     description: *const c_char,
@@ -419,7 +419,7 @@ pub unsafe extern "C" fn melode_edit_playlist(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_delete_playlist(playlist_id: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn sonor_delete_playlist(playlist_id: *const c_char) -> *mut c_char {
     let pid = from_c_str(playlist_id);
     ffi_guard(move || {
         let c = ctx();
@@ -436,7 +436,7 @@ pub unsafe extern "C" fn melode_delete_playlist(playlist_id: *const c_char) -> *
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_rate_song(video_id: *const c_char, like: bool) -> *mut c_char {
+pub unsafe extern "C" fn sonor_rate_song(video_id: *const c_char, like: bool) -> *mut c_char {
     let vid = from_c_str(video_id);
     ffi_guard(move || {
         let c = ctx();
@@ -454,7 +454,7 @@ pub unsafe extern "C" fn melode_rate_song(video_id: *const c_char, like: bool) -
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_rate_playlist(playlist_id: *const c_char, like: bool) -> *mut c_char {
+pub unsafe extern "C" fn sonor_rate_playlist(playlist_id: *const c_char, like: bool) -> *mut c_char {
     let pid = from_c_str(playlist_id);
     ffi_guard(move || {
         let c = ctx();
@@ -472,7 +472,7 @@ pub unsafe extern "C" fn melode_rate_playlist(playlist_id: *const c_char, like: 
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_set_playlist_thumbnail(
+pub unsafe extern "C" fn sonor_set_playlist_thumbnail(
     playlist_id: *const c_char,
     image_path: *const c_char,
 ) -> *mut c_char {
@@ -494,7 +494,7 @@ pub unsafe extern "C" fn melode_set_playlist_thumbnail(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_play(video_id: *const c_char, duration_hint: f64) -> *mut c_char {
+pub unsafe extern "C" fn sonor_play(video_id: *const c_char, duration_hint: f64) -> *mut c_char {
     let vid = from_c_str(video_id);
     ffi_guard(move || {
         let c = ctx();
@@ -550,7 +550,7 @@ pub unsafe extern "C" fn melode_play(video_id: *const c_char, duration_hint: f64
 
 /// Non-blocking single-track volatile RAM preload for the next queued song (0 disk writes).
 #[no_mangle]
-pub unsafe extern "C" fn melode_preload(video_id: *const c_char) {
+pub unsafe extern "C" fn sonor_preload(video_id: *const c_char) {
     let vid = from_c_str(video_id);
     ffi_guard_void(move || {
         if vid.trim().is_empty() {
@@ -579,7 +579,7 @@ pub unsafe extern "C" fn melode_preload(video_id: *const c_char) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_get_up_next(video_id: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn sonor_get_up_next(video_id: *const c_char) -> *mut c_char {
     let vid = from_c_str(video_id);
     ffi_guard(move || {
         let c = ctx();
@@ -595,7 +595,7 @@ pub unsafe extern "C" fn melode_get_up_next(video_id: *const c_char) -> *mut c_c
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_get_lyrics(
+pub unsafe extern "C" fn sonor_get_lyrics(
     video_id: *const c_char,
     title: *const c_char,
     artist: *const c_char,
@@ -623,37 +623,37 @@ pub unsafe extern "C" fn melode_get_lyrics(
 }
 
 #[no_mangle]
-pub extern "C" fn melode_playback_state() -> *mut c_char {
+pub extern "C" fn sonor_playback_state() -> *mut c_char {
     ffi_guard(|| Ok(ctx().audio.snapshot()))
 }
 
 #[no_mangle]
-pub extern "C" fn melode_pause() {
+pub extern "C" fn sonor_pause() {
     ffi_guard_void(|| ctx().audio.pause());
 }
 
 #[no_mangle]
-pub extern "C" fn melode_resume() {
+pub extern "C" fn sonor_resume() {
     ffi_guard_void(|| ctx().audio.play());
 }
 
 #[no_mangle]
-pub extern "C" fn melode_stop() {
+pub extern "C" fn sonor_stop() {
     ffi_guard_void(|| ctx().audio.stop());
 }
 
 #[no_mangle]
-pub extern "C" fn melode_seek(seconds: f64) {
+pub extern "C" fn sonor_seek(seconds: f64) {
     ffi_guard_void(|| ctx().audio.seek(seconds));
 }
 
 #[no_mangle]
-pub extern "C" fn melode_set_volume(volume: f32) {
+pub extern "C" fn sonor_set_volume(volume: f32) {
     ffi_guard_void(|| ctx().audio.set_volume(volume));
 }
 
 #[no_mangle]
-pub extern "C" fn melode_get_account() -> *mut c_char {
+pub extern "C" fn sonor_get_account() -> *mut c_char {
     ffi_guard(|| {
         let sess = current_session();
         Ok(PublicAccountInfo::from(sess.as_ref()))
@@ -661,7 +661,7 @@ pub extern "C" fn melode_get_account() -> *mut c_char {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn melode_sign_in_cookies(cookie_header: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn sonor_sign_in_cookies(cookie_header: *const c_char) -> *mut c_char {
     let raw = from_c_str(cookie_header);
     ffi_guard(move || {
         let (cookie, sapisid) = auth::parse_cookie_header(&raw)?;
@@ -679,7 +679,7 @@ pub unsafe extern "C" fn melode_sign_in_cookies(cookie_header: *const c_char) ->
 }
 
 #[no_mangle]
-pub extern "C" fn melode_sign_out() {
+pub extern "C" fn sonor_sign_out() {
     ffi_guard_void(|| {
         ctx().audio.clear_preload();
         auth::clear_saved_session();
@@ -690,7 +690,7 @@ pub extern "C" fn melode_sign_out() {
 }
 
 #[no_mangle]
-pub extern "C" fn melode_get_session_cookies() -> *mut c_char {
+pub extern "C" fn sonor_get_session_cookies() -> *mut c_char {
     ffi_guard(|| Ok(current_session().map(|s| s.cookie).unwrap_or_default()))
 }
 
@@ -774,7 +774,7 @@ mod tests {
         assert!(!ptr.is_null());
         let json = unsafe {
             let s = CStr::from_ptr(ptr).to_string_lossy().into_owned();
-            melode_free_string(ptr);
+            sonor_free_string(ptr);
             s
         };
         assert!(json.contains(r#""ok":false"#), "Expected ok:false JSON, got {json}");

@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.Web.WebView2.Core;
 using Windows.Graphics;
 
-namespace Melode;
+namespace Sonor;
 
 public sealed partial class SignInWindow : Window
 {
@@ -20,7 +20,7 @@ public sealed partial class SignInWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
         AppWindow.Resize(new SizeInt32(520, 720));
-        var iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Melode.ico");
+        var iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Sonor.ico");
         if (System.IO.File.Exists(iconPath))
             AppWindow.SetIcon(iconPath);
 

@@ -1,6 +1,6 @@
 param(
     [string]$Version = "0.2.0.0",
-    [string]$OutPath = (Join-Path ([Environment]::GetFolderPath("Desktop")) "Melode-Setup-x64.msi")
+    [string]$OutPath = (Join-Path ([Environment]::GetFolderPath("Desktop")) "Sonor-Setup-x64.msi")
 )
 
 $ErrorActionPreference = "Stop"
@@ -10,26 +10,26 @@ $env:PATH = "$env:DOTNET_ROOT;$env:USERPROFILE\.dotnet\tools;$env:PATH"
 
 $repoRoot   = Split-Path -Parent $PSScriptRoot
 $releaseDir = Join-Path $repoRoot "app\bin\x64\Release\net8.0-windows10.0.22621.0\win-x64"
-$coreDll    = Join-Path $repoRoot "core\target\release\melode_core.dll"
-$iconPath   = Join-Path $repoRoot "app\Assets\Melode.ico"
-$wxsPath    = Join-Path $repoRoot "installer\Melode.wxs"
+$coreDll    = Join-Path $repoRoot "core\target\release\sonor_core.dll"
+$iconPath   = Join-Path $repoRoot "app\Assets\Sonor.ico"
+$wxsPath    = Join-Path $repoRoot "installer\Sonor.wxs"
 $licenseRtf = Join-Path $repoRoot "installer\License.rtf"
 $stageDir   = Join-Path $repoRoot "installer\obj\stage"
 
-if (-not (Test-Path (Join-Path $releaseDir "Melode.exe"))) {
-    throw "Release build not found at $releaseDir. Build app\Melode.csproj -c Release first."
+if (-not (Test-Path (Join-Path $releaseDir "Sonor.exe"))) {
+    throw "Release build not found at $releaseDir. Build app\Sonor.csproj -c Release first."
 }
 
 if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
 New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 
 # Stage clean self-contained payload (no debug symbols, caches, logs, Store Upload subdirs, or session files)
-$robocopyArgs = @($releaseDir, $stageDir, "/E", "/XD", "Melode.exe.WebView2", "Upload", "AppX", "/XF", "*.pdb", "*.log", "*.dpapi", "*.json.bak", "*.msix", "*.msixupload", "/NFL", "/NDL", "/NJH", "/NJS", "/NP")
+$robocopyArgs = @($releaseDir, $stageDir, "/E", "/XD", "Sonor.exe.WebView2", "Upload", "AppX", "/XF", "*.pdb", "*.log", "*.dpapi", "*.json.bak", "*.msix", "*.msixupload", "/NFL", "/NDL", "/NJH", "/NJS", "/NP")
 & robocopy @robocopyArgs | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed with exit code $LASTEXITCODE" }
 
 if (Test-Path $coreDll) {
-    Copy-Item -Force $coreDll (Join-Path $stageDir "melode_core.dll")
+    Copy-Item -Force $coreDll (Join-Path $stageDir "sonor_core.dll")
 }
 
 # Sanity check: zero secrets / session files / pdbs

@@ -7,6 +7,7 @@
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap desktop rescap">
 
+  <!-- Package/Identity/Name is permanently assigned by Microsoft Partner Center for Store product 9NKGLJC028NH and must remain unchanged when updating the display name to Sonor -->
   <Identity
     Name="mauneven.Melode"
     Publisher="CN=4F8BC4C4-B921-4352-9066-F624ADB45F66"
@@ -15,7 +16,7 @@
   <mp:PhoneIdentity PhoneProductId="d8a7a7c8-9a51-4a76-9f64-4a3d91b5f801" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>Melode</DisplayName>
+    <DisplayName>Sonor</DisplayName>
     <PublisherDisplayName>mauneven</PublisherDisplayName>
     <Logo>Assets\Store\StoreLogo.png</Logo>
   </Properties>
@@ -25,7 +26,7 @@
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
-  <!-- All 20 top Microsoft Store languages supported natively in Melode -->
+  <!-- All 20 top Microsoft Store languages supported natively in Sonor -->
   <Resources>
     <Resource Language="en-US" />
     <Resource Language="es-ES" />
@@ -54,7 +55,7 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="Melode"
+        DisplayName="Sonor"
         Description="Fast, native open-source Windows 11 music player built with WinUI 3 and Rust."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Store\Square150x150Logo.png"
@@ -63,8 +64,8 @@
         <uap:SplashScreen Image="Assets\Store\SplashScreen.png" BackgroundColor="#18181B" />
       </uap:VisualElements>
       <Extensions>
-        <desktop:Extension Category="windows.startupTask" Executable="Melode.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="MelodeStartupTask" Enabled="false" DisplayName="Melode" />
+        <desktop:Extension Category="windows.startupTask" Executable="Sonor.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="SonorStartupTask" Enabled="false" DisplayName="Sonor" />
         </desktop:Extension>
       </Extensions>
     </Application>

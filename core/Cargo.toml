@@ -1,12 +1,12 @@
 [package]
-name = "melode_core"
+name = "sonor_core"
 version = "0.2.0"
 edition = "2021"
-description = "Native Rust audio, InnerTube, synced lyrics, and DPAPI core engine for Melode"
+description = "Native Rust audio, InnerTube, synced lyrics, and DPAPI core engine for Sonor"
 license = "MIT"
 
 [lib]
-name = "melode_core"
+name = "sonor_core"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]

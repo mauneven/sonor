@@ -1,4 +1,4 @@
-namespace Melode;
+namespace Sonor;
 
 /// Pure, unit-testable helper for Windows system tray behavior and tooltip formatting.
 public static class TrayHelper
@@ -6,7 +6,7 @@ public static class TrayHelper
     /// Maximum character count for Win32 NOTIFYICONDATAW.szTip (128 UTF-16 code units incl. NUL).
     public const int MaxTooltipLength = 127;
 
-    /// Returns true when closing the main window should hide Melode to the system tray
+    /// Returns true when closing the main window should hide Sonor to the system tray
     /// instead of terminating the application.
     public static bool ShouldHideToTray(bool closeToTrayEnabled, bool isExplicitExit) =>
         closeToTrayEnabled && !isExplicitExit;
@@ -19,11 +19,11 @@ public static class TrayHelper
 
         string raw;
         if (string.IsNullOrEmpty(title))
-            raw = "Melode";
+            raw = "Sonor";
         else if (string.IsNullOrEmpty(artist))
-            raw = $"Melode — {title}";
+            raw = $"Sonor — {title}";
         else
-            raw = $"Melode — {title} · {artist}";
+            raw = $"Sonor — {title} · {artist}";
 
         if (raw.Length <= MaxTooltipLength)
             return raw;

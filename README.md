@@ -1,10 +1,10 @@
 <p align="left">
-  <img src="app/Assets/Melode.svg" width="64" height="64" alt="Melode icon" />
+  <img src="app/Assets/Sonor.svg" width="64" height="64" alt="Sonor icon" />
 </p>
 
-# Melode
+# Sonor
 
-A fast, lightweight, genuinely native **Windows 11** YouTube Music client built with **WinUI 3 (Windows App SDK)** + a **100% Rust core engine** (`melode_core.dll`).
+A fast, lightweight, genuinely native **Windows 11** YouTube Music client built with **WinUI 3 (Windows App SDK)** + a **100% Rust core engine** (`sonor_core.dll`).
 
 ## Highlights
 - **Official Microsoft WinUI 3 Native UI (`app/`)**:
@@ -14,7 +14,7 @@ A fast, lightweight, genuinely native **Windows 11** YouTube Music client built 
   - **Multi-language**: Español, English, and Português (zero mixed-language UI, synced with YouTube Music results).
   - **Automatic Google Sign-In**: Integrated native `WebView2` login dialog that captures session cookies automatically and closes.
   - **Settings**: Audio quality selector (up to 256 kbps AAC for Premium accounts) and language switcher.
-- **100% Rust Core Engine (`core/` → `melode_core.dll`)**:
+- **100% Rust Core Engine (`core/` → `sonor_core.dll`)**:
   - Pure Rust AAC/MP4 decoding (`symphonia`) + direct WASAPI output (`cpal`) with multi-tier stream fallback.
   - Native YouTube Music InnerTube API client: multi-page Home recommendations, Explore (moods, genres, charts, new releases), personal Library (Playlists, Albums, Liked Songs), Collection views, and Up Next Radio.
   - Real-time synced animated lyrics (`LRCLIB` + YouTube Music fallback).
@@ -37,7 +37,7 @@ cargo build --release
 
 # 2. Build the native WinUI 3 Windows 11 app
 cd ..\app
-dotnet build Melode.csproj -c Release -p:Platform=x64
+dotnet build Sonor.csproj -c Release -p:Platform=x64
 ```
 
 ## Running Tests
@@ -49,7 +49,7 @@ cargo test
 
 # C# xUnit unit & FFI integration tests
 cd ..\tests
-dotnet test Melode.Tests.csproj
+dotnet test Sonor.Tests.csproj
 ```
 
 ## License

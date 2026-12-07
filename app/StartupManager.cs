@@ -2,18 +2,18 @@ using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Windows.ApplicationModel;
 
-namespace Melode;
+namespace Sonor;
 
 public readonly record struct StartupStatus(bool IsEnabled, bool IsBlockedByPolicyOrUser, bool IsPackaged);
 
 /// Native Windows 11 Startup manager:
-/// - Uses WinRT `StartupTask` ("MelodeStartupTask") when packaged as MSIX / Microsoft Store.
+/// - Uses WinRT `StartupTask` ("SonorStartupTask") when packaged as MSIX / Microsoft Store.
 /// - Cleanly falls back to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` when running unpackaged.
 public static class StartupManager
 {
-    public const string StartupTaskId = "MelodeStartupTask";
+    public const string StartupTaskId = "SonorStartupTask";
     private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string RegistryValueName = "Melode";
+    private const string RegistryValueName = "Sonor";
 
     private const int APPMODEL_ERROR_NO_PACKAGE = 15700;
 

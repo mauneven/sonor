@@ -3,9 +3,9 @@ using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 
-namespace Melode;
+namespace Sonor;
 
-/// Pure, unit-testable payload builder for Discord Rich Presence ("Listening to ... on Melode").
+/// Pure, unit-testable payload builder for Discord Rich Presence ("Listening to ... on Sonor").
 public static class DiscordRpcHelper
 {
     public static string SanitizeField(string? value, string fallback, int maxLen = 128)
@@ -46,7 +46,7 @@ public static class DiscordRpcHelper
         DateTimeOffset nowUtc,
         string nonce)
     {
-        string details = SanitizeField(title, "Melode");
+        string details = SanitizeField(title, "Sonor");
         string cleanArtist = SanitizeField(artist, "Unknown artist");
         string state = isPlaying ? cleanArtist : SanitizeField($"Paused · {cleanArtist}", "Paused");
 
@@ -77,7 +77,7 @@ public static class DiscordRpcHelper
         {
             assets["large_image"] = coverUrl;
         }
-        assets["large_text"] = SanitizeField(!string.IsNullOrWhiteSpace(album) ? album : "Melode", "Melode");
+        assets["large_text"] = SanitizeField(!string.IsNullOrWhiteSpace(album) ? album : "Sonor", "Sonor");
         activity["assets"] = assets;
 
         if (!string.IsNullOrWhiteSpace(videoId))

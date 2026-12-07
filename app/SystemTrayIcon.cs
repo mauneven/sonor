@@ -1,17 +1,17 @@
 using System.Runtime.InteropServices;
 
-namespace Melode;
+namespace Sonor;
 
 public readonly record struct TrayMenuState(bool HasTrack, bool IsPlaying);
 
 /// Native zero-dependency Win32 Windows 11 system tray icon controller.
-/// - Displays Melode's high-DPI tray icon in the Windows notification area.
+/// - Displays Sonor's high-DPI tray icon in the Windows notification area.
 /// - Left-click or double-click restores/activates MainWindow; right-click opens a localized native menu.
 /// - Automatically re-registers the icon if explorer.exe restarts (TaskbarCreated).
-/// - Receives single-instance activation broadcasts so launching Melode while hidden in tray brings it back.
+/// - Receives single-instance activation broadcasts so launching Sonor while hidden in tray brings it back.
 public sealed class SystemTrayIcon : IDisposable
 {
-    public const string SingleInstanceShowMessageName = "Melode_ActivateExistingInstance_Msg";
+    public const string SingleInstanceShowMessageName = "Sonor_ActivateExistingInstance_Msg";
 
     private const uint WM_NULL = 0x0000;
     private const uint WM_ENDSESSION = 0x0016;
@@ -27,7 +27,7 @@ public sealed class SystemTrayIcon : IDisposable
     private const uint WM_APP = 0x8000;
     private const uint WM_TRAYICON = WM_APP + 0x101;
 
-    private const nuint SubclassId = 0x4D454C54; // "MELT"
+    private const nuint SubclassId = 0x534F4E54; // "SONT"
     private const uint TrayIconId = 1;
 
     private const uint NIM_ADD = 0x00000000;
@@ -183,7 +183,7 @@ public sealed class SystemTrayIcon : IDisposable
 
     private IntPtr _hIcon;
     private bool _ownsIcon;
-    private string _tooltip = "Melode";
+    private string _tooltip = "Sonor";
     private bool _iconAdded;
     private bool _subclassed;
     private bool _menuOpen;
@@ -246,7 +246,7 @@ public sealed class SystemTrayIcon : IDisposable
         _preventMaximize = prevent;
     }
 
-    /// Broadcasts a wakeup message so an already-running Melode instance (even hidden in tray) restores itself.
+    /// Broadcasts a wakeup message so an already-running Sonor instance (even hidden in tray) restores itself.
     public static void NotifyExistingInstance()
     {
         try

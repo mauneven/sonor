@@ -13,7 +13,9 @@ Cargo.lock
 *.pdb
 
 # Packaging & secrets
+/app/AppPackages
 *.msix
+*.msixupload
 *.appx
 *.pfx
 *.cer

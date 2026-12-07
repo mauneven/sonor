@@ -3,12 +3,12 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
-    <RootNamespace>Melode</RootNamespace>
-    <AssemblyName>Melode</AssemblyName>
-    <AssemblyTitle>Melode</AssemblyTitle>
-    <Product>Melode</Product>
-    <Company>Melode</Company>
-    <Description>Melode</Description>
+    <RootNamespace>Sonor</RootNamespace>
+    <AssemblyName>Sonor</AssemblyName>
+    <AssemblyTitle>Sonor</AssemblyTitle>
+    <Product>Sonor</Product>
+    <Company>Sonor</Company>
+    <Description>Sonor</Description>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
@@ -25,16 +25,16 @@
     <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
     <GarbageCollectionAdaptationMode>1</GarbageCollectionAdaptationMode>
     <TieredPGO>false</TieredPGO>
-    <ApplicationIcon>Assets\Melode.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\Sonor.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>1.0.0</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
-    <Product>Melode</Product>
-    <Company>Melode Open Source</Company>
+    <Product>Sonor</Product>
+    <Company>Sonor Open Source</Company>
     <Description>Fast, lightweight, native open-source Windows 11 music player built with WinUI 3 and Rust.</Description>
-    <Copyright>Copyright (c) 2026 Melode Contributors (MIT License)</Copyright>
-    <RepositoryUrl>https://github.com/mauneven/melode</RepositoryUrl>
+    <Copyright>Copyright (c) 2026 Sonor Contributors (MIT License)</Copyright>
+    <RepositoryUrl>https://github.com/mauneven/sonor</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
 
@@ -47,18 +47,18 @@
   <ItemGroup>
     <Content Remove="Assets\Screenshots\**" />
     <None Remove="Assets\Screenshots\**" />
-    <Content Include="Assets\Melode.ico">
+    <Content Include="Assets\Sonor.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="Assets\Melode.svg">
+    <Content Include="Assets\Sonor.svg">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Assets\Store\StoreListingIcon300x300.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <None Include="..\core\target\release\melode_core.dll" Condition="Exists('..\core\target\release\melode_core.dll')">
+    <None Include="..\core\target\release\sonor_core.dll" Condition="Exists('..\core\target\release\sonor_core.dll')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Link>melode_core.dll</Link>
+      <Link>sonor_core.dll</Link>
     </None>
   </ItemGroup>
 </Project>

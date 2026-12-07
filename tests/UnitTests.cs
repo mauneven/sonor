@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace Melode.Tests;
+namespace Sonor.Tests;
 
 public class LocalizationTests
 {
@@ -258,10 +258,10 @@ public class CoreBridgeIntegrationTests
     [Fact]
     public void TrayHelper_FormatTooltip_FormatsAndClampsToWin32Limit()
     {
-        Assert.Equal("Melode", TrayHelper.FormatTooltip(null, null));
-        Assert.Equal("Melode", TrayHelper.FormatTooltip("   ", "Artist"));
-        Assert.Equal("Melode — Instant Crush", TrayHelper.FormatTooltip("Instant Crush", ""));
-        Assert.Equal("Melode — Instant Crush · Daft Punk", TrayHelper.FormatTooltip("Instant Crush", "Daft Punk"));
+        Assert.Equal("Sonor", TrayHelper.FormatTooltip(null, null));
+        Assert.Equal("Sonor", TrayHelper.FormatTooltip("   ", "Artist"));
+        Assert.Equal("Sonor — Instant Crush", TrayHelper.FormatTooltip("Instant Crush", ""));
+        Assert.Equal("Sonor — Instant Crush · Daft Punk", TrayHelper.FormatTooltip("Instant Crush", "Daft Punk"));
 
         string longTitle = new string('A', 200);
         string tooltip = TrayHelper.FormatTooltip(longTitle, "Artist");
@@ -322,7 +322,7 @@ public class CoreBridgeIntegrationTests
     [Fact]
     public void PlaybackStateStore_SavesAndRestoresQueueTrackAndExactPosition()
     {
-        var tempFile = Path.Combine(Path.GetTempPath(), $"melode_test_state_{Guid.NewGuid():N}.json");
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sonor_test_state_{Guid.NewGuid():N}.json");
         try
         {
             var t1 = new TrackDto("vid_1", null, "Song 1", "Artist 1", "Album 1", 210, "3:30", "https://img/1", "https://img/1h", false, null, null, "UC1", "MPREb_1");
@@ -463,7 +463,7 @@ public class CoreBridgeIntegrationTests
     [Fact]
     public void PersonalizationStore_SavesNormalizesAndEnforcesSupporterEntitlement()
     {
-        var tempFile = Path.Combine(Path.GetTempPath(), $"melode_pers_{Guid.NewGuid():N}.json");
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sonor_pers_{Guid.NewGuid():N}.json");
         try
         {
             var custom = new PersonalizationState(

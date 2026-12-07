@@ -1,7 +1,7 @@
 using Microsoft.Web.WebView2.Core;
 using System.IO;
 
-namespace Melode;
+namespace Sonor;
 
 /// Shared WebView2 environment so SignInWindow and the Premium 256 kbps audio host
 /// use the exact same Google session cookies, allow autoplay, and keep playing cleanly when collapsed.
@@ -12,7 +12,7 @@ public static class WebViewEnv
     public static string UserDataFolder =>
         Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Melode",
+            "Sonor",
             "WebView2");
 
     public static Task<CoreWebView2Environment> GetSharedEnvironmentAsync()

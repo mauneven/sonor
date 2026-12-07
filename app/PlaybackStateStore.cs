@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Melode;
+namespace Sonor;
 
 public sealed record SavedPlaybackStateDto(
     [property: JsonPropertyName("queue")] List<TrackDto> Queue,
@@ -18,7 +18,7 @@ public sealed record SavedPlaybackStateDto(
     [property: JsonPropertyName("recent_tracks")] List<TrackDto>? RecentTracks = null
 );
 
-/// Persists & restores Melode's playback session (queue, active song, exact playback second, volume, shuffle/repeat)
+/// Persists & restores Sonor's playback session (queue, active song, exact playback second, volume, shuffle/repeat)
 /// cleanly across full application restarts using atomic file writes.
 public static class PlaybackStateStore
 {
@@ -33,8 +33,8 @@ public static class PlaybackStateStore
     public static string DefaultFilePath =>
         Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "melode",
-            "Melode",
+            "sonor",
+            "Sonor",
             "data",
             "playback_state.json");
 

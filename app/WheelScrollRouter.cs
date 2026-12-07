@@ -6,7 +6,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Windows.Foundation;
 
-namespace Melode;
+namespace Sonor;
 
 /// Automatic, DPI-invariant Win32 + WinUI 3 mouse-wheel & touchpad scroll router.
 /// - Handles BOTH WM_MOUSEWHEEL (0x020A) and WM_POINTERWHEEL (0x024E) across MainWindow & all WinUI child HWNDs.

@@ -1,4 +1,4 @@
-namespace Melode;
+namespace Sonor;
 
 public enum SleepTimerMode
 {

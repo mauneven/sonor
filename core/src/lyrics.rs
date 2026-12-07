@@ -30,7 +30,7 @@ pub async fn fetch_synced_lyrics(
 
     if let Ok(resp) = client
         .get(&url)
-        .header("User-Agent", "Melode/0.2.0 (https://github.com/mauneven/melode)")
+        .header("User-Agent", "Sonor/0.2.0 (https://github.com/mauneven/sonor)")
         .send()
         .await
     {
@@ -50,7 +50,7 @@ pub async fn fetch_synced_lyrics(
     );
     if let Ok(resp) = client
         .get(&search_url)
-        .header("User-Agent", "Melode/0.2.0 (https://github.com/mauneven/melode)")
+        .header("User-Agent", "Sonor/0.2.0 (https://github.com/mauneven/sonor)")
         .send()
         .await
     {

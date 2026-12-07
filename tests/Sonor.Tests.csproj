@@ -31,9 +31,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\core\target\release\melode_core.dll" Condition="Exists('..\core\target\release\melode_core.dll')">
+    <None Include="..\core\target\release\sonor_core.dll" Condition="Exists('..\core\target\release\sonor_core.dll')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Link>melode_core.dll</Link>
+      <Link>sonor_core.dll</Link>
     </None>
   </ItemGroup>
 </Project>

@@ -3,7 +3,7 @@ using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 
-namespace Melode;
+namespace Sonor;
 
 /// Custom WinUI 3 DesktopAcrylic SystemBackdrop that owns a private SystemBackdropConfiguration
 /// with IsInputActive permanently pinned to true. Unlike GetDefaultSystemBackdropConfiguration(),

@@ -26,7 +26,7 @@ using Windows.Storage.Streams;
 using Windows.UI.Text;
 using WinRT.Interop;
 
-namespace Melode;
+namespace Sonor;
 
 public sealed partial class MainWindow : Window
 {
@@ -359,7 +359,7 @@ public sealed partial class MainWindow : Window
             }
         }
         catch { }
-        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Melode.ico");
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Sonor.ico");
         if (File.Exists(iconPath))
         {
             AppWindow.SetIcon(iconPath);
@@ -370,7 +370,7 @@ public sealed partial class MainWindow : Window
         CoreBridge.Init();
         var settingsFile = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Melode",
+            "Sonor",
             "settings.json");
         bool isFirstLaunch = !File.Exists(settingsFile);
         _settings = CoreBridge.GetSettings();
@@ -5744,7 +5744,7 @@ public sealed partial class MainWindow : Window
             startupSyncing = false;
         };
 
-        // 2nd Section: Personalization (Melode Supporter $2.99 lifetime visual themes & polish)
+        // 2nd Section: Personalization (Sonor Supporter $2.99 lifetime visual themes & polish)
         AppendPersonalizationSettingsSection(compactSettings);
 
         // 3c. Discord Rich Presence Card (optional toggle + Application ID + Developer Portal link)
@@ -5894,7 +5894,7 @@ public sealed partial class MainWindow : Window
             Margin = new Thickness(0, 12, 0, 0)
         });
 
-        // 5. About Melode + GitHub & Support Card
+        // 5. About Sonor + GitHub & Support Card
         var appVersion = typeof(MainWindow).Assembly.GetName().Version;
         var versionText = appVersion is not null ? $"v{appVersion.Major}.{appVersion.Minor}.{appVersion.Build}" : "v0.2.0";
 
@@ -5917,20 +5917,20 @@ public sealed partial class MainWindow : Window
                 }
             }
         };
-        githubBtn.Click += (_, _) => OpenExternalUrl("https://github.com/mauneven/melode");
+        githubBtn.Click += (_, _) => OpenExternalUrl("https://github.com/mauneven/sonor");
 
         var supportBtn = new Button
         {
             Content = L10n.Get("report_issue")
         };
-        supportBtn.Click += (_, _) => OpenExternalUrl("https://github.com/mauneven/melode/issues");
+        supportBtn.Click += (_, _) => OpenExternalUrl("https://github.com/mauneven/sonor/issues");
 
         githubActions.Children.Add(githubBtn);
         githubActions.Children.Add(supportBtn);
 
         var aboutCard = BuildSettingsCard(
             "\uE946",
-            $"Melode {versionText}",
+            $"Sonor {versionText}",
             $"{L10n.Get("about_tagline")}\n{L10n.Get("about_disclaimer")}",
             githubActions,
             stacked: compactSettings || _windowWidth < 980);
@@ -5949,7 +5949,7 @@ public sealed partial class MainWindow : Window
         termsBtn.Click += (_, _) => _ = ShowLegalDialogAsync(
             L10n.Get("terms_of_service"),
             $"{L10n.Get("about_tagline")}\n\n{L10n.Get("about_disclaimer")}\n\n{L10n.Get("terms_desc")}",
-            "https://github.com/mauneven/melode/blob/main/TERMS.md");
+            "https://github.com/mauneven/sonor/blob/main/TERMS.md");
         MainContentStack.Children.Add(BuildSettingsCard(
             "\uE8A5",
             L10n.Get("terms_of_service"),
@@ -5962,7 +5962,7 @@ public sealed partial class MainWindow : Window
         privacyBtn.Click += (_, _) => _ = ShowLegalDialogAsync(
             L10n.Get("privacy_policy"),
             $"{L10n.Get("privacy_desc")}\n\n{L10n.Get("about_disclaimer")}",
-            "https://github.com/mauneven/melode/blob/main/PRIVACY.md");
+            "https://github.com/mauneven/sonor/blob/main/PRIVACY.md");
         MainContentStack.Children.Add(BuildSettingsCard(
             "\uE72E",
             L10n.Get("privacy_policy"),
@@ -5975,7 +5975,7 @@ public sealed partial class MainWindow : Window
         noticesBtn.Click += (_, _) => _ = ShowLegalDialogAsync(
             L10n.Get("open_source_notices"),
             $"{L10n.Get("open_source_desc")}\n\n• Microsoft Windows App SDK / WinUI 3 (MIT)\n• Microsoft WebView2 Runtime\n• Rust Core: Symphonia (MPL-2.0), CPAL (Apache-2.0), Tokio, Reqwest, Serde (MIT/Apache-2.0)\n• LRCLIB (Synced Lyrics)",
-            "https://github.com/mauneven/melode/blob/main/THIRD_PARTY_NOTICES.md");
+            "https://github.com/mauneven/sonor/blob/main/THIRD_PARTY_NOTICES.md");
         MainContentStack.Children.Add(BuildSettingsCard(
             "\uE943",
             L10n.Get("open_source_notices"),

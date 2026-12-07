@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Shapes;
 using System.Runtime;
 using System.Runtime.InteropServices;
 
-namespace Melode;
+namespace Sonor;
 
 /// Deterministic memory hygiene helpers for WinUI 3 + .NET 8:
 /// bounds decoded bitmap dimensions, detaches native Direct2D/WIC textures before page clears,

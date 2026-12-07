@@ -2,15 +2,15 @@ using Microsoft.Win32;
 using System.IO;
 using System.Runtime.InteropServices;
 
-namespace Melode;
+namespace Sonor;
 
-/// Registers Melode's explicit Windows AppUserModelID (AUMID) at process, window, registry,
-/// and Start Menu shortcut levels so Windows 11 SMTC (media flyout) displays "Melode" and its icon
+/// Registers Sonor's explicit Windows AppUserModelID (AUMID) at process, window, registry,
+/// and Start Menu shortcut levels so Windows 11 SMTC (media flyout) displays "Sonor" and its icon
 /// instead of "Unknown app".
 public static class AppIdentity
 {
-    public const string AppUserModelId = "Melode.Music.Desktop";
-    public const string AppDisplayName = "Melode";
+    public const string AppUserModelId = "Sonor.Music.Desktop";
+    public const string AppDisplayName = "Sonor";
 
     private static readonly Guid IidPropertyStore = new("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
     private static readonly Guid ClsidShellLink = new("00021401-0000-0000-C000-000000000046");
@@ -129,11 +129,11 @@ public static class AppIdentity
         }
         catch { }
 
-        string exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Melode.exe");
-        string icoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Melode.ico");
+        string exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Sonor.exe");
+        string icoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Sonor.ico");
         string iconUri = File.Exists(icoPath) ? icoPath : exePath;
 
-        // 1. Register AUMID display name and icon in HKCU so Windows 11 SMTC resolves "Melode" + icon immediately
+        // 1. Register AUMID display name and icon in HKCU so Windows 11 SMTC resolves "Sonor" + icon immediately
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey($@"Software\Classes\AppUserModelId\{AppUserModelId}");
@@ -173,7 +173,7 @@ public static class AppIdentity
                     SetPropertyString(store, PkeyAppUserModelId, AppUserModelId);
                     SetPropertyString(store, PkeyAppUserModelRelaunchDisplayNameResource, AppDisplayName);
 
-                    string exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Melode.exe");
+                    string exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Sonor.exe");
                     SetPropertyString(store, PkeyAppUserModelRelaunchCommand, exePath);
 
                     string iconRes = !string.IsNullOrWhiteSpace(iconPath) && File.Exists(iconPath)
@@ -213,7 +213,7 @@ public static class AppIdentity
             {
                 link.SetPath(exePath);
                 link.SetWorkingDirectory(Path.GetDirectoryName(exePath) ?? AppContext.BaseDirectory);
-                link.SetDescription("Melode - Native Windows 11 YouTube Music Client");
+                link.SetDescription("Sonor - Native Windows 11 YouTube Music Client");
                 link.SetIconLocation(iconPath, 0);
             }
 

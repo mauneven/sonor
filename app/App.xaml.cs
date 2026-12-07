@@ -1,11 +1,11 @@
 using Microsoft.UI.Xaml;
 using System.Threading;
 
-namespace Melode;
+namespace Sonor;
 
 public partial class App : Application
 {
-    private const string SingleInstanceMutexName = @"Local\Melode_Windows_SingleInstance_Mutex";
+    private const string SingleInstanceMutexName = @"Local\Sonor_Windows_SingleInstance_Mutex";
 
     private Window? _window;
     private Mutex? _instanceMutex;
@@ -14,7 +14,7 @@ public partial class App : Application
     {
         this.InitializeComponent();
 
-        // Global crash-logging safety net so Melode never dies silently without diagnostic trace
+        // Global crash-logging safety net so Sonor never dies silently without diagnostic trace
         this.UnhandledException += (_, e) =>
         {
             AudioQualityHelper.LogDiagnostic($"UI UNHANDLED EXCEPTION: {e.Exception}");
@@ -50,7 +50,7 @@ public partial class App : Application
 
         if (!createdNew)
         {
-            // Another Melode instance is already running (possibly hidden in the system tray) -> restore it!
+            // Another Sonor instance is already running (possibly hidden in the system tray) -> restore it!
             SystemTrayIcon.NotifyExistingInstance();
             try { _instanceMutex?.Dispose(); } catch { }
             _instanceMutex = null;

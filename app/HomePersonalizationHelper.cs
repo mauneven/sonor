@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Melode;
+namespace Sonor;
 
 /// Pure, unit-testable Home feed personalization engine that builds taste-driven shelves
 /// from the user's real listening history, liked songs, owned playlists, and saved albums,
@@ -348,7 +348,7 @@ public static class HomePersonalizationHelper
         return false;
     }
 
-    /// Merges Melode's taste-built shelves with raw YouTube Music Home shelves:
+    /// Merges Sonor's taste-built shelves with raw YouTube Music Home shelves:
     /// - Places personalized shelves at the top.
     /// - Keeps YouTube shelves that genuinely match the user's artists/taste or are explicit personal mixes.
     /// - Drops unrelated generic filler shelves (random regional charts, unrelated mood playlists, etc.)

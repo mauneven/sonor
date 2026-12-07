@@ -1,7 +1,7 @@
 ﻿Field,ID,Type (Type),default,en-us,es-es,pt-br,zh-cn,zh-tw,fr-fr,de-de,it-it,ja-jp,ko-kr,ru-ru,ar-sa,hi-in,tr-tr,pl-pl,nl-nl,id-id,vi-vn,th-th,uk-ua
-Description,2,Text,,"Melode is a fast, lightweight, open-source Windows 11 desktop client for YouTube Music, crafted natively with WinUI 3 and Rust.
+Description,2,Text,,"Sonor is a fast, lightweight, open-source Windows 11 desktop client for YouTube Music, crafted natively with WinUI 3 and Rust.
 
-Designed to feel right at home on Windows 11, Melode pairs authentic Mica and Acrylic blur materials with crisp audio playback, real-time synchronized lyrics, fullscreen and floating mini-player modes, and full library management — with zero telemetry and minimal system footprint.
+Designed to feel right at home on Windows 11, Sonor pairs authentic Mica and Acrylic blur materials with crisp audio playback, real-time synchronized lyrics, fullscreen and floating mini-player modes, and full library management — with zero telemetry and minimal system footprint.
 
 Key Highlights:
 • Authentic Windows 11 Design: Built with WinUI 3, Mica backdrop, frosted Acrylic surfaces, smooth Fluent animations, and responsive layouts.
@@ -12,7 +12,7 @@ Key Highlights:
 • 20 Languages Supported: Full native localization including RTL Arabic.
 • Privacy-First & Open Source: MIT licensed. Your optional Google sign-in session is encrypted locally with Windows DPAPI.
 
-Note: Melode is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Google LLC or YouTube.","Melode es un cliente de escritorio nativo, rápido, ligero y de código abierto para YouTube Music en Windows 11, creado con WinUI 3 y Rust.
+Note: Sonor is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Google LLC or YouTube.","Sonor es un cliente de escritorio nativo, rápido, ligero y de código abierto para YouTube Music en Windows 11, creado con WinUI 3 y Rust.
 
 Diseñado para integrarse de forma natural en Windows 11, combina materiales Mica y Acrylic con audio de alta calidad, letras sincronizadas en tiempo real, pantalla completa, mini-reproductor flotante y gestión completa de biblioteca, sin telemetría y con mínimo consumo de recursos.
 
@@ -24,7 +24,7 @@ Características principales:
 • Integración Total con Windows: Controles multimedia (SMTC), bandeja del sistema, inicio con Windows, temporizador y Discord Rich Presence.
 • 20 Idiomas y Código Abierto (MIT): Sesión cifrada localmente con Windows DPAPI.
 
-Nota: Melode es un proyecto independiente de código abierto y no está afiliado ni patrocinado por Google LLC ni YouTube.","O Melode é um cliente desktop nativo, rápido, leve e open-source para YouTube Music no Windows 11, desenvolvido com WinUI 3 e Rust.
+Nota: Sonor es un proyecto independiente de código abierto y no está afiliado ni patrocinado por Google LLC ni YouTube.","O Sonor é um cliente desktop nativo, rápido, leve e open-source para YouTube Music no Windows 11, desenvolvido com WinUI 3 e Rust.
 
 Feito para o Windows 11, combina materiais Mica e Acrylic com áudio de alta qualidade, letras sincronizadas em tempo real, modo tela cheia, mini-player flutuante e gerenciamento completo da biblioteca, sem telemetria e com consumo mínimo de recursos.
 
@@ -36,7 +36,7 @@ Destaques:
 • Controles de Mídia do Windows (SMTC), Bandeja do Sistema, Iniciar com Windows e Discord RPC.
 • 20 Idiomas e Código Aberto (MIT) com sessão criptografada via Windows DPAPI.
 
-Nota: O Melode é um projeto independente open-source e não é afiliado ao Google LLC ou YouTube.","Melode 是一款专为 Windows 11 打造的原生、快速、轻量、开源 YouTube Music 桌面客户端，采用 WinUI 3 与 Rust 构建。
+Nota: O Sonor é um projeto independente open-source e não é afiliado ao Google LLC ou YouTube.","Sonor 是一款专为 Windows 11 打造的原生、快速、轻量、开源 YouTube Music 桌面客户端，采用 WinUI 3 与 Rust 构建。
 
 融合 Windows 11 原生 Mica 与 Acrylic 材质，带来高品质音频播放、实时同步歌词、沉浸式全屏模式、置顶迷你播放器与完整音乐库管理，零遥测且占用极低。
 
@@ -48,7 +48,7 @@ Nota: O Melode é um projeto independente open-source e não é afiliado ao Goog
 • 系统深度集成：Windows 11 媒体控制 (SMTC)、系统托盘、开机自启与定时关闭。
 • 20 种语言与开源隐私：MIT 开源协议，本地 Windows DPAPI 加密会话。
 
-注：Melode 为独立开源项目，与 Google LLC 或 YouTube 无隶属关系。","Melode 是一款專為 Windows 11 打造的原生、快速、輕量且開源的 YouTube Music 桌面用戶端，採用 WinUI 3 與 Rust 開發。
+注：Sonor 为独立开源项目，与 Google LLC 或 YouTube 无隶属关系。","Sonor 是一款專為 Windows 11 打造的原生、快速、輕量且開源的 YouTube Music 桌面用戶端，採用 WinUI 3 與 Rust 開發。
 
 結合 Windows 11 原生 Mica 與 Acrylic 材質，提供高品質音訊播放、即時同步歌詞、沉浸式全螢幕與置頂迷你播放器，零追蹤且低資源佔用。
 
@@ -60,9 +60,9 @@ Nota: O Melode é um projeto independente open-source e não é afiliado ao Goog
 • 原生系統整合：Windows 11 媒體控制 (SMTC)、系統匣與開機啟動。
 • 20 種語言與 MIT 開源：本機 Windows DPAPI 加密工作階段。
 
-註：Melode 為獨立開源專案，與 Google LLC 或 YouTube 無隸屬關係。","Melode est un client de bureau natif, rapide, léger et open-source pour YouTube Music sur Windows 11, développé avec WinUI 3 et Rust.
+註：Sonor 為獨立開源專案，與 Google LLC 或 YouTube 無隸屬關係。","Sonor est un client de bureau natif, rapide, léger et open-source pour YouTube Music sur Windows 11, développé avec WinUI 3 et Rust.
 
-Conçu pour Windows 11, Melode associe les effets Mica et Acrylic à une lecture audio haute qualité, des paroles synchronisées en temps réel, un mode plein écran et un mini-lecteur flottant, sans télémétrie et à faible empreinte mémoire.
+Conçu pour Windows 11, Sonor associe les effets Mica et Acrylic à une lecture audio haute qualité, des paroles synchronisées en temps réel, un mode plein écran et un mini-lecteur flottant, sans télémétrie et à faible empreinte mémoire.
 
 Points forts :
 • Design natif Windows 11 avec WinUI 3, Mica et Acrylic.
@@ -72,9 +72,9 @@ Points forts :
 • Contrôles multimédias Windows (SMTC), zone de notification et lancement au démarrage.
 • 20 langues et code open-source (MIT) avec chiffrement local DPAPI.
 
-Remarque : Melode est un projet open-source indépendant, non affilié à Google LLC ni à YouTube.","Melode ist ein schneller, leichter und quelloffener Desktop-Client für YouTube Music unter Windows 11, nativ entwickelt mit WinUI 3 und Rust.
+Remarque : Sonor est un projet open-source indépendant, non affilié à Google LLC ni à YouTube.","Sonor ist ein schneller, leichter und quelloffener Desktop-Client für YouTube Music unter Windows 11, nativ entwickelt mit WinUI 3 und Rust.
 
-Perfekt für Windows 11 gestaltet, verbindet Melode Mica- und Acrylic-Effekte mit hochwertiger Audiowiedergabe, synchronisierten Echtzeit-Songtexten, Vollbildmodus und schwebendem Mini-Player, ganz ohne Telemetrie und mit minimalem Ressourcenverbrauch.
+Perfekt für Windows 11 gestaltet, verbindet Sonor Mica- und Acrylic-Effekte mit hochwertiger Audiowiedergabe, synchronisierten Echtzeit-Songtexten, Vollbildmodus und schwebendem Mini-Player, ganz ohne Telemetrie und mit minimalem Ressourcenverbrauch.
 
 Highlights:
 • Natives Windows-11-Design mit WinUI 3, Mica und Acrylic.
@@ -84,7 +84,7 @@ Highlights:
 • Windows-Mediensteuerung (SMTC), Infobereich, Autostart und Discord RPC.
 • 20 Sprachen & Open Source (MIT) mit lokaler DPAPI-Verschlüsselung.
 
-Hinweis: Melode ist ein unabhängiges Open-Source-Projekt und steht in keiner Verbindung zu Google LLC oder YouTube.","Melode è un client desktop nativo, veloce, leggero e open-source per YouTube Music su Windows 11, sviluppato con WinUI 3 e Rust.
+Hinweis: Sonor ist ein unabhängiges Open-Source-Projekt und steht in keiner Verbindung zu Google LLC oder YouTube.","Sonor è un client desktop nativo, veloce, leggero e open-source per YouTube Music su Windows 11, sviluppato con WinUI 3 e Rust.
 
 Progettato per Windows 11, unisce materiali Mica e Acrylic ad audio di alta qualità, testi sincronizzati in tempo reale, modalità a schermo intero e mini-player flottante, senza telemetria e con minimo consumo di risorse.
 
@@ -96,7 +96,7 @@ Caratteristiche principali:
 • Controlli multimediali Windows (SMTC), area di notifica e avvio con Windows.
 • 20 lingue e codice open-source (MIT) con crittografia locale DPAPI.
 
-Nota: Melode è un progetto open-source indipendente e non è affiliato a Google LLC o YouTube.","Melode は WinUI 3 と Rust でネイティブ開発された、高速・軽量・オープンソースの Windows 11 向け YouTube Music デスクトップクライアントです。
+Nota: Sonor è un progetto open-source indipendente e non è affiliato a Google LLC o YouTube.","Sonor は WinUI 3 と Rust でネイティブ開発された、高速・軽量・オープンソースの Windows 11 向け YouTube Music デスクトップクライアントです。
 
 Windows 11 の Mica・Acrylic デザインに溶け込み、高音質再生、リアルタイム同期歌詞、フルスクリーン表示、常に手前に表示できるミニプレーヤーをテレメトリなし・軽量設計で提供します。
 
@@ -108,7 +108,7 @@ Windows 11 の Mica・Acrylic デザインに溶け込み、高音質再生、�
 • Windows 11 メディアコントロール (SMTC)、タスクトレイ、自動起動
 • 20言語完全対応・MIT オープンソース（Windows DPAPI ローカル暗号化）
 
-注意：Melode は独立したオープンソースプロジェクトであり、Google LLC や YouTube とは提携していません。","Melode는 WinUI 3와 Rust로 네이티브 개발된 빠르고 가벼운 오픈소스 Windows 11용 YouTube Music 데스크톱 클라이언트입니다.
+注意：Sonor は独立したオープンソースプロジェクトであり、Google LLC や YouTube とは提携していません。","Sonor는 WinUI 3와 Rust로 네이티브 개발된 빠르고 가벼운 오픈소스 Windows 11용 YouTube Music 데스크톱 클라이언트입니다.
 
 Windows 11의 Mica 및 Acrylic 디자인과 어우러지며 고음질 재생, 실시간 동기화 가사, 전체 화면 모드, 항상 위에 표시되는 미니 플레이어를 추적 없이 가볍고 쾌적하게 제공합니다.
 
@@ -120,7 +120,7 @@ Windows 11의 Mica 및 Acrylic 디자인과 어우러지며 고음질 재생, �
 • Windows 11 미디어 컨트롤(SMTC), 시스템 트레이, 시작 프로그램 연동
 • 20개 언어 지원 및 MIT 오픈소스 (Windows DPAPI 로컬 암호화)
 
-참고: Melode는 독립 오픈소스 프로젝트이며 Google LLC 또는 YouTube와 제휴되어 있지 않습니다.","Melode — быстрый, лёгкий и открытый нативный клиент YouTube Music для Windows 11, созданный на WinUI 3 и Rust.
+참고: Sonor는 독립 오픈소스 프로젝트이며 Google LLC 또는 YouTube와 제휴되어 있지 않습니다.","Sonor — быстрый, лёгкий и открытый нативный клиент YouTube Music для Windows 11, созданный на WinUI 3 и Rust.
 
 Органично вписывается в Windows 11 благодаря материалам Mica и Acrylic, предлагает качественный звук, синхронизированные тексты песен в реальном времени, полноэкранный режим и компактный мини-плеер, без телеметрии и с минимальной нагрузкой на систему.
 
@@ -132,7 +132,7 @@ Windows 11의 Mica 및 Acrylic 디자인과 어우러지며 고음질 재생, �
 • Интеграция с Windows 11 (SMTC), системный трей, автозапуск и Discord RPC.
 • 20 языков и открытый код (MIT) с локальным шифрованием DPAPI.
 
-Примечание: Melode — независимый open-source проект, не связанный с Google LLC или YouTube.","Melode هو عميل سطح مكتب أصلي وسريع وخفيف ومفتوح المصدر لخدمة YouTube Music على Windows 11، صُمّم بتقنيتي WinUI 3 وRust.
+Примечание: Sonor — независимый open-source проект, не связанный с Google LLC или YouTube.","Sonor هو عميل سطح مكتب أصلي وسريع وخفيف ومفتوح المصدر لخدمة YouTube Music على Windows 11، صُمّم بتقنيتي WinUI 3 وRust.
 
 يتكامل بانسيابية مع Windows 11 عبر تأثيرات Mica وAcrylic، مع صوت عالي الجودة، وكلمات أغانٍ متزامنة لحظياً، ووضع ملء الشاشة والمشغّل المصغّر العائم، دون أي تتبع وبأقل استهلاك لموارد النظام.
 
@@ -144,7 +144,7 @@ Windows 11의 Mica 및 Acrylic 디자인과 어우러지며 고음질 재생, �
 • تكامل كامل مع أدوات وسائط Windows (SMTC) وشريط النظام والتشغيل التلقائي.
 • مفتوح المصدر (MIT) مع تشفير محلي للجلسة عبر Windows DPAPI.
 
-ملاحظة: Melode مشروع مفتوح المصدر مستقل وغير تابع لشركة Google LLC أو YouTube.","Melode एक तेज़, हल्का और ओपन-सोर्स Windows 11 डेस्कटॉप YouTube Music क्लाइंट है, जिसे WinUI 3 और Rust के साथ नेटिव रूप से बनाया गया है।
+ملاحظة: Sonor مشروع مفتوح المصدر مستقل وغير تابع لشركة Google LLC أو YouTube.","Sonor एक तेज़, हल्का और ओपन-सोर्स Windows 11 डेस्कटॉप YouTube Music क्लाइंट है, जिसे WinUI 3 और Rust के साथ नेटिव रूप से बनाया गया है।
 
 Windows 11 के Mica और Acrylic डिज़ाइन के साथ उच्च गुणवत्ता वाला ऑडियो, लाइव सिंक्ड लिरिक्स, फुलस्क्रीन मोड और फ्लोटिंग मिनी-प्लेयर पाएं, बिना किसी ट्रैकिंग के और बेहद कम सिस्टम उपयोग के साथ।
 
@@ -156,7 +156,7 @@ Windows 11 के Mica और Acrylic डिज़ाइन के साथ उ
 • Windows 11 मीडिया कंट्रोल (SMTC), सिस्टम ट्रे और स्टार्टअप सपोर्ट।
 • 20 भाषाएँ और MIT ओपन सोर्स (Windows DPAPI लोकल एन्क्रिप्शन)।
 
-नोट: Melode एक स्वतंत्र ओपन-सोर्स प्रोजेक्ट है और Google LLC या YouTube से संबद्ध नहीं है।","Melode, WinUI 3 ve Rust ile yerel olarak geliştirilmiş hızlı, hafif ve açık kaynaklı bir Windows 11 YouTube Music masaüstü istemcisidir.
+नोट: Sonor एक स्वतंत्र ओपन-सोर्स प्रोजेक्ट है और Google LLC या YouTube से संबद्ध नहीं है।","Sonor, WinUI 3 ve Rust ile yerel olarak geliştirilmiş hızlı, hafif ve açık kaynaklı bir Windows 11 YouTube Music masaüstü istemcisidir.
 
 Windows 11 Mica ve Acrylic tasarımıyla yüksek kaliteli ses, gerçek zamanlı senkronize şarkı sözleri, tam ekran ve her zaman üstte mini oynatıcı sunar, telemetrisiz ve minimum sistem kullanımıyla.
 
@@ -168,7 +168,7 @@ Windows 11 Mica ve Acrylic tasarımıyla yüksek kaliteli ses, gerçek zamanlı 
 • Windows 11 Medya Kontrolleri (SMTC), Sistem Tepsisi ve Başlangıç Entegrasyonu.
 • 20 Dil ve MIT Açık Kaynak (Windows DPAPI yerel şifreleme).
 
-Not: Melode bağımsız bir açık kaynak projesidir; Google LLC veya YouTube ile bağlantılı değildir.","Melode to szybki, lekki i otwarty natywny klient YouTube Music dla Windows 11, stworzony w WinUI 3 i Rust.
+Not: Sonor bağımsız bir açık kaynak projesidir; Google LLC veya YouTube ile bağlantılı değildir.","Sonor to szybki, lekki i otwarty natywny klient YouTube Music dla Windows 11, stworzony w WinUI 3 i Rust.
 
 Łączy natywne materiały Mica i Acrylic z wysoką jakością dźwięku, zsynchronizowanymi tekstami piosenek na żywo, trybem pełnoekranowym i pływającym mini-odtwarzaczem, bez telemetrii i przy minimalnym zużyciu zasobów.
 
@@ -180,7 +180,7 @@ Najważniejsze funkcje:
 • Sterowanie multimediami Windows (SMTC), zasobnik systemowy i autostart.
 • 20 języków i kod open-source (MIT) z lokalnym szyfrowaniem DPAPI.
 
-Uwaga: Melode to niezależny projekt open-source, niezwiązany z Google LLC ani YouTube.","Melode is een snelle, lichte en open-source native Windows 11 desktopclient voor YouTube Music, gebouwd met WinUI 3 en Rust.
+Uwaga: Sonor to niezależny projekt open-source, niezwiązany z Google LLC ani YouTube.","Sonor is een snelle, lichte en open-source native Windows 11 desktopclient voor YouTube Music, gebouwd met WinUI 3 en Rust.
 
 Ontworpen voor Windows 11 met Mica en Acrylic, hoogwaardige audioweergave, live gesynchroniseerde songteksten, volledig scherm en een zwevende minispeler, zonder telemetrie en met minimaal geheugengebruik.
 
@@ -192,7 +192,7 @@ Belangrijkste kenmerken:
 • Windows 11-mediabediening (SMTC), systeemvak en automatisch starten.
 • 20 talen en open source (MIT) met lokale DPAPI-versleuteling.
 
-Opmerking: Melode is een onafhankelijk open-sourceproject en niet gelieerd aan Google LLC of YouTube.","Melode adalah klien desktop Windows 11 native yang cepat, ringan, dan open-source untuk YouTube Music, dibangun dengan WinUI 3 dan Rust.
+Opmerking: Sonor is een onafhankelijk open-sourceproject en niet gelieerd aan Google LLC of YouTube.","Sonor adalah klien desktop Windows 11 native yang cepat, ringan, dan open-source untuk YouTube Music, dibangun dengan WinUI 3 dan Rust.
 
 Menghadirkan desain Mica dan Acrylic khas Windows 11 dengan audio berkualitas tinggi, lirik tersinkronisasi real-time, mode layar penuh, dan mini-player melayang, tanpa telemetri dan dengan penggunaan sumber daya minimal.
 
@@ -204,7 +204,7 @@ Fitur Utama:
 • Kontrol Media Windows 11 (SMTC), System Tray, dan Mulai dengan Windows.
 • 20 Bahasa & Open Source (MIT) dengan enkripsi lokal DPAPI.
 
-Catatan: Melode adalah proyek open-source independen dan tidak berafiliasi dengan Google LLC atau YouTube.","Melode là ứng dụng máy tính gốc nhanh, nhẹ và mã nguồn mở cho YouTube Music trên Windows 11, được xây dựng bằng WinUI 3 và Rust.
+Catatan: Sonor adalah proyek open-source independen dan tidak berafiliasi dengan Google LLC atau YouTube.","Sonor là ứng dụng máy tính gốc nhanh, nhẹ và mã nguồn mở cho YouTube Music trên Windows 11, được xây dựng bằng WinUI 3 và Rust.
 
 Kết hợp hiệu ứng Mica và Acrylic chuẩn Windows 11 cùng âm thanh chất lượng cao, lời bài hát đồng bộ theo thời gian thực, chế độ toàn màn hình và trình phát mini nổi, không theo dõi và tối ưu tài nguyên hệ thống.
 
@@ -216,7 +216,7 @@ Tính năng nổi bật:
 • Điều khiển phương tiện Windows 11 (SMTC), khay hệ thống và khởi động cùng Windows.
 • Hỗ trợ 20 ngôn ngữ & mã nguồn mở (MIT) với mã hóa cục bộ DPAPI.
 
-Lưu ý: Melode là dự án mã nguồn mở độc lập, không liên kết với Google LLC hay YouTube.","Melode คือโปรแกรมเล่น YouTube Music แบบเนทีฟสำหรับ Windows 11 ที่รวดเร็ว เบา และเป็นโอเพนซอร์ส พัฒนาด้วย WinUI 3 และ Rust
+Lưu ý: Sonor là dự án mã nguồn mở độc lập, không liên kết với Google LLC hay YouTube.","Sonor คือโปรแกรมเล่น YouTube Music แบบเนทีฟสำหรับ Windows 11 ที่รวดเร็ว เบา และเป็นโอเพนซอร์ส พัฒนาด้วย WinUI 3 และ Rust
 
 ออกแบบให้กลมกลืนกับ Windows 11 ด้วยวัสดุ Mica และ Acrylic พร้อมเสียงคุณภาพสูง เนื้อเพลงซิงก์แบบเรียลไทม์ โหมดเต็มหน้าจอ และมินิเพลเยอร์แบบลอย ไม่มีการติดตาม และใช้ทรัพยากรระบบน้อยมาก
 
@@ -228,7 +228,7 @@ Lưu ý: Melode là dự án mã nguồn mở độc lập, không liên kết v
 • ควบคุมสื่อผ่าน Windows 11 (SMTC), ถาดระบบ และเปิดพร้อม Windows
 • รองรับ 20 ภาษา และโอเพนซอร์ส (MIT) เข้ารหัสด้วย Windows DPAPI
 
-หมายเหตุ: Melode เป็นโครงการโอเพนซอร์สอิสระ ไม่ได้เกี่ยวข้องกับ Google LLC หรือ YouTube","Melode — швидкий, легкий та відкритий нативний клієнт YouTube Music для Windows 11, створений на WinUI 3 і Rust.
+หมายเหตุ: Sonor เป็นโครงการโอเพนซอร์สอิสระ ไม่ได้เกี่ยวข้องกับ Google LLC หรือ YouTube","Sonor — швидкий, легкий та відкритий нативний клієнт YouTube Music для Windows 11, створений на WinUI 3 і Rust.
 
 Органічно виглядає у Windows 11 завдяки Mica та Acrylic, забезпечує якісний звук, синхронізовані тексти пісень у реальному часі, повноекранний режим і компактний міні-плеєр, без телеметрії та з мінімальним навантаженням на систему.
 
@@ -240,16 +240,16 @@ Lưu ý: Melode là dự án mã nguồn mở độc lập, không liên kết v
 • Керування медіа Windows 11 (SMTC), системний трей, автозапуск і Discord RPC.
 • 20 мов і відкритий код (MIT) із локальним шифруванням DPAPI.
 
-Примітка: Melode є незалежним open-source проєктом і не пов'язаний із Google LLC чи YouTube."
-ReleaseNotes,3,Text,,"Initial Microsoft Store release of Melode (v1.0.0) with native WinUI 3 + Rust playback, unified search, real-time synced lyrics, fullscreen & mini-player, system tray, startup integration, and 20 languages.","Lanzamiento inicial de Melode (v1.0.0) en Microsoft Store con reproducción nativa WinUI 3 + Rust, búsqueda unificada, letras sincronizadas, pantalla completa, mini-reproductor, bandeja del sistema y 20 idiomas.","Lançamento inicial do Melode (v1.0.0) na Microsoft Store com WinUI 3 + Rust, busca unificada, letras sincronizadas, tela cheia, mini-player, bandeja do sistema e 20 idiomas.",Melode v1.0.0 首次登陆 Microsoft Store：原生 WinUI 3 + Rust 播放引擎、统一搜索、实时同步歌词、全屏与迷你播放器、系统托盘及 20 种语言支持。,Melode v1.0.0 首次於 Microsoft Store 推出：原生 WinUI 3 + Rust 播放引擎、整合搜尋、即時同步歌詞、全螢幕與迷你播放器及 20 種語言。,"Première version Microsoft Store de Melode (v1.0.0) : WinUI 3 + Rust, recherche unifiée, paroles synchronisées, plein écran, mini-lecteur, zone de notification et 20 langues.","Erste Microsoft-Store-Version von Melode (v1.0.0) mit WinUI 3 + Rust, einheitlicher Suche, synchronisierten Songtexten, Vollbild, Mini-Player, Infobereich und 20 Sprachen.","Prima release di Melode (v1.0.0) su Microsoft Store con WinUI 3 + Rust, ricerca unificata, testi sincronizzati, schermo intero, mini-player, tray di sistema e 20 lingue.",Melode v1.0.0 Microsoft Store 初回リリース：WinUI 3 + Rust ネイティブ再生、統合検索、リアルタイム同期歌詞、フルスクリーン＆ミニプレーヤー、20言語対応。,"Melode v1.0.0 Microsoft Store 첫 출시: WinUI 3 + Rust 네이티브 재생, 통합 검색, 실시간 동기화 가사, 전체 화면 및 미니 플레이어, 20개 언어 지원.","Первый релиз Melode (v1.0.0) в Microsoft Store: WinUI 3 + Rust, единый поиск, синхронизированные тексты песен, полноэкранный режим, мини-плеер, трей и 20 языков.",الإصدار الأول من Melode (v1.0.0) على Microsoft Store مع WinUI 3 وRust وبحث موحّد وكلمات أغانٍ متزامنة ووضع ملء الشاشة والمشغّل المصغّر و20 لغة.,"Microsoft Store पर Melode (v1.0.0) की पहली रिलीज़: WinUI 3 + Rust प्लेबैक, यूनिफाइड सर्च, लाइव सिंक्ड लिरिक्स, फुलस्क्रीन, मिनी-प्लेयर और 20 भाषाएँ।","Melode (v1.0.0) Microsoft Store ilk sürümü: WinUI 3 + Rust, birleşik arama, senkronize şarkı sözleri, tam ekran, mini oynatıcı, sistem tepsisi ve 20 dil.","Pierwsze wydanie Melode (v1.0.0) w Microsoft Store: WinUI 3 + Rust, wyszukiwanie, zsynchronizowane teksty, pełny ekran, mini-odtwarzacz, zasobnik systemowy i 20 języków.","Eerste Microsoft Store-release van Melode (v1.0.0) met WinUI 3 + Rust, direct zoeken, gesynchroniseerde songteksten, volledig scherm, minispeler en 20 talen.","Rilis perdana Melode (v1.0.0) di Microsoft Store: WinUI 3 + Rust, pencarian cepat, lirik sinkron real-time, layar penuh, mini-player, system tray, dan 20 bahasa.","Phiên bản đầu tiên của Melode (v1.0.0) trên Microsoft Store: WinUI 3 + Rust, tìm kiếm nhanh, lời bài hát đồng bộ, toàn màn hình, trình phát mini và 20 ngôn ngữ.","เปิดตัว Melode (v1.0.0) บน Microsoft Store: WinUI 3 + Rust, ค้นหาครบจบในที่เดียว, เนื้อเพลงซิงก์เรียลไทม์, เต็มหน้าจอ, มินิเพลเยอร์ และรองรับ 20 ภาษา","Перший реліз Melode (v1.0.0) у Microsoft Store: WinUI 3 + Rust, швидкий пошук, синхронізовані тексти пісень, повний екран, міні-плеєр, трей і 20 мов."
-Title,4,Text,,Melode,Melode,Melode,Melode,Melode,Melode,Melode,Melode,Melode,Melode,Melode,Melode,Melode,Melode,Melode,Melode,Melode,Melode,Melode,Melode
+Примітка: Sonor є незалежним open-source проєктом і не пов'язаний із Google LLC чи YouTube."
+ReleaseNotes,3,Text,,"Initial Microsoft Store release of Sonor (v1.0.0) with native WinUI 3 + Rust playback, unified search, real-time synced lyrics, fullscreen & mini-player, system tray, startup integration, and 20 languages.","Lanzamiento inicial de Sonor (v1.0.0) en Microsoft Store con reproducción nativa WinUI 3 + Rust, búsqueda unificada, letras sincronizadas, pantalla completa, mini-reproductor, bandeja del sistema y 20 idiomas.","Lançamento inicial do Sonor (v1.0.0) na Microsoft Store com WinUI 3 + Rust, busca unificada, letras sincronizadas, tela cheia, mini-player, bandeja do sistema e 20 idiomas.",Sonor v1.0.0 首次登陆 Microsoft Store：原生 WinUI 3 + Rust 播放引擎、统一搜索、实时同步歌词、全屏与迷你播放器、系统托盘及 20 种语言支持。,Sonor v1.0.0 首次於 Microsoft Store 推出：原生 WinUI 3 + Rust 播放引擎、整合搜尋、即時同步歌詞、全螢幕與迷你播放器及 20 種語言。,"Première version Microsoft Store de Sonor (v1.0.0) : WinUI 3 + Rust, recherche unifiée, paroles synchronisées, plein écran, mini-lecteur, zone de notification et 20 langues.","Erste Microsoft-Store-Version von Sonor (v1.0.0) mit WinUI 3 + Rust, einheitlicher Suche, synchronisierten Songtexten, Vollbild, Mini-Player, Infobereich und 20 Sprachen.","Prima release di Sonor (v1.0.0) su Microsoft Store con WinUI 3 + Rust, ricerca unificata, testi sincronizzati, schermo intero, mini-player, tray di sistema e 20 lingue.",Sonor v1.0.0 Microsoft Store 初回リリース：WinUI 3 + Rust ネイティブ再生、統合検索、リアルタイム同期歌詞、フルスクリーン＆ミニプレーヤー、20言語対応。,"Sonor v1.0.0 Microsoft Store 첫 출시: WinUI 3 + Rust 네이티브 재생, 통합 검색, 실시간 동기화 가사, 전체 화면 및 미니 플레이어, 20개 언어 지원.","Первый релиз Sonor (v1.0.0) в Microsoft Store: WinUI 3 + Rust, единый поиск, синхронизированные тексты песен, полноэкранный режим, мини-плеер, трей и 20 языков.",الإصدار الأول من Sonor (v1.0.0) على Microsoft Store مع WinUI 3 وRust وبحث موحّد وكلمات أغانٍ متزامنة ووضع ملء الشاشة والمشغّل المصغّر و20 لغة.,"Microsoft Store पर Sonor (v1.0.0) की पहली रिलीज़: WinUI 3 + Rust प्लेबैक, यूनिफाइड सर्च, लाइव सिंक्ड लिरिक्स, फुलस्क्रीन, मिनी-प्लेयर और 20 भाषाएँ।","Sonor (v1.0.0) Microsoft Store ilk sürümü: WinUI 3 + Rust, birleşik arama, senkronize şarkı sözleri, tam ekran, mini oynatıcı, sistem tepsisi ve 20 dil.","Pierwsze wydanie Sonor (v1.0.0) w Microsoft Store: WinUI 3 + Rust, wyszukiwanie, zsynchronizowane teksty, pełny ekran, mini-odtwarzacz, zasobnik systemowy i 20 języków.","Eerste Microsoft Store-release van Sonor (v1.0.0) met WinUI 3 + Rust, direct zoeken, gesynchroniseerde songteksten, volledig scherm, minispeler en 20 talen.","Rilis perdana Sonor (v1.0.0) di Microsoft Store: WinUI 3 + Rust, pencarian cepat, lirik sinkron real-time, layar penuh, mini-player, system tray, dan 20 bahasa.","Phiên bản đầu tiên của Sonor (v1.0.0) trên Microsoft Store: WinUI 3 + Rust, tìm kiếm nhanh, lời bài hát đồng bộ, toàn màn hình, trình phát mini và 20 ngôn ngữ.","เปิดตัว Sonor (v1.0.0) บน Microsoft Store: WinUI 3 + Rust, ค้นหาครบจบในที่เดียว, เนื้อเพลงซิงก์เรียลไทม์, เต็มหน้าจอ, มินิเพลเยอร์ และรองรับ 20 ภาษา","Перший реліз Sonor (v1.0.0) у Microsoft Store: WinUI 3 + Rust, швидкий пошук, синхронізовані тексти пісень, повний екран, міні-плеєр, трей і 20 мов."
+Title,4,Text,,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor
 ShortTitle,5,Text,,,,,,,,,,,,,,,,,,,,,
 SortTitle,6,Text,,,,,,,,,,,,,,,,,,,,,
 VoiceTitle,7,Text,,,,,,,,,,,,,,,,,,,,,
 ShortDescription,8,Text,,"Fast, lightweight, native open-source Windows 11 music player for YouTube Music, built with WinUI 3 and Rust.","Reproductor nativo, rápido y de código abierto para YouTube Music en Windows 11, creado con WinUI 3 y Rust.","Player de música nativo, rápido e open-source para YouTube Music no Windows 11, feito com WinUI 3 e Rust.",基于 WinUI 3 和 Rust 打造的 Windows 11 原生开源 YouTube Music 播放器，快速轻量、简洁流畅。,以 WinUI 3 與 Rust 打造的 Windows 11 原生開源 YouTube Music 播放器，快速輕量、簡潔流暢。,"Lecteur YouTube Music natif, rapide et open-source pour Windows 11, conçu avec WinUI 3 et Rust.","Schneller, nativer Open-Source-Musikplayer für YouTube Music unter Windows 11, entwickelt mit WinUI 3 und Rust.","Lettore musicale nativo, veloce e open-source per YouTube Music su Windows 11, creato con WinUI 3 e Rust.",WinUI 3 と Rust で開発された、高速・軽量・オープンソースの Windows 11 ネイティブ YouTube Music プレーヤー。,WinUI 3와 Rust로 제작된 빠르고 가벼운 오픈소스 Windows 11 네이티브 YouTube Music 플레이어.,"Быстрый, лёгкий нативный open-source плеер YouTube Music для Windows 11 на WinUI 3 и Rust.",مشغّل YouTube Music أصلي سريع وخفيف ومفتوح المصدر لنظام Windows 11، مبني بتقنيتي WinUI 3 وRust.,"WinUI 3 और Rust से बना तेज़, हल्का और ओपन-सोर्स Windows 11 नेटिव YouTube Music प्लेयर।","WinUI 3 ve Rust ile geliştirilen hızlı, hafif, açık kaynaklı Windows 11 yerel YouTube Music oynatıcısı.","Szybki, lekki, natywny odtwarzacz open-source YouTube Music dla Windows 11, napisany w WinUI 3 i Rust.","Snelle, lichte, native open-source Windows 11 muziekspeler voor YouTube Music, gebouwd met WinUI 3 en Rust.","Pemutar musik Windows 11 native, cepat, ringan, dan open-source untuk YouTube Music, dibuat dengan WinUI 3 dan Rust.","Trình phát YouTube Music gốc cho Windows 11 nhanh, nhẹ, mã nguồn mở, xây dựng bằng WinUI 3 và Rust.",เครื่องเล่น YouTube Music แบบเนทีฟสำหรับ Windows 11 รวดเร็ว เบา และโอเพนซอร์ส สร้างด้วย WinUI 3 และ Rust,"Швидкий, легкий нативний open-source плеєр YouTube Music для Windows 11, створений на WinUI 3 і Rust."
 DevStudio,9,Text,,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven
 CopyrightTrademarkInformation,12,Text,,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.
-AdditionalLicenseTerms,13,Text,,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md,MIT License: https://github.com/mauneven/melode/blob/main/TERMS.md
+AdditionalLicenseTerms,13,Text,,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md
 DesktopScreenshot1,100,Relative path (or URL to file in Partner Center),,,,,Batch3/zh-cn_01_home.png,Batch3/zh-tw_01_home.png,,,,Batch3/ja-jp_01_home.png,Batch3/ko-kr_01_home.png,,,,,,,,,,Batch3/uk-ua_01_home.png
 DesktopScreenshot2,101,Relative path (or URL to file in Partner Center),,,,,Batch3/zh-cn_02_lyrics.png,Batch3/zh-tw_02_lyrics.png,,,,Batch3/ja-jp_02_lyrics.png,Batch3/ko-kr_02_lyrics.png,,,,,,,,,,Batch3/uk-ua_02_lyrics.png
 DesktopScreenshot3,102,Relative path (or URL to file in Partner Center),,,,,Batch3/zh-cn_03_explore.png,Batch3/zh-tw_03_explore.png,,,,Batch3/ja-jp_03_explore.png,Batch3/ko-kr_03_explore.png,,,,,,,,,,Batch3/uk-ua_03_explore.png

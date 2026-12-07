@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Window
-    x:Class="Melode.SignInWindow"
+    x:Class="Sonor.SignInWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Sign in to YouTube Music">
@@ -16,7 +16,7 @@
         <Grid x:Name="TitleBarArea" Grid.Row="0" Padding="16,0">
             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                 <FontIcon Glyph="&#xE77B;" FontSize="15" />
-                <TextBlock Text="Sign in with Google — Melode"
+                <TextBlock Text="Sign in with Google — Sonor"
                            Style="{StaticResource CaptionTextBlockStyle}"
                            VerticalAlignment="Center" />
             </StackPanel>

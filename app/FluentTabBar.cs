@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Foundation;
 
-namespace Melode;
+namespace Sonor;
 
 internal sealed class FluentTabHost : Grid
 {

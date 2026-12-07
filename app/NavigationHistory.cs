@@ -1,6 +1,6 @@
-namespace Melode;
+namespace Sonor;
 
-/// Immutable snapshot of a visited page in Melode's navigation history stack.
+/// Immutable snapshot of a visited page in Sonor's navigation history stack.
 public sealed record NavHistoryEntry(
     string Page,
     double ScrollY = 0,

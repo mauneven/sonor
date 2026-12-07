@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Melode;
+namespace Sonor;
 
 /// Pure recommendation seed-selection, deduplication, and ranking logic for user-owned playlists.
 public static partial class PlaylistRecommendationHelper

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Window
-    x:Class="Melode.MainWindow"
+    x:Class="Sonor.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:Melode"
-    Title="Melode">
+    xmlns:local="using:Sonor"
+    Title="Sonor">
 
     <Grid x:Name="RootGrid" SizeChanged="RootGrid_SizeChanged" PreviewKeyDown="RootGrid_PreviewKeyDown">
         <Grid.RowDefinitions>
@@ -17,7 +17,7 @@
             <ColumnDefinition x:Name="MainColumn" Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- Dynamic Album Ambient Glow Layer (Melode Supporter Personalization) -->
+        <!-- Dynamic Album Ambient Glow Layer (Sonor Supporter Personalization) -->
         <Grid x:Name="AmbientGlowBackdrop"
               Grid.RowSpan="2"
               Grid.ColumnSpan="3"
@@ -83,7 +83,7 @@
                     <FontIcon Glyph="&#xE72B;" FontSize="14" />
                 </Button>
                 <TextBlock x:Name="CompactTitleBarBrandText"
-                           Text="Melode"
+                           Text="Sonor"
                            Visibility="Collapsed"
                            Style="{StaticResource CaptionTextBlockStyle}"
                            FontWeight="SemiBold"
@@ -1368,7 +1368,7 @@
                 <Grid Grid.Row="0">
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <FontIcon Glyph="&#xEC4F;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                        <TextBlock Text="Melode"
+                        <TextBlock Text="Sonor"
                                    Style="{StaticResource BodyStrongTextBlockStyle}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    VerticalAlignment="Center" />

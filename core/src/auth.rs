@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const ORIGIN: &str = "https://music.youtube.com";
 
 fn session_file_path() -> Option<PathBuf> {
-    ProjectDirs::from("com", "melode", "Melode").map(|dirs| dirs.data_local_dir().join("session.dpapi"))
+    ProjectDirs::from("com", "sonor", "Sonor").map(|dirs| dirs.data_local_dir().join("session.dpapi"))
 }
 
 pub fn load_saved_session() -> Option<AccountSession> {

@@ -2,10 +2,10 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Melode;
+namespace Sonor;
 
-/// Pure C# representation of Melode Supporter personalization preferences.
-/// Stored locally in %LOCALAPPDATA%\Melode\personalization.json (independent of Rust core FFI).
+/// Pure C# representation of Sonor Supporter personalization preferences.
+/// Stored locally in %LOCALAPPDATA%\Sonor\personalization.json (independent of Rust core FFI).
 public sealed record PersonalizationState(
     [property: JsonPropertyName("theme_mode")] string ThemeMode = "default",
     [property: JsonPropertyName("backdrop_material")] string BackdropMaterial = "mica",
@@ -83,7 +83,7 @@ public static class PersonalizationStore
 
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Melode",
+        "Sonor",
         "personalization.json");
 
     public static PersonalizationState Load(string? path = null)
@@ -128,7 +128,7 @@ public static class AlbumColorExtractor
     public static (byte R, byte G, byte B) ExtractDominantColor(byte[] bgraPixels, int width, int height)
     {
         if (bgraPixels is null || bgraPixels.Length < 4 || width <= 0 || height <= 0)
-            return (220, 76, 98); // Melode warm coral-wine fallback
+            return (220, 76, 98); // Sonor warm coral-wine fallback
 
         int totalPixels = Math.Min(width * height, bgraPixels.Length / 4);
         int stride = Math.Max(1, totalPixels / 512); // Sample up to ~512 evenly spaced pixels

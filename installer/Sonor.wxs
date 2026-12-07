@@ -1,30 +1,30 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
-  <Package Name="Melode"
-           Manufacturer="Melode Open Source"
+  <Package Name="Sonor"
+           Manufacturer="Sonor Open Source"
            Version="$(var.ProductVersion)"
            UpgradeCode="8D7A4E31-5F2B-4B94-9C41-7E6B1A8E5F02"
            Scope="perUser"
            InstallerVersion="500"
            Compressed="yes">
 
-    <SummaryInformation Description="Melode - Native Windows 11 YouTube Music Client"
-                        Manufacturer="Melode Open Source" />
+    <SummaryInformation Description="Sonor - Native Windows 11 YouTube Music Client"
+                        Manufacturer="Sonor Open Source" />
 
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed."
                   AllowSameVersionUpgrades="yes" />
 
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <Icon Id="MelodeIcon" SourceFile="$(var.IconPath)" />
-    <Property Id="ARPPRODUCTICON" Value="MelodeIcon" />
-    <Property Id="ARPHELPLINK" Value="https://github.com/mauneven/melode" />
-    <Property Id="ARPURLINFOABOUT" Value="https://github.com/mauneven/melode" />
+    <Icon Id="SonorIcon" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="SonorIcon" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/mauneven/sonor" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/mauneven/sonor" />
 
-    <!-- Launch Melode automatically option on Finish screen -->
-    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Melode" />
+    <!-- Launch Sonor automatically option on Finish screen -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Sonor" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
-    <Property Id="WixShellExecTarget" Value="[#MelodeMainExe]" />
+    <Property Id="WixShellExecTarget" Value="[#SonorMainExe]" />
     <CustomAction Id="LaunchApplication"
                   BinaryRef="Wix4UtilCA_X86"
                   DllEntry="WixShellExec"
@@ -43,7 +43,7 @@
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsDir" Name="Programs">
-        <Directory Id="INSTALLFOLDER" Name="Melode" />
+        <Directory Id="INSTALLFOLDER" Name="Sonor" />
       </Directory>
     </StandardDirectory>
 
@@ -52,26 +52,26 @@
 
     <DirectoryRef Id="INSTALLFOLDER">
       <Component Id="MainExecutable" Guid="3F5C29A1-6C12-4F87-A9B3-51E8C02D4B19">
-        <File Id="MelodeMainExe" Source="$(var.PayloadDir)\Melode.exe" KeyPath="yes" />
+        <File Id="SonorMainExe" Source="$(var.PayloadDir)\Sonor.exe" KeyPath="yes" />
       </Component>
 
       <Component Id="AppShortcuts" Guid="A91E72C4-4D30-4E18-B7D5-92C3A6F40E11">
         <Shortcut Id="StartMenuShortcut"
                   Directory="ProgramMenuFolder"
-                  Name="Melode"
-                  Description="Melode - Native Windows 11 YouTube Music Client"
-                  Target="[#MelodeMainExe]"
+                  Name="Sonor"
+                  Description="Sonor - Native Windows 11 YouTube Music Client"
+                  Target="[#SonorMainExe]"
                   WorkingDirectory="INSTALLFOLDER"
-                  Icon="MelodeIcon" />
+                  Icon="SonorIcon" />
         <Shortcut Id="DesktopShortcut"
                   Directory="DesktopFolder"
-                  Name="Melode"
-                  Description="Melode - Native Windows 11 YouTube Music Client"
-                  Target="[#MelodeMainExe]"
+                  Name="Sonor"
+                  Description="Sonor - Native Windows 11 YouTube Music Client"
+                  Target="[#SonorMainExe]"
                   WorkingDirectory="INSTALLFOLDER"
-                  Icon="MelodeIcon" />
+                  Icon="SonorIcon" />
         <RegistryValue Root="HKCU"
-                       Key="Software\Melode\Installer"
+                       Key="Software\Sonor\Installer"
                        Name="ShortcutsInstalled"
                        Type="integer"
                        Value="1"
@@ -79,11 +79,11 @@
       </Component>
     </DirectoryRef>
 
-    <Feature Id="ProductFeature" Title="Melode" Level="1">
+    <Feature Id="ProductFeature" Title="Sonor" Level="1">
       <ComponentRef Id="MainExecutable" />
       <ComponentRef Id="AppShortcuts" />
       <Files Directory="INSTALLFOLDER" Include="$(var.PayloadDir)\**">
-        <Exclude Files="$(var.PayloadDir)\Melode.exe" />
+        <Exclude Files="$(var.PayloadDir)\Sonor.exe" />
       </Files>
     </Feature>
   </Package>

@@ -3,6 +3,7 @@ using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Text;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -12,12 +13,16 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using System.IO;
 using System.Net.Http;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
+using Windows.Graphics;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
+using Windows.System;
 using Windows.UI;
+using WinRT.Interop;
 
-namespace Melode;
+namespace Sonor;
 
 public sealed partial class MainWindow
 {
@@ -83,7 +88,7 @@ public sealed partial class MainWindow
 
         ApplyAllPersonalizationVisuals();
 
-        // Keep Light/Dark surface brushes synced if the user switches Windows theme while Melode is running
+        // Keep Light/Dark surface brushes synced if the user switches Windows theme while Sonor is running
         ApplyMainNavBarPillStyle(overArtistBanner: ArtistHeroBackdropLayer.Visibility == Visibility.Visible);
         RootGrid.ActualThemeChanged += (_, _) =>
         {
@@ -120,7 +125,7 @@ public sealed partial class MainWindow
     }
 
     /// Applies a personalization change immediately if Supporter; otherwise shows a LIVE PREVIEW
-    /// behind the Support Melode modal and reverts smoothly if the user closes without unlocking!
+    /// behind the Support Sonor modal and reverts smoothly if the user closes without unlocking!
     private async Task ApplyOrPreviewPersonalizationAsync(PersonalizationState candidate, bool refreshSettingsAfter = false)
     {
         var normalized = candidate.Normalize();
@@ -1333,17 +1338,67 @@ public sealed partial class MainWindow
         };
     }
 
-    // ==================== TWO-COLUMN "SUPPORT MELODE ($2.99 LIFETIME)" MODAL ====================
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnableWindow(IntPtr hWnd, bool bEnable);
+
+    private const int GWLP_HWNDPARENT = -8;
+
+    // ==================== TWO-COLUMN "SUPPORT SONOR ($2.99 LIFETIME)" INDEPENDENT MODAL WINDOW ====================
     private async Task<bool> ShowSupporterModalAsync()
     {
-        if (_dialogOpen || Content?.XamlRoot is null) return false;
+        if (_dialogOpen) return false;
         _dialogOpen = true;
         bool unlockedInDialog = false;
 
         try
         {
-            bool narrowModal = _windowWidth < 740;
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var modal = new Window { Title = L10n.Get("supporter_modal_title") };
+
+            IntPtr modalHwnd = WindowNative.GetWindowHandle(modal);
+            var modalWindowId = Win32Interop.GetWindowIdFromWindow(modalHwnd);
+            var modalAppWin = AppWindow.GetFromWindowId(modalWindowId);
+
+            // Always open at its own comfortable two-column size (700x490 DIPs), independent of Sonor's window size
+            var presenter = OverlappedPresenter.CreateForDialog();
+            presenter.IsResizable = false;
+            presenter.IsMaximizable = false;
+            presenter.IsMinimizable = false;
+            modalAppWin.SetPresenter(presenter);
+
+            var icoPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Sonor.ico");
+            if (File.Exists(icoPath))
+                modalAppWin.SetIcon(icoPath);
+
+            uint dpi = _mainHwnd != IntPtr.Zero ? GetDpiForWindow(_mainHwnd) : 96;
+            double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+            int mw = (int)Math.Round(700 * scale);
+            int mh = (int)Math.Round(490 * scale);
+
+            var pPos = AppWindow.Position;
+            var pSz = AppWindow.Size;
+            int mx = pPos.X + (pSz.Width - mw) / 2;
+            int my = pPos.Y + (pSz.Height - mh) / 2;
+
+            var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+            if (display is not null)
+            {
+                var wa = display.WorkArea;
+                mx = Math.Clamp(mx, wa.X + 16, Math.Max(wa.X + 16, wa.X + wa.Width - mw - 16));
+                my = Math.Clamp(my, wa.Y + 16, Math.Max(wa.Y + 16, wa.Y + wa.Height - mh - 16));
+            }
+            modalAppWin.MoveAndResize(new RectInt32(mx, my, mw, mh));
+
+            if (MicaController.IsSupported())
+                modal.SystemBackdrop = new MicaBackdrop { Kind = MicaKind.BaseAlt };
+            else if (DesktopAcrylicController.IsSupported())
+                modal.SystemBackdrop = new DesktopAcrylicBackdrop();
+
             var price = _supporterStore.FormattedPrice;
+            bool isLightModal = _personalization.ThemeMode != "oled" && RootGrid.ActualTheme == ElementTheme.Light;
 
             var leftPanel = new StackPanel
             {
@@ -1425,7 +1480,6 @@ public sealed partial class MainWindow
                 TextWrapping = TextWrapping.Wrap
             });
 
-            bool isLightModal = RootGrid.ActualTheme == ElementTheme.Light;
             leftPanel.Children.Add(new Border
             {
                 Padding = new Thickness(12, 4, 12, 5),
@@ -1572,55 +1626,83 @@ public sealed partial class MainWindow
                 rightPanel.Children.Add(row);
             }
 
-            FrameworkElement modalBody;
-            if (narrowModal)
-            {
-                var stack = new StackPanel { Spacing = 16 };
-                stack.Children.Add(leftPanel);
-                stack.Children.Add(new Border
-                {
-                    Height = 1,
-                    Background = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"]
-                });
-                stack.Children.Add(rightPanel);
-                modalBody = new ScrollViewer
-                {
-                    MaxHeight = 520,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    Content = stack
-                };
-            }
-            else
-            {
-                var twoCol = new Grid { ColumnSpacing = 22, Width = 640 };
-                twoCol.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(236) });
-                twoCol.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
-                twoCol.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var twoCol = new Grid { ColumnSpacing = 22 };
+            twoCol.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(244) });
+            twoCol.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
+            twoCol.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-                var divider = new Border
-                {
-                    Width = 1,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                    Margin = new Thickness(0, 6, 0, 6),
-                    Background = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"]
-                };
-
-                Grid.SetColumn(leftPanel, 0);
-                Grid.SetColumn(divider, 1);
-                Grid.SetColumn(rightPanel, 2);
-                twoCol.Children.Add(leftPanel);
-                twoCol.Children.Add(divider);
-                twoCol.Children.Add(rightPanel);
-                modalBody = twoCol;
-            }
-
-            var dialog = new ContentDialog
+            var divider = new Border
             {
-                CloseButtonText = L10n.Get("supporter_not_now"),
-                XamlRoot = Content.XamlRoot,
-                Content = modalBody
+                Width = 1,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Margin = new Thickness(0, 6, 0, 6),
+                Background = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"]
             };
-            dialog.Resources["ContentDialogMaxWidth"] = 720.0;
+
+            Grid.SetColumn(leftPanel, 0);
+            Grid.SetColumn(divider, 1);
+            Grid.SetColumn(rightPanel, 2);
+            twoCol.Children.Add(leftPanel);
+            twoCol.Children.Add(divider);
+            twoCol.Children.Add(rightPanel);
+
+            var closeBtn = new Button
+            {
+                Content = L10n.Get("supporter_not_now"),
+                MinWidth = 104,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            closeBtn.Click += (_, _) => modal.Close();
+
+            var modalRoot = new Grid
+            {
+                RequestedTheme = isLightModal ? ElementTheme.Light : ElementTheme.Dark,
+                FlowDirection = L10n.IsRtl() ? FlowDirection.RightToLeft : FlowDirection.LeftToRight
+            };
+            modalRoot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
+            modalRoot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            modalRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var dragArea = new Grid { Background = new SolidColorBrush(Colors.Transparent) };
+            Grid.SetRow(dragArea, 0);
+            modalRoot.Children.Add(dragArea);
+
+            var bodyPad = new Grid { Padding = new Thickness(24, 4, 24, 14) };
+            bodyPad.Children.Add(twoCol);
+            Grid.SetRow(bodyPad, 1);
+            modalRoot.Children.Add(bodyPad);
+
+            var footerBar = new Border
+            {
+                Padding = new Thickness(24, 10, 24, 14),
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+                Child = closeBtn
+            };
+            Grid.SetRow(footerBar, 2);
+            modalRoot.Children.Add(footerBar);
+
+            modalRoot.KeyDown += (_, ke) =>
+            {
+                if (ke.Key == VirtualKey.Escape)
+                {
+                    ke.Handled = true;
+                    modal.Close();
+                }
+            };
+
+            modal.Content = modalRoot;
+            if (AppWindowTitleBar.IsCustomizationSupported())
+            {
+                var tb = modalAppWin.TitleBar;
+                tb.ExtendsContentIntoTitleBar = true;
+                tb.ButtonBackgroundColor = Colors.Transparent;
+                tb.ButtonInactiveBackgroundColor = Colors.Transparent;
+                tb.ButtonForegroundColor = isLightModal ? Color.FromArgb(255, 24, 24, 24) : Color.FromArgb(255, 240, 240, 240);
+                tb.ButtonHoverForegroundColor = isLightModal ? Colors.Black : Colors.White;
+                tb.ButtonHoverBackgroundColor = isLightModal ? Color.FromArgb(18, 0, 0, 0) : Color.FromArgb(22, 255, 255, 255);
+                modal.SetTitleBar(dragArea);
+            }
 
             buyBtn.Click += async (_, _) =>
             {
@@ -1628,13 +1710,13 @@ public sealed partial class MainWindow
                 restoreBtn.IsEnabled = false;
                 statusText.Visibility = Visibility.Collapsed;
 
-                var result = await _supporterStore.PurchaseAsync(_mainHwnd);
+                var result = await _supporterStore.PurchaseAsync(modalHwnd);
                 switch (result.Outcome)
                 {
                     case SupporterPurchaseOutcome.Purchased:
                     case SupporterPurchaseOutcome.AlreadyPurchased:
                         unlockedInDialog = true;
-                        dialog.Hide();
+                        modal.Close();
                         ShowToast(L10n.Get("supporter_thank_you"));
                         break;
 
@@ -1666,11 +1748,11 @@ public sealed partial class MainWindow
             {
                 buyBtn.IsEnabled = false;
                 restoreBtn.IsEnabled = false;
-                bool unlocked = await _supporterStore.RefreshEntitlementAsync(_mainHwnd);
+                bool unlocked = await _supporterStore.RefreshEntitlementAsync(modalHwnd);
                 if (unlocked)
                 {
                     unlockedInDialog = true;
-                    dialog.Hide();
+                    modal.Close();
                     ShowToast(L10n.Get("supporter_thank_you"));
                 }
                 else
@@ -1682,11 +1764,29 @@ public sealed partial class MainWindow
                 }
             };
 
-            await dialog.ShowAsync();
+            modal.Closed += (_, _) =>
+            {
+                if (_mainHwnd != IntPtr.Zero)
+                {
+                    EnableWindow(_mainHwnd, true);
+                    SetForegroundWindow(_mainHwnd);
+                }
+                tcs.TrySetResult(unlockedInDialog);
+            };
+
+            if (_mainHwnd != IntPtr.Zero && modalHwnd != IntPtr.Zero)
+            {
+                SetWindowLongPtrW(modalHwnd, GWLP_HWNDPARENT, _mainHwnd);
+                EnableWindow(_mainHwnd, false);
+            }
+
+            modal.Activate();
+            await tcs.Task;
         }
         catch (Exception ex)
         {
             AudioQualityHelper.LogDiagnostic($"ShowSupporterModal error: {ex.Message}");
+            if (_mainHwnd != IntPtr.Zero) EnableWindow(_mainHwnd, true);
         }
         finally
         {

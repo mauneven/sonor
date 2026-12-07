@@ -1,4 +1,4 @@
-namespace Melode;
+namespace Sonor;
 
 /// Pure queue state & bounds helpers shared between MainWindow and automated unit tests.
 public static class QueueHelper
