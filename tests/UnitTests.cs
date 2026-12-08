@@ -64,13 +64,13 @@ public class LocalizationTests
 public class AudioQualityHelperTests
 {
     [Theory]
-    [InlineData(true, "max", true)]
-    [InlineData(true, "MAX", true)]
+    [InlineData(true, "max", false)]
+    [InlineData(true, "MAX", false)]
     [InlineData(false, "max", false)]
     [InlineData(true, "high", false)]
     [InlineData(true, "normal", false)]
     [InlineData(true, "low", false)]
-    public void RoutesPremiumMaxAudioCorrectly(bool signedIn, string quality, bool expected)
+    public void RoutesAllPlaybackToNativeRustEngine(bool signedIn, string quality, bool expected)
     {
         Assert.Equal(expected, AudioQualityHelper.ShouldUsePremiumMaxAudio(signedIn, quality));
     }

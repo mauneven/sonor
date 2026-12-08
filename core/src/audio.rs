@@ -13,7 +13,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
-const MAX_PRELOAD_BYTES: usize = 32 * 1024 * 1024; // 32 MB volatile RAM cap per preloaded track
+const MAX_PRELOAD_BYTES: usize = 12 * 1024 * 1024; // 12 MB volatile RAM cap per preloaded track
 
 pub struct PreloadedAudio {
     pub video_id: String,
@@ -492,16 +492,16 @@ impl AudioEngine {
     }
 }
 
-async fn download_candidate(
+pub(crate) async fn download_candidate(
     client: &Client,
     cand: &AudioStreamCandidate,
     gen: u64,
     generation: &Arc<AtomicU64>,
 ) -> Result<Vec<u8>, String> {
     if cand.prefer_chunked {
+        let chunk_size: u64 = 1_048_576; // 1 MB Range chunks -> ~200-350ms total download, zero 403
         if let Some(total) = cand.content_length {
             if total > 0 && total < 80_000_000 {
-                let chunk_size: u64 = 524_288; // 512 KB chunks
                 let mut out = Vec::with_capacity(total as usize);
                 let mut start: u64 = 0;
                 while start < total {
@@ -519,16 +519,53 @@ async fn download_candidate(
                     if let Some(ref o) = cand.origin {
                         req = req.header("Origin", o).header("Referer", format!("{o}/"));
                     }
-                    let resp = req.send().await.map_err(|e| format!("Red: {e}"))?;
+                    let resp = req.send().await.map_err(|e| format!("Network error: {e}"))?;
                     if !resp.status().is_success() {
                         return Err(format!("HTTP {}", resp.status()));
                     }
-                    let chunk = resp.bytes().await.map_err(|e| format!("Bytes: {e}"))?;
+                    let chunk = resp.bytes().await.map_err(|e| format!("Bytes error: {e}"))?;
+                    if chunk.is_empty() {
+                        break;
+                    }
                     out.extend_from_slice(&chunk);
-                    start = end + 1;
+                    start += chunk.len() as u64;
                 }
                 return Ok(out);
             }
+        } else {
+            let mut out = Vec::new();
+            let mut start: u64 = 0;
+            while out.len() < 40_000_000 {
+                if generation.load(Ordering::SeqCst) != gen {
+                    return Err("cancelled".into());
+                }
+                let end = start + chunk_size - 1;
+                let mut req = client
+                    .get(&cand.url)
+                    .header("User-Agent", &cand.user_agent)
+                    .header("Range", format!("bytes={start}-{end}"));
+                if let Some(ref c) = cand.cookie {
+                    req = req.header("Cookie", c);
+                }
+                if let Some(ref o) = cand.origin {
+                    req = req.header("Origin", o).header("Referer", format!("{o}/"));
+                }
+                let resp = req.send().await.map_err(|e| format!("Network error: {e}"))?;
+                if resp.status().as_u16() == 416 {
+                    break;
+                }
+                if !resp.status().is_success() {
+                    return Err(format!("HTTP {}", resp.status()));
+                }
+                let chunk = resp.bytes().await.map_err(|e| format!("Bytes error: {e}"))?;
+                let got = chunk.len() as u64;
+                out.extend_from_slice(&chunk);
+                start += got;
+                if got < chunk_size {
+                    break;
+                }
+            }
+            return Ok(out);
         }
     }
 

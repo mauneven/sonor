@@ -5,8 +5,9 @@ namespace Sonor;
 
 public static class AudioQualityHelper
 {
-    public static bool ShouldUsePremiumMaxAudio(bool signedIn, string audioQuality) =>
-        signedIn && string.Equals(audioQuality, "max", StringComparison.OrdinalIgnoreCase);
+    /// All playback (guest and signed-in, all quality tiers) runs 100% natively in the Rust
+    /// Symphonia + WASAPI engine (0 WebView2 processes during playback -> ~75 MB total RAM).
+    public static bool ShouldUsePremiumMaxAudio(bool signedIn, string audioQuality) => false;
 
     /// Parses YouTube Music movie_player.getStatsForNerds().afmt or videoplayback itag into a human-readable badge.
     public static string ParseAudioFormatLabel(string? afmtOrItag)

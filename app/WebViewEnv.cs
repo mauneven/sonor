@@ -15,6 +15,11 @@ public static class WebViewEnv
             "Sonor",
             "WebView2");
 
+    public static void ResetSharedEnvironment()
+    {
+        _sharedEnvTask = null;
+    }
+
     public static Task<CoreWebView2Environment> GetSharedEnvironmentAsync()
     {
         if (_sharedEnvTask is not null) return _sharedEnvTask;

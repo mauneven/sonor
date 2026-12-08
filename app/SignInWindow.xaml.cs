@@ -24,6 +24,13 @@ public sealed partial class SignInWindow : Window
         if (System.IO.File.Exists(iconPath))
             AppWindow.SetIcon(iconPath);
 
+        Closed += (_, _) =>
+        {
+            // Release WebView2 immediately on window close so 0 Chromium processes linger in RAM
+            try { AuthWebView.Close(); } catch { }
+            WebViewEnv.ResetSharedEnvironment();
+        };
+
         _ = InitializeWebViewAsync();
     }
 

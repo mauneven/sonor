@@ -890,16 +890,13 @@ mod tests {
                 .await
                 .expect("candidates failed");
             assert!(!cands.is_empty());
-            let fallback = cands.last().unwrap();
-            let resp = client
-                .get(&fallback.url)
-                .header("User-Agent", &fallback.user_agent)
-                .send()
+            let first = cands.first().unwrap();
+            let gen_guard = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(1));
+            let bytes = audio::download_candidate(&client, first, 1, &gen_guard)
                 .await
-                .unwrap();
-            assert!(resp.status().is_success(), "Fallback returned {}", resp.status());
-            let bytes = resp.bytes().await.unwrap();
-            let pcm = audio::decode_mp4_to_pcm_test(bytes.to_vec()).unwrap();
+                .expect("VISIONOS chunked download failed");
+            assert!(bytes.len() > 1_500_000, "Expected full track > 1.5 MB, got {} bytes", bytes.len());
+            let pcm = audio::decode_mp4_to_pcm_test(bytes).unwrap();
             assert!(pcm > 100_000);
             println!(
                 "ALL LIVE RUST CHECKS OK: search={} home_shelves={} explore_moods={} explore_shelves={} pcm={}",
