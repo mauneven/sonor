@@ -225,14 +225,10 @@ public sealed partial class MainWindow : Window
     private sealed class LyricRowVisual
     {
         public required Button Button { get; init; }
+        public required Grid RowGrid { get; init; }
         public required Border AccentBar { get; init; }
         public required TextBlock Text { get; init; }
         public required ScaleTransform Scale { get; init; }
-        public Border? BlurOverlay { get; init; }
-        public Microsoft.UI.Composition.CompositionEffectBrush? BlurBrush { get; init; }
-        public Microsoft.UI.Composition.SpriteVisual? BlurVisual { get; init; }
-        public float CurrentBlurAmount { get; set; }
-        public float TargetBlurAmount { get; set; }
         public double TargetOpacity { get; set; } = 0.5;
         public bool IsPointerOver { get; set; }
         public Storyboard? ActiveStoryboard { get; set; }
@@ -7721,6 +7717,7 @@ public sealed partial class MainWindow : Window
             double coverDim = Math.Clamp(Math.Min(maxByH, maxByW), 96.0, 188.0);
             MiniCoverBorder.Width = coverDim;
             MiniCoverBorder.Height = coverDim;
+            ApplyCoverStyleVisuals();
         }
     }
 
@@ -7777,7 +7774,10 @@ public sealed partial class MainWindow : Window
             uint dpi = GetDpiForWindow(_mainHwnd);
             double scale = dpi > 0 ? dpi / 96.0 : 1.0;
 
-            SystemBackdrop = new AlwaysActiveAcrylicBackdrop(DesktopAcrylicKind.Base);
+            _appliedBackdropKey = null;
+            ApplyPersonalizationBackdrop();
+            ApplyPersonalizationAmbientGlow();
+            ApplyCoverStyleVisuals();
             // User-resizable Mini Player with strict Min (320x220) and Max (460x560) bounds — never maximizes!
             _trayIcon?.SetTrackSizeLimitsDip(320, 220, 460, 560);
             _trayIcon?.SetPreventMaximize(true);
@@ -7874,7 +7874,10 @@ public sealed partial class MainWindow : Window
             uint dpi = GetDpiForWindow(_mainHwnd);
             double scale = dpi > 0 ? dpi / 96.0 : 1.0;
 
+            _appliedBackdropKey = null;
             ApplyPersonalizationBackdrop();
+            ApplyPersonalizationAmbientGlow();
+            ApplyCoverStyleVisuals();
             _trayIcon?.SetPreventMaximize(false);
             _trayIcon?.SetTrackSizeLimitsDip(420, 580, 0, 0);
 
@@ -7991,20 +7994,19 @@ public sealed partial class MainWindow : Window
                 var tb = new TextBlock
                 {
                     Text = line.Text,
-                    FontSize = 17,
+                    FontSize = GetPersonalizedLyricFontSize("mini"),
                     FontWeight = FontWeights.SemiBold,
                     TextWrapping = TextWrapping.WrapWholeWords,
-                    LineHeight = 24,
+                    LineHeight = GetPersonalizedLyricLineHeight("mini"),
                     Opacity = 0.45,
                     RenderTransform = scaleTransform,
-                    RenderTransformOrigin = new Windows.Foundation.Point(0, 0.5)
+                    RenderTransformOrigin = GetPersonalizedLyricOrigin()
                 };
                 Grid.SetColumn(accentBar, 0);
                 Grid.SetColumn(tb, 1);
                 grid.Children.Add(accentBar);
                 grid.Children.Add(tb);
 
-                var (blurOverlay, blurBrush, blurVisual) = CreateLyricBlurLayer(grid);
                 var btn = new Button
                 {
                     Content = grid,
@@ -8029,13 +8031,12 @@ public sealed partial class MainWindow : Window
                 var rowVis = new LyricRowVisual
                 {
                     Button = btn,
+                    RowGrid = grid,
                     AccentBar = accentBar,
                     Text = tb,
-                    Scale = scaleTransform,
-                    BlurOverlay = blurOverlay,
-                    BlurBrush = blurBrush,
-                    BlurVisual = blurVisual
+                    Scale = scaleTransform
                 };
+                ApplyLyricRowPersonalization(rowVis, "mini");
                 WireLyricHoverPeek(rowVis);
                 _miniLyricControls.Add(rowVis);
             }
@@ -8055,9 +8056,12 @@ public sealed partial class MainWindow : Window
                     MiniLyricsLinesPanel.Children.Add(new TextBlock
                     {
                         Text = srcTb.Text,
-                        FontSize = 15,
+                        FontSize = Math.Max(14.0, GetPersonalizedLyricFontSize("mini") - 2.0),
+                        LineHeight = Math.Max(20.0, GetPersonalizedLyricLineHeight("mini") - 2.0),
                         FontWeight = FontWeights.SemiBold,
                         TextWrapping = TextWrapping.WrapWholeWords,
+                        TextAlignment = GetPersonalizedLyricTextAlignment(),
+                        HorizontalAlignment = GetPersonalizedLyricTextAlignment() == TextAlignment.Center ? HorizontalAlignment.Stretch : HorizontalAlignment.Left,
                         Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
                         Margin = new Thickness(6, 2, 10, 2)
                     });
@@ -8081,21 +8085,56 @@ public sealed partial class MainWindow : Window
     private void RenderMiniQueue()
     {
         MemoryHelper.ClearPanelAndReleaseImages(MiniQueueItemsPanel);
+
+        if (_queue.Count == 0)
+        {
+            MiniQueueItemsPanel.Children.Add(new TextBlock
+            {
+                Text = L10n.Get("queue_empty"),
+                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(12, 24, 12, 12)
+            });
+            return;
+        }
+
+        var miniRows = new List<(Border Card, TranslateTransform Transform)>(_queue.Count);
+        int dragIdx = -1;
+        int dragSlot = -1;
+        bool dragMoved = false;
+        double dragStartY = 0;
+        double dragStride = 50.0;
+        Border? dragCard = null;
+
         for (int i = 0; i < _queue.Count; i++)
         {
             int idx = i;
             var track = _queue[i];
             bool isCurrent = i == _queueIndex;
 
-            var rowGrid = new Grid { ColumnSpacing = 10 };
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
+            var rowGrid = new Grid { ColumnSpacing = 8 };
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3) });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var activeBar = new Border
+            {
+                Width = 3,
+                Height = 20,
+                CornerRadius = new CornerRadius(1.5),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = GetActiveAccentBrush(),
+                Opacity = isCurrent ? 1.0 : 0.0
+            };
 
             var thumbBorder = new Border
             {
-                Width = 38,
-                Height = 38,
+                Width = 36,
+                Height = 36,
                 CornerRadius = new CornerRadius(6),
                 Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"]
             };
@@ -8129,42 +8168,189 @@ public sealed partial class MainWindow : Window
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
 
-            var durTb = new TextBlock
+            var removeBtn = new Button
             {
-                Text = track.DurationText ?? "",
-                FontSize = 11,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                Width = 24,
+                Height = 24,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(6),
+                Background = new SolidColorBrush(Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Opacity = 0.65,
+                Content = new FontIcon
+                {
+                    Glyph = "\uE711",
+                    FontSize = 10,
+                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                }
+            };
+            ToolTipService.SetToolTip(removeBtn, L10n.Get("ctx_remove_queue"));
+            removeBtn.Click += (_, _) =>
+            {
+                int remIdx = _queue.IndexOf(track);
+                if (remIdx >= 0) _queue.RemoveAt(remIdx);
+            };
+
+            var gripIcon = new FontIcon
+            {
+                Glyph = "\uE700",
+                FontSize = 10,
+                Opacity = 0.45,
                 VerticalAlignment = VerticalAlignment.Center
             };
 
-            Grid.SetColumn(thumbBorder, 0);
-            Grid.SetColumn(meta, 1);
-            Grid.SetColumn(durTb, 2);
+            Grid.SetColumn(activeBar, 0);
+            Grid.SetColumn(thumbBorder, 1);
+            Grid.SetColumn(meta, 2);
+            Grid.SetColumn(removeBtn, 3);
+            Grid.SetColumn(gripIcon, 4);
+            rowGrid.Children.Add(activeBar);
             rowGrid.Children.Add(thumbBorder);
             rowGrid.Children.Add(meta);
-            rowGrid.Children.Add(durTb);
+            rowGrid.Children.Add(removeBtn);
+            rowGrid.Children.Add(gripIcon);
 
-            var btn = new Button
+            var translate = new TranslateTransform();
+            var cardBorder = new Border
             {
-                Content = rowGrid,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Padding = new Thickness(8, 6, 10, 6),
+                Background = isCurrent ? GetQueueHoverBrush() : GetTransparentBrush(),
                 CornerRadius = new CornerRadius(8),
-                BorderThickness = new Thickness(0),
-                Background = isCurrent
-                    ? (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"]
-                    : new SolidColorBrush(Colors.Transparent)
+                Padding = new Thickness(6, 5, 8, 5),
+                RenderTransform = translate,
+                Child = rowGrid
             };
-            btn.Click += (_, _) =>
+
+            cardBorder.RightTapped += (_, args) =>
             {
-                if (idx >= 0 && idx < _queue.Count)
+                var flyout = BuildTrackContextFlyout(track, null);
+                flyout.Items.Add(new MenuFlyoutSeparator());
+                var rem = new MenuFlyoutItem
                 {
-                    _queueIndex = idx;
-                    _ = PlayTrackAsync(_queue[idx], resetQueue: false);
-                }
+                    Text = L10n.Get("ctx_remove_queue"),
+                    Icon = new FontIcon { Glyph = "\uE711" }
+                };
+                rem.Click += (_, _) =>
+                {
+                    int remAt = _queue.IndexOf(track);
+                    if (remAt >= 0) _queue.RemoveAt(remAt);
+                };
+                flyout.Items.Add(rem);
+                ShowManagedContextMenu(flyout, cardBorder, args.GetPosition(cardBorder));
+                args.Handled = true;
             };
-            MiniQueueItemsPanel.Children.Add(btn);
+
+            cardBorder.PointerEntered += (_, _) =>
+            {
+                if (dragCard is null && idx != _queueIndex)
+                    cardBorder.Background = GetQueueHoverBrush();
+            };
+            cardBorder.PointerExited += (_, _) =>
+            {
+                if (dragCard is null && idx != _queueIndex)
+                    cardBorder.Background = GetTransparentBrush();
+            };
+
+            cardBorder.PointerPressed += (_, args) =>
+            {
+                var pt = args.GetCurrentPoint(MiniQueueItemsPanel);
+                if (!pt.Properties.IsLeftButtonPressed) return;
+                if (args.OriginalSource is DependencyObject dep && IsInteractiveMiniControl(dep, cardBorder))
+                    return;
+
+                dragIdx = idx;
+                dragSlot = idx;
+                dragMoved = false;
+                dragStartY = pt.Position.Y;
+                dragStride = Math.Max(44.0, cardBorder.ActualHeight + MiniQueueItemsPanel.Spacing);
+                dragCard = cardBorder;
+                cardBorder.CapturePointer(args.Pointer);
+                args.Handled = true; // Prevent MiniPlayerOverlay window drag!
+            };
+
+            cardBorder.PointerMoved += (_, args) =>
+            {
+                if (dragCard != cardBorder || dragIdx < 0) return;
+                double curY = args.GetCurrentPoint(MiniQueueItemsPanel).Position.Y;
+                double rawDelta = curY - dragStartY;
+                if (!dragMoved && Math.Abs(rawDelta) < 6.0) return;
+
+                if (!dragMoved)
+                {
+                    dragMoved = true;
+                    Canvas.SetZIndex(cardBorder, 100);
+                    cardBorder.Background = GetQueueDragBrush();
+                }
+
+                double minDelta = -dragIdx * dragStride;
+                double maxDelta = (miniRows.Count - 1 - dragIdx) * dragStride;
+                double clampedDelta = Math.Clamp(rawDelta, minDelta, maxDelta);
+                translate.Y = clampedDelta;
+
+                int newSlot = Math.Clamp(
+                    dragIdx + (int)Math.Round(clampedDelta / dragStride),
+                    0,
+                    miniRows.Count - 1);
+
+                if (newSlot != dragSlot)
+                {
+                    dragSlot = newSlot;
+                    for (int k = 0; k < miniRows.Count; k++)
+                    {
+                        if (k == dragIdx) continue;
+                        double targetY = 0;
+                        if (newSlot > dragIdx && k > dragIdx && k <= newSlot)
+                            targetY = -dragStride;
+                        else if (newSlot < dragIdx && k >= newSlot && k < dragIdx)
+                            targetY = dragStride;
+                        AnimateTranslateY(miniRows[k].Transform, targetY, 130);
+                    }
+                }
+                args.Handled = true;
+            };
+
+            void FinishMiniDrag(bool isCancel)
+            {
+                if (dragCard != cardBorder) return;
+                int from = dragIdx;
+                int to = dragSlot;
+                bool moved = dragMoved;
+
+                dragCard = null;
+                dragIdx = -1;
+                dragSlot = -1;
+                dragMoved = false;
+                cardBorder.ReleasePointerCaptures();
+                Canvas.SetZIndex(cardBorder, 0);
+
+                if (!moved && !isCancel)
+                {
+                    int playIdx = _queue.IndexOf(track);
+                    if (playIdx >= 0)
+                    {
+                        _queueIndex = playIdx;
+                        _ = PlayTrackAsync(_queue[playIdx], resetQueue: false);
+                    }
+                    return;
+                }
+
+                if (moved && !isCancel && from >= 0 && to >= 0 && from < _queue.Count && to < _queue.Count && from != to)
+                {
+                    _queue.Move(from, to);
+                }
+                else
+                {
+                    foreach (var r in miniRows)
+                        AnimateTranslateY(r.Transform, 0, 120);
+                    cardBorder.Background = idx == _queueIndex ? GetQueueHoverBrush() : GetTransparentBrush();
+                }
+            }
+
+            cardBorder.PointerReleased += (_, args) => { FinishMiniDrag(false); args.Handled = true; };
+            cardBorder.PointerCaptureLost += (_, _) => FinishMiniDrag(true);
+
+            MiniQueueItemsPanel.Children.Add(cardBorder);
+            miniRows.Add((cardBorder, translate));
         }
     }
 
@@ -8536,6 +8722,9 @@ public sealed partial class MainWindow : Window
         UpdateTitleBarPassthroughRegions();
         SyncFullScreenState();
         ApplyFullScreenSidePanel();
+        ApplyPersonalizationBackdrop();
+        ApplyPersonalizationAmbientGlow();
+        ApplyCoverStyleVisuals();
 
         FullScreenOverlay.Visibility = Visibility.Visible;
         AnimateOpacity(FullScreenOverlay, 1.0, 220);
@@ -8738,21 +8927,20 @@ public sealed partial class MainWindow : Window
                 var tb = new TextBlock
                 {
                     Text = line.Text,
-                    FontSize = 30,
+                    FontSize = GetPersonalizedLyricFontSize("fullscreen"),
                     FontWeight = FontWeights.Bold,
                     Foreground = FsPrimaryBrush,
                     TextWrapping = TextWrapping.WrapWholeWords,
-                    LineHeight = 40,
+                    LineHeight = GetPersonalizedLyricLineHeight("fullscreen"),
                     Opacity = 0.45,
                     RenderTransform = scaleTransform,
-                    RenderTransformOrigin = new Windows.Foundation.Point(0, 0.5)
+                    RenderTransformOrigin = GetPersonalizedLyricOrigin()
                 };
                 Grid.SetColumn(accentBar, 0);
                 Grid.SetColumn(tb, 1);
                 grid.Children.Add(accentBar);
                 grid.Children.Add(tb);
 
-                var (blurOverlay, blurBrush, blurVisual) = CreateLyricBlurLayer(grid);
                 var btn = new Button
                 {
                     Content = grid,
@@ -8775,13 +8963,12 @@ public sealed partial class MainWindow : Window
                 var fsRow = new LyricRowVisual
                 {
                     Button = btn,
+                    RowGrid = grid,
                     AccentBar = accentBar,
                     Text = tb,
-                    Scale = scaleTransform,
-                    BlurOverlay = blurOverlay,
-                    BlurBrush = blurBrush,
-                    BlurVisual = blurVisual
+                    Scale = scaleTransform
                 };
+                ApplyLyricRowPersonalization(fsRow, "fullscreen");
                 WireLyricHoverPeek(fsRow);
                 _fsLyricControls.Add(fsRow);
             }
@@ -8801,9 +8988,12 @@ public sealed partial class MainWindow : Window
                     FsLyricsLinesPanel.Children.Add(new TextBlock
                     {
                         Text = srcTb.Text,
-                        FontSize = 26,
+                        FontSize = Math.Max(20.0, GetPersonalizedLyricFontSize("fullscreen") - 4.0),
+                        LineHeight = Math.Max(28.0, GetPersonalizedLyricLineHeight("fullscreen") - 4.0),
                         FontWeight = FontWeights.SemiBold,
                         TextWrapping = TextWrapping.Wrap,
+                        TextAlignment = GetPersonalizedLyricTextAlignment(),
+                        HorizontalAlignment = GetPersonalizedLyricTextAlignment() == TextAlignment.Center ? HorizontalAlignment.Stretch : HorizontalAlignment.Left,
                         Foreground = FsSecondaryBrush,
                         Margin = new Thickness(8, 4, 8, 4)
                     });
@@ -11054,6 +11244,7 @@ public sealed partial class MainWindow : Window
                 _syncedLines = lines;
                 BuildSyncedLyricsUi(lines);
                 LyricsScrollView.Visibility = Visibility.Visible;
+                ApplyPlainLyricsPersonalization(LyricsLinesPanel, "sidebar");
                 ModeLyricsItem.IsVisible = true;
                 _wheelRouter?.ResetTarget(LyricsScrollView);
                 LyricsScrollView.ScrollTo(0, 0, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled));
@@ -11084,6 +11275,7 @@ public sealed partial class MainWindow : Window
                     });
                 }
                 LyricsScrollView.Visibility = Visibility.Visible;
+                ApplyPlainLyricsPersonalization(LyricsLinesPanel, "sidebar");
                 ModeLyricsItem.IsVisible = true;
                 _wheelRouter?.ResetTarget(LyricsScrollView);
                 LyricsScrollView.ScrollTo(0, 0, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled));
@@ -11166,7 +11358,6 @@ public sealed partial class MainWindow : Window
             grid.Children.Add(accentBar);
             grid.Children.Add(txt);
 
-            var (blurOverlay, blurBrush, blurVisual) = CreateLyricBlurLayer(grid);
             var btn = new Button
             {
                 Content = grid,
@@ -11189,13 +11380,12 @@ public sealed partial class MainWindow : Window
             var sideRow = new LyricRowVisual
             {
                 Button = btn,
+                RowGrid = grid,
                 AccentBar = accentBar,
                 Text = txt,
-                Scale = scale,
-                BlurOverlay = blurOverlay,
-                BlurBrush = blurBrush,
-                BlurVisual = blurVisual
+                Scale = scale
             };
+            ApplyLyricRowPersonalization(sideRow, "sidebar");
             WireLyricHoverPeek(sideRow);
             _lyricControls.Add(sideRow);
         }
@@ -11276,13 +11466,6 @@ public sealed partial class MainWindow : Window
         int scrollGen = ++_lyricsScrollGen;
 
         bool depthFocus = _personalization.LyricsDepthFocus;
-        static float DepthBlurForDistance(int dist) => dist switch
-        {
-            <= 0 => 0.0f,
-            1 => 2.6f,
-            2 => 4.2f,
-            _ => 5.6f
-        };
 
         void ApplyListVisuals(List<LyricRowVisual> list, Brush activeBg, double pastOp, double futureOp, double pastScale, double futureScale)
         {
@@ -11292,9 +11475,7 @@ public sealed partial class MainWindow : Window
                 if (i == active)
                 {
                     row.TargetOpacity = 1.0;
-                    row.TargetBlurAmount = 0.0f;
                     AnimateLyricRow(row, targetOpacity: 1.0, targetScale: 1.00, targetBarOpacity: 1.0, instant: forceScroll);
-                    SetLyricRowBlur(row, 0.0f, animate: !forceScroll);
                     row.Button.Background = activeBg;
                 }
                 else
@@ -11302,15 +11483,24 @@ public sealed partial class MainWindow : Window
                     int dist = active >= 0 ? Math.Abs(i - active) : 1;
                     bool isPast = active >= 0 && i < active;
                     double op = depthFocus
-                        ? (isPast ? (dist == 1 ? 0.34 : 0.22) : (dist == 1 ? 0.48 : dist == 2 ? 0.34 : 0.24))
+                        ? dist switch
+                        {
+                            1 => isPast ? 0.30 : 0.44,
+                            2 => isPast ? 0.16 : 0.24,
+                            _ => 0.10
+                        }
                         : (isPast ? pastOp : futureOp);
-                    double sc = isPast ? pastScale : futureScale;
-                    float blur = depthFocus ? DepthBlurForDistance(dist) : 0.0f;
+                    double sc = depthFocus
+                        ? dist switch
+                        {
+                            1 => Math.Min(pastScale, 0.90),
+                            2 => 0.85,
+                            _ => 0.81
+                        }
+                        : (isPast ? pastScale : futureScale);
 
                     row.TargetOpacity = op;
-                    row.TargetBlurAmount = blur;
-                    AnimateLyricRow(row, targetOpacity: row.IsPointerOver ? 0.92 : op, targetScale: sc, targetBarOpacity: 0.0, instant: forceScroll);
-                    SetLyricRowBlur(row, row.IsPointerOver ? 0.0f : blur, animate: !forceScroll);
+                    AnimateLyricRow(row, targetOpacity: row.IsPointerOver ? 0.94 : op, targetScale: sc, targetBarOpacity: 0.0, instant: forceScroll);
                     row.Button.Background = new SolidColorBrush(Colors.Transparent);
                 }
             }

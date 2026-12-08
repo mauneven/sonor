@@ -498,11 +498,19 @@ public class CoreBridgeIntegrationTests
             Assert.Equal(loaded, unlocked);
 
             // Invalid inputs normalize safely
-            var invalid = new PersonalizationState("neon", "glass", true, "invalid_color", "right", "huge", true, true, "cassette").Normalize();
+            var invalid = new PersonalizationState("neon", "glass", true, "invalid_color", "right", "huge", true, true, "cassette", "not-a-hex").Normalize();
             Assert.Equal("default", invalid.ThemeMode);
             Assert.Equal("mica", invalid.BackdropMaterial);
             Assert.Equal("system", invalid.AccentPreset);
             Assert.Equal("left", invalid.LyricsAlignment);
+            Assert.Equal("#FF5A5F", invalid.CustomAccentHex);
+
+            // Custom ColorPicker hex accent normalizes & resolves RGB cleanly
+            var customHex = new PersonalizationState(AccentPreset: "custom", CustomAccentHex: "#12ab34").Normalize();
+            Assert.Equal("custom", customHex.AccentPreset);
+            Assert.Equal("#12AB34", customHex.CustomAccentHex);
+            var rgb = AccentPalettes.ResolveAccentRgb(customHex);
+            Assert.Equal(((byte)0x12, (byte)0xAB, (byte)0x34), rgb);
             Assert.Equal("normal", invalid.LyricsSize);
             Assert.Equal("rounded", invalid.CoverStyle);
         }

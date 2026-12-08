@@ -1036,8 +1036,13 @@
               PointerMoved="MiniPlayerOverlay_PointerMoved"
               PointerReleased="MiniPlayerOverlay_PointerReleased"
               PointerCaptureLost="MiniPlayerOverlay_PointerCaptureLost">
-            <!-- Clean translucent Windows 11 glass veil over DesktopAcrylicBackdrop (no messy double artwork) -->
-            <Border Background="{ThemeResource LayerFillColorDefaultBrush}"
+            <!-- Ambient album glow & OLED/glass veil for Mini Player -->
+            <Image x:Name="MiniAmbientGlowImage"
+                   Stretch="UniformToFill"
+                   Opacity="0"
+                   IsHitTestVisible="False" />
+            <Border x:Name="MiniGlassVeil"
+                    Background="{ThemeResource LayerFillColorDefaultBrush}"
                     Opacity="0.38"
                     IsHitTestVisible="False" />
 
@@ -1141,23 +1146,48 @@
                                     HorizontalAlignment="Stretch"
                                     VerticalAlignment="Center"
                                     Spacing="10">
-                            <Border x:Name="MiniCoverBorder"
-                                    Width="148" Height="148"
-                                    CornerRadius="12"
-                                    HorizontalAlignment="Center"
-                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                    BorderThickness="1">
-                                <Grid>
-                                    <FontIcon x:Name="MiniCoverPlaceholder"
-                                              Glyph="&#xEC4F;"
-                                              FontSize="36"
-                                              Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center" />
-                                    <Image x:Name="MiniCoverImage" Stretch="UniformToFill" />
-                                </Grid>
-                            </Border>
+                            <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Image x:Name="MiniCoverGlowImage"
+                                       Margin="-36"
+                                       Stretch="Fill"
+                                       IsHitTestVisible="False"
+                                       Opacity="0" />
+                                <Border x:Name="MiniCoverBorder"
+                                        Width="148" Height="148"
+                                        CornerRadius="12"
+                                        HorizontalAlignment="Center"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1">
+                                    <Grid>
+                                        <FontIcon x:Name="MiniCoverPlaceholder"
+                                                  Glyph="&#xEC4F;"
+                                                  FontSize="36"
+                                                  Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+                                        <Image x:Name="MiniCoverImage" Stretch="UniformToFill" />
+                                        <Border x:Name="MiniCoverVinylCenterRing"
+                                                Width="28" Height="28"
+                                                CornerRadius="14"
+                                                Background="#D0141418"
+                                                BorderBrush="#66FFFFFF"
+                                                BorderThickness="1.5"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                Visibility="Collapsed"
+                                                IsHitTestVisible="False">
+                                            <Border Width="7" Height="7"
+                                                    CornerRadius="3.5"
+                                                    Background="#FF0A0A0D"
+                                                    BorderBrush="#55FFFFFF"
+                                                    BorderThickness="1"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </Grid>
 
                             <StackPanel Spacing="2" HorizontalAlignment="Stretch" Padding="6,0">
                                 <TextBlock x:Name="MiniTitleText"
@@ -1185,7 +1215,8 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border Width="64" Height="64"
+                            <Border x:Name="MiniCompactCoverBorder"
+                                    Width="64" Height="64"
                                     CornerRadius="10"
                                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -1338,7 +1369,7 @@
                    Stretch="UniformToFill"
                    Opacity="0.30"
                    IsHitTestVisible="False" />
-            <Grid IsHitTestVisible="False">
+            <Grid x:Name="FsScrimGrid" IsHitTestVisible="False">
                 <Grid.Background>
                     <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
                         <GradientStop Color="#990C0C12" Offset="0.0" />
@@ -1347,7 +1378,7 @@
                     </LinearGradientBrush>
                 </Grid.Background>
             </Grid>
-            <Grid IsHitTestVisible="False">
+            <Grid x:Name="FsAcrylicVeil" IsHitTestVisible="False">
                 <Grid.Background>
                     <AcrylicBrush TintColor="#121218"
                                   TintOpacity="0.56"
@@ -1446,22 +1477,47 @@
                                 HorizontalAlignment="Center"
                                 Spacing="20"
                                 MaxWidth="640">
-                        <Border x:Name="FsCoverBorder"
-                                Width="480" Height="480"
-                                CornerRadius="16"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                BorderBrush="#26FFFFFF"
-                                BorderThickness="1">
-                            <Grid>
-                                <FontIcon x:Name="FsCoverPlaceholder"
-                                          Glyph="&#xEC4F;"
-                                          FontSize="84"
-                                          Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Center" />
-                                <Image x:Name="FsCoverImage" Stretch="UniformToFill" />
-                            </Grid>
-                        </Border>
+                        <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Image x:Name="FsCoverGlowImage"
+                                   Margin="-84"
+                                   Stretch="Fill"
+                                   IsHitTestVisible="False"
+                                   Opacity="0" />
+                            <Border x:Name="FsCoverBorder"
+                                    Width="480" Height="480"
+                                    CornerRadius="16"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="#26FFFFFF"
+                                    BorderThickness="1">
+                                <Grid>
+                                    <FontIcon x:Name="FsCoverPlaceholder"
+                                              Glyph="&#xEC4F;"
+                                              FontSize="84"
+                                              Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                                    <Image x:Name="FsCoverImage" Stretch="UniformToFill" />
+                                    <Border x:Name="FsCoverVinylCenterRing"
+                                            Width="64" Height="64"
+                                            CornerRadius="32"
+                                            Background="#D0141418"
+                                            BorderBrush="#66FFFFFF"
+                                            BorderThickness="2"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Visibility="Collapsed"
+                                            IsHitTestVisible="False">
+                                        <Border Width="14" Height="14"
+                                                CornerRadius="7"
+                                                Background="#FF0A0A0D"
+                                                BorderBrush="#55FFFFFF"
+                                                BorderThickness="1"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </Grid>
 
                         <StackPanel Spacing="6" HorizontalAlignment="Center" MaxWidth="560">
                             <TextBlock x:Name="FsTitleText"

@@ -15,7 +15,8 @@ public sealed record PersonalizationState(
     [property: JsonPropertyName("lyrics_size")] string LyricsSize = "normal",
     [property: JsonPropertyName("lyrics_depth_focus")] bool LyricsDepthFocus = false,
     [property: JsonPropertyName("ambient_cover_glow")] bool AmbientCoverGlow = false,
-    [property: JsonPropertyName("cover_style")] string CoverStyle = "rounded"
+    [property: JsonPropertyName("cover_style")] string CoverStyle = "rounded",
+    [property: JsonPropertyName("custom_accent_hex")] string CustomAccentHex = "#FF5A5F"
 )
 {
     public static PersonalizationState Default { get; } = new();
@@ -24,12 +25,15 @@ public sealed record PersonalizationState(
         ThemeMode: ThemeMode is "oled" ? "oled" : "default",
         BackdropMaterial: BackdropMaterial is "mica_alt" or "acrylic" or "solid" ? BackdropMaterial : "mica",
         DynamicAlbumAmbient: DynamicAlbumAmbient,
-        AccentPreset: AccentPalettes.IsValidPreset(AccentPreset) ? AccentPreset : "system",
+        AccentPreset: string.Equals(AccentPreset, "custom", StringComparison.OrdinalIgnoreCase)
+            ? "custom"
+            : (AccentPalettes.IsValidPreset(AccentPreset) ? AccentPreset.ToLowerInvariant() : "system"),
         LyricsAlignment: LyricsAlignment is "center" ? "center" : "left",
         LyricsSize: LyricsSize is "compact" or "large" ? LyricsSize : "normal",
         LyricsDepthFocus: LyricsDepthFocus,
         AmbientCoverGlow: AmbientCoverGlow,
-        CoverStyle: CoverStyle is "vinyl" ? "vinyl" : "rounded"
+        CoverStyle: CoverStyle is "vinyl" ? "vinyl" : "rounded",
+        CustomAccentHex: AccentPalettes.NormalizeHex(CustomAccentHex)
     );
 }
 
@@ -74,6 +78,37 @@ public static class AccentPalettes
                 return All[i];
         }
         return null;
+    }
+
+    public static bool TryParseHex(string? hex, out byte r, out byte g, out byte b)
+    {
+        r = 255; g = 90; b = 95;
+        if (string.IsNullOrWhiteSpace(hex)) return false;
+        var s = hex.Trim();
+        if (s.StartsWith('#')) s = s[1..];
+        if (s.Length == 8) s = s[2..]; // strip alpha if #AARRGGBB
+        if (s.Length != 6) return false;
+        if (!byte.TryParse(s[0..2], System.Globalization.NumberStyles.HexNumber, null, out r)) return false;
+        if (!byte.TryParse(s[2..4], System.Globalization.NumberStyles.HexNumber, null, out g)) return false;
+        if (!byte.TryParse(s[4..6], System.Globalization.NumberStyles.HexNumber, null, out b)) return false;
+        return true;
+    }
+
+    public static string NormalizeHex(string? hex) =>
+        TryParseHex(hex, out var r, out var g, out var b)
+            ? $"#{r:X2}{g:X2}{b:X2}"
+            : "#FF5A5F";
+
+    public static (byte R, byte G, byte B)? ResolveAccentRgb(PersonalizationState state)
+    {
+        if (string.Equals(state.AccentPreset, "custom", StringComparison.OrdinalIgnoreCase))
+        {
+            TryParseHex(state.CustomAccentHex, out var r, out var g, out var b);
+            return (r, g, b);
+        }
+        var preset = GetPreset(state.AccentPreset);
+        if (preset is null || preset.Id == "system") return null;
+        return (preset.R, preset.G, preset.B);
     }
 }
 

@@ -27,9 +27,9 @@
     <TieredPGO>false</TieredPGO>
     <ApplicationIcon>Assets\Sonor.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.1</Version>
-    <AssemblyVersion>1.0.1.0</AssemblyVersion>
-    <FileVersion>1.0.1.0</FileVersion>
+    <Version>1.0.2</Version>
+    <AssemblyVersion>1.0.2.0</AssemblyVersion>
+    <FileVersion>1.0.2.0</FileVersion>
     <Product>Sonor</Product>
     <Company>Sonor Open Source</Company>
     <Description>Fast, lightweight, native open-source Windows 11 music player built with WinUI 3 and Rust.</Description>
