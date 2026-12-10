@@ -555,4 +555,39 @@ public class CoreBridgeIntegrationTests
         Assert.Equal(48 * 48 * 4, ambient.Length);
         Assert.Equal(255, ambient[3]); // full-bleed opaque ambient canvas
     }
+
+    [Fact]
+    public void HomeCacheStore_SavesLoadsAndIsolatesByLangAndAuth()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sonor_home_cache_test_{Guid.NewGuid():N}.json");
+        try
+        {
+            var shelves = new List<ShelfDto>
+            {
+                new("Picked for you", new List<MediaItemDto>
+                {
+                    new("track", "vidA", "", "Instant Crush", "Daft Punk", "Daft Punk", 337, "5:37", "https://example.com/a.jpg", "", false)
+                })
+            };
+
+            HomeCacheStore.Save("es", signedIn: true, shelves, tempFile);
+
+            var hit = HomeCacheStore.LoadWithTimestamp("es", signedIn: true, tempFile);
+            Assert.NotNull(hit);
+            Assert.Single(hit!.Value.Shelves);
+            Assert.Equal("Picked for you", hit.Value.Shelves[0].Title);
+            Assert.True(hit.Value.SavedAtUtc > 0);
+
+            // Different language or sign-in state must miss cleanly
+            Assert.Null(HomeCacheStore.Load("en", signedIn: true, tempFile));
+            Assert.Null(HomeCacheStore.Load("es", signedIn: false, tempFile));
+
+            HomeCacheStore.Clear(tempFile);
+            Assert.False(File.Exists(tempFile));
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
 }

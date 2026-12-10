@@ -56,14 +56,15 @@ fn ctx() -> &'static CoreContext {
     CORE.get_or_init(|| {
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
-            .max_blocking_threads(4)
+            .max_blocking_threads(6)
             .thread_name("sonor-rt")
             .enable_all()
             .build()
             .expect("Failed to create Tokio runtime");
         let client = Client::builder()
             .timeout(Duration::from_secs(25))
-            .pool_max_idle_per_host(2)
+            .tcp_nodelay(true)
+            .pool_max_idle_per_host(4)
             .pool_idle_timeout(Duration::from_secs(30))
             .build()
             .unwrap_or_else(|_| Client::new());

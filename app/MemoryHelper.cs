@@ -13,10 +13,11 @@ namespace Sonor;
 /// and trims inactive working-set pages when navigating or hiding to the system tray.
 public static class MemoryHelper
 {
-    private const int MaxCachedBitmaps = 96;
+    private const int MaxCachedBitmaps = 28;
     private static readonly Dictionary<string, LinkedListNode<(string Key, BitmapImage Image)>> _bitmapCache = new(StringComparer.Ordinal);
     private static readonly LinkedList<(string Key, BitmapImage Image)> _bitmapLru = new();
     private static DateTime _lastSoftTrimUtc = DateTime.MinValue;
+    private static int _trimInFlight;
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetCurrentProcess();
@@ -142,7 +143,9 @@ public static class MemoryHelper
     public static void TrimMemory(bool aggressive)
     {
         var now = DateTime.UtcNow;
-        if (!aggressive && (now - _lastSoftTrimUtc).TotalSeconds < 20.0)
+        if (!aggressive && (now - _lastSoftTrimUtc).TotalSeconds < 15.0)
+            return;
+        if (System.Threading.Interlocked.Exchange(ref _trimInFlight, 1) == 1)
             return;
         _lastSoftTrimUtc = now;
 
@@ -165,6 +168,10 @@ public static class MemoryHelper
                 SetProcessWorkingSetSizeEx(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1), 0);
             }
             catch { }
+            finally
+            {
+                System.Threading.Interlocked.Exchange(ref _trimInFlight, 0);
+            }
         });
     }
 }

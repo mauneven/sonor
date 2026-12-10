@@ -21,6 +21,7 @@
     <Compile Include="..\app\WheelScrollMath.cs" Link="WheelScrollMath.cs" />
     <Compile Include="..\app\TrayHelper.cs" Link="TrayHelper.cs" />
     <Compile Include="..\app\PlaybackStateStore.cs" Link="PlaybackStateStore.cs" />
+    <Compile Include="..\app\HomeCacheStore.cs" Link="HomeCacheStore.cs" />
     <Compile Include="..\app\DiscordRpcClient.cs" Link="DiscordRpcClient.cs" />
     <Compile Include="..\app\SleepTimerHelper.cs" Link="SleepTimerHelper.cs" />
     <Compile Include="..\app\PersonalizationSettings.cs" Link="PersonalizationSettings.cs" />

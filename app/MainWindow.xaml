@@ -17,8 +17,9 @@
             <ColumnDefinition x:Name="MainColumn" Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- Dynamic Album Ambient Glow Layer (Sonor Supporter Personalization) -->
+        <!-- Dynamic Album Ambient Glow Layer (Sonor Supporter Personalization — lazy-loaded on demand!) -->
         <Grid x:Name="AmbientGlowBackdrop"
+              x:Load="False"
               Grid.RowSpan="2"
               Grid.ColumnSpan="3"
               Canvas.ZIndex="0"
@@ -1036,8 +1037,9 @@
             </Border>
         </Grid>
 
-        <!-- ==================== ALWAYS-ON-TOP RESIZABLE WINDOWS 11 ACRYLIC MINI PLAYER ==================== -->
+        <!-- ==================== ALWAYS-ON-TOP RESIZABLE WINDOWS 11 ACRYLIC MINI PLAYER (lazy-loaded!) ==================== -->
         <Grid x:Name="MiniPlayerOverlay"
+              x:Load="False"
               Grid.RowSpan="2"
               Grid.ColumnSpan="3"
               Canvas.ZIndex="95"
@@ -1395,8 +1397,9 @@
             </Grid>
         </Grid>
 
-        <!-- ==================== IMMERSIVE FULL SCREEN PLAYER OVERLAY ==================== -->
+        <!-- ==================== IMMERSIVE FULL SCREEN PLAYER OVERLAY (lazy-loaded!) ==================== -->
         <Grid x:Name="FullScreenOverlay"
+              x:Load="False"
               Grid.RowSpan="2"
               Grid.ColumnSpan="3"
               Canvas.ZIndex="100"

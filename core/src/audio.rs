@@ -2,18 +2,22 @@ use crate::models::{AudioStreamCandidate, PlaybackSnapshot};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, Stream, StreamConfig};
 use reqwest::Client;
+use std::collections::VecDeque;
 use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{CODEC_TYPE_AAC, CODEC_TYPE_NULL, DecoderOptions};
 use symphonia::core::errors::Error as SymphoniaError;
-use symphonia::core::formats::FormatOptions;
+use symphonia::core::formats::{FormatOptions, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
+use symphonia::core::units::Time;
 
-const MAX_PRELOAD_BYTES: usize = 12 * 1024 * 1024; // 12 MB volatile RAM cap per preloaded track
+const MAX_PRELOAD_BYTES: usize = 10 * 1024 * 1024; // 10 MB volatile RAM cap per preloaded track
+const NO_PENDING_SEEK: u64 = u64::MAX;
 
 pub struct PreloadedAudio {
     pub video_id: String,
@@ -24,10 +28,13 @@ pub struct PreloadedAudio {
     pub duration_secs: f64,
 }
 
+/// Bounded streaming PCM ring buffer (~2-3 seconds max = ~1.1 MB at 48kHz stereo f32)
+/// instead of decoding an entire 4-10 minute song (~90-250 MB) into RAM!
 struct PcmBuffer {
-    samples: Vec<f32>,
-    cursor: usize,
+    ring: VecDeque<f32>,
+    played_frames: u64,
     decode_finished: bool,
+    had_audio: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -51,6 +58,8 @@ pub struct AudioEngine {
     generation: Arc<AtomicU64>,
     duration_ms: Arc<AtomicU64>,
     output_sample_rate: Arc<AtomicU32>,
+    seek_target_ms: Arc<AtomicU64>,
+    wake_signal: Arc<(Mutex<()>, Condvar)>,
     stream: Arc<Mutex<Option<SendStream>>>,
 }
 
@@ -63,9 +72,10 @@ impl AudioEngine {
     pub fn new() -> Self {
         Self {
             pcm: Arc::new(Mutex::new(PcmBuffer {
-                samples: Vec::new(),
-                cursor: 0,
+                ring: VecDeque::new(),
+                played_frames: 0,
                 decode_finished: false,
+                had_audio: false,
             })),
             meta: Arc::new(Mutex::new(MetaStatus {
                 status: "stopped".into(),
@@ -80,7 +90,16 @@ impl AudioEngine {
             generation: Arc::new(AtomicU64::new(0)),
             duration_ms: Arc::new(AtomicU64::new(0)),
             output_sample_rate: Arc::new(AtomicU32::new(48_000)),
+            seek_target_ms: Arc::new(AtomicU64::new(NO_PENDING_SEEK)),
+            wake_signal: Arc::new((Mutex::new(()), Condvar::new())),
             stream: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    fn notify_decoder(&self) {
+        let (lock, cvar) = &*self.wake_signal;
+        if let Ok(_g) = lock.lock() {
+            cvar.notify_all();
         }
     }
 
@@ -159,18 +178,22 @@ impl AudioEngine {
         let gen = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         self.is_playing.store(false, Ordering::SeqCst);
         self.track_ended.store(false, Ordering::SeqCst);
+        self.seek_target_ms.store(NO_PENDING_SEEK, Ordering::SeqCst);
         self.duration_ms
             .store((duration_hint_secs.max(0.0) * 1000.0) as u64, Ordering::SeqCst);
         if let Ok(mut buf) = self.pcm.lock() {
-            buf.samples.clear();
-            buf.cursor = 0;
+            buf.ring.clear();
+            buf.ring.shrink_to_fit();
+            buf.played_frames = 0;
             buf.decode_finished = false;
+            buf.had_audio = false;
         }
         if let Ok(mut m) = self.meta.lock() {
             m.status = "loading".into();
             m.error = None;
             m.bitrate_kbps = 0;
         }
+        self.notify_decoder();
         gen
     }
 
@@ -206,6 +229,8 @@ impl AudioEngine {
         let generation = self.generation.clone();
         let duration_ms = self.duration_ms.clone();
         let output_sample_rate = self.output_sample_rate.clone();
+        let seek_target_ms = self.seek_target_ms.clone();
+        let wake_signal = self.wake_signal.clone();
         let stream_slot = self.stream.clone();
 
         rt.spawn(async move {
@@ -271,6 +296,8 @@ impl AudioEngine {
                 let gen_c = generation.clone();
                 let dur_c = duration_ms.clone();
                 let rate_c = output_sample_rate.clone();
+                let seek_c = seek_target_ms.clone();
+                let wake_c = wake_signal.clone();
                 let stream_c = stream_slot.clone();
 
                 let decode_res = tokio::task::spawn_blocking(move || {
@@ -286,6 +313,8 @@ impl AudioEngine {
                         volume_bits_c,
                         dur_c,
                         rate_c,
+                        seek_c,
+                        wake_c,
                         stream_c,
                     )
                 })
@@ -295,11 +324,12 @@ impl AudioEngine {
                     Ok(Ok(())) => return, // Success!
                     Ok(Err(e)) => {
                         last_err = e;
-                        // Clear partial buffer before trying next candidate
+                        // Clear partial ring before trying next candidate
                         if let Ok(mut buf) = pcm.lock() {
-                            buf.samples.clear();
-                            buf.cursor = 0;
+                            buf.ring.clear();
+                            buf.played_frames = 0;
                             buf.decode_finished = false;
+                            buf.had_audio = false;
                         }
                     }
                     Err(e) => {
@@ -430,6 +460,8 @@ impl AudioEngine {
         let generation = self.generation.clone();
         let duration_ms = self.duration_ms.clone();
         let output_sample_rate = self.output_sample_rate.clone();
+        let seek_target_ms = self.seek_target_ms.clone();
+        let wake_signal = self.wake_signal.clone();
         let stream_slot = self.stream.clone();
 
         rt.spawn(async move {
@@ -460,6 +492,8 @@ impl AudioEngine {
             let track_ended_c = track_ended.clone();
             let volume_bits_c = volume_bits.clone();
             let rate_c = output_sample_rate.clone();
+            let seek_c = seek_target_ms.clone();
+            let wake_c = wake_signal.clone();
             let stream_c = stream_slot.clone();
             let res = tokio::task::spawn_blocking(move || {
                 decode_mp4_audio_track(
@@ -474,6 +508,8 @@ impl AudioEngine {
                     volume_bits_c,
                     duration_ms,
                     rate_c,
+                    seek_c,
+                    wake_c,
                     stream_c,
                 )
             })
@@ -524,6 +560,7 @@ impl AudioEngine {
                 m.status = "playing".into();
             }
         }
+        self.notify_decoder();
     }
 
     pub fn pause(&self) {
@@ -541,17 +578,20 @@ impl AudioEngine {
         self.clear_preload();
         self.is_playing.store(false, Ordering::SeqCst);
         self.track_ended.store(false, Ordering::SeqCst);
+        self.seek_target_ms.store(NO_PENDING_SEEK, Ordering::SeqCst);
         Self::drop_stream_static(&self.stream);
         if let Ok(mut buf) = self.pcm.lock() {
-            buf.samples.clear();
-            buf.samples.shrink_to_fit();
-            buf.cursor = 0;
+            buf.ring.clear();
+            buf.ring.shrink_to_fit();
+            buf.played_frames = 0;
             buf.decode_finished = false;
+            buf.had_audio = false;
         }
         if let Ok(mut m) = self.meta.lock() {
             m.status = "stopped".into();
             m.error = None;
         }
+        self.notify_decoder();
     }
 
     pub fn set_volume(&self, volume: f32) {
@@ -560,37 +600,30 @@ impl AudioEngine {
     }
 
     pub fn seek(&self, seconds: f64) {
+        let clamped_secs = seconds.max(0.0);
         let sample_rate = self.output_sample_rate.load(Ordering::Relaxed).max(1);
-        let target_frame = (seconds.max(0.0) * sample_rate as f64) as usize;
-        let target_sample = target_frame * 2;
-        if let Ok(mut buf) = self.pcm.lock() {
-            let max_even = (buf.samples.len() / 2) * 2;
-            buf.cursor = target_sample.min(max_even);
-        }
+        let target_frame = (clamped_secs * sample_rate as f64) as u64;
+        let target_ms = (clamped_secs * 1000.0) as u64;
+
         self.track_ended.store(false, Ordering::SeqCst);
+        if let Ok(mut buf) = self.pcm.lock() {
+            buf.ring.clear();
+            buf.played_frames = target_frame;
+            buf.decode_finished = false;
+        }
+        self.seek_target_ms.store(target_ms, Ordering::SeqCst);
+        self.notify_decoder();
     }
 
     pub fn snapshot(&self) -> PlaybackSnapshot {
         let sample_rate = self.output_sample_rate.load(Ordering::Relaxed).max(1) as f64;
-        let (pos, buf_dur) = self
+        let pos = self
             .pcm
             .lock()
-            .map(|b| {
-                let p = (b.cursor / 2) as f64 / sample_rate;
-                let d = if b.decode_finished && !b.samples.is_empty() {
-                    (b.samples.len() / 2) as f64 / sample_rate
-                } else {
-                    0.0
-                };
-                (p, d)
-            })
-            .unwrap_or((0.0, 0.0));
+            .map(|b| b.played_frames as f64 / sample_rate)
+            .unwrap_or(0.0);
 
-        let duration_secs = if buf_dur > 0.0 {
-            buf_dur
-        } else {
-            self.duration_ms.load(Ordering::Relaxed) as f64 / 1000.0
-        };
+        let duration_secs = self.duration_ms.load(Ordering::Relaxed) as f64 / 1000.0;
 
         let track_ended = self.track_ended.swap(false, Ordering::SeqCst);
         if track_ended {
@@ -795,6 +828,8 @@ fn decode_mp4_audio_track(
     volume_bits: Arc<AtomicU32>,
     duration_ms: Arc<AtomicU64>,
     output_sample_rate: Arc<AtomicU32>,
+    seek_target_ms: Arc<AtomicU64>,
+    wake_signal: Arc<(Mutex<()>, Condvar)>,
     stream_slot: Arc<Mutex<Option<SendStream>>>,
 ) -> Result<(), String> {
     let cursor = Cursor::new(data);
@@ -828,14 +863,69 @@ fn decode_mp4_audio_track(
         .make(&codec_params, &DecoderOptions::default())
         .map_err(|e| format!("Failed to create AAC decoder: {e}"))?;
 
+    // Bounded streaming ring watermarks (~2.0s high watermark = ~768 KB, ~0.16s quick-start threshold!)
+    let ring_high_water_samples = (target_rate as usize).saturating_mul(4); // 2.0s stereo samples
+    let start_threshold_samples = ((target_rate as usize) / 6).max(4096) * 2; // ~0.16s stereo samples
+
     let mut started_playback = false;
+    let mut reached_eof = false;
     let mut sample_buf: Option<SampleBuffer<f32>> = None;
-    let mut pending_batch: Vec<f32> = Vec::with_capacity(target_rate as usize);
-    let mut total_stereo_frames: usize = 0;
+    let mut pending_batch: Vec<f32> = Vec::with_capacity(target_rate as usize / 2);
 
     loop {
         if generation.load(Ordering::SeqCst) != gen {
             return Ok(());
+        }
+
+        // 1. Handle any instant seek request from the UI / SMTC immediately!
+        let req_seek = seek_target_ms.swap(NO_PENDING_SEEK, Ordering::SeqCst);
+        if req_seek != NO_PENDING_SEEK {
+            let seek_time = Time::new(req_seek / 1000, ((req_seek % 1000) as f64) / 1000.0);
+            let seek_ok = format
+                .seek(
+                    SeekMode::Accurate,
+                    SeekTo::Time {
+                        time: seek_time,
+                        track_id: Some(track_id),
+                    },
+                )
+                .or_else(|_| {
+                    format.seek(
+                        SeekMode::Coarse,
+                        SeekTo::Time {
+                            time: seek_time,
+                            track_id: Some(track_id),
+                        },
+                    )
+                })
+                .is_ok();
+            if seek_ok {
+                decoder.reset();
+                pending_batch.clear();
+                reached_eof = false;
+                let target_frame =
+                    ((req_seek as f64 / 1000.0) * target_rate as f64) as u64;
+                if let Ok(mut buf) = pcm.lock() {
+                    buf.ring.clear();
+                    buf.played_frames = target_frame;
+                    buf.decode_finished = false;
+                }
+            }
+        }
+
+        // 2. Backpressure: never decode ahead more than ~2 seconds into RAM (~768 KB!)
+        let ring_len = pcm.lock().map(|b| b.ring.len()).unwrap_or(0);
+        if reached_eof || ring_len >= ring_high_water_samples {
+            let wait_dur = if reached_eof || !is_playing.load(Ordering::Relaxed) {
+                Duration::from_millis(120)
+            } else {
+                Duration::from_millis(35)
+            };
+            let (lock, cvar) = &*wake_signal;
+            if let Ok(g) = lock.lock() {
+                let _ = cvar.wait_timeout(g, wait_dur);
+            }
+            continue;
         }
 
         let packet = match format.next_packet() {
@@ -843,9 +933,47 @@ fn decode_mp4_audio_track(
             Err(SymphoniaError::IoError(ref e))
                 if e.kind() == std::io::ErrorKind::UnexpectedEof =>
             {
-                break;
+                if let Ok(mut buf) = pcm.lock() {
+                    if !pending_batch.is_empty() {
+                        buf.ring.extend(pending_batch.drain(..));
+                        buf.had_audio = true;
+                    }
+                    buf.decode_finished = true;
+                }
+                if !started_playback {
+                    let has_audio = pcm.lock().map(|b| b.had_audio).unwrap_or(false);
+                    if has_audio {
+                        started_playback = true;
+                        is_playing.store(true, Ordering::SeqCst);
+                        AudioEngine::start_stream_static(
+                            &stream_slot,
+                            &output_sample_rate,
+                            &pcm,
+                            &is_playing,
+                            &track_ended,
+                            &volume_bits,
+                        );
+                        if let Ok(mut m) = meta.lock() {
+                            m.status = "playing".into();
+                        }
+                    } else {
+                        return Err("Audio stream contained no decodable frames".into());
+                    }
+                }
+                reached_eof = true;
+                continue;
             }
-            Err(_) => break,
+            Err(_) => {
+                if let Ok(mut buf) = pcm.lock() {
+                    if !pending_batch.is_empty() {
+                        buf.ring.extend(pending_batch.drain(..));
+                        buf.had_audio = true;
+                    }
+                    buf.decode_finished = true;
+                }
+                reached_eof = true;
+                continue;
+            }
         };
 
         if packet.track_id() != track_id {
@@ -855,7 +983,13 @@ fn decode_mp4_audio_track(
         let decoded = match decoder.decode(&packet) {
             Ok(d) => d,
             Err(SymphoniaError::DecodeError(_)) => continue,
-            Err(_) => break,
+            Err(_) => {
+                if let Ok(mut buf) = pcm.lock() {
+                    buf.decode_finished = true;
+                }
+                reached_eof = true;
+                continue;
+            }
         };
 
         let spec = *decoded.spec();
@@ -866,20 +1000,33 @@ fn decode_mp4_audio_track(
             .get_or_insert_with(|| SampleBuffer::<f32>::new(decoded.capacity() as u64, spec));
         sb.copy_interleaved_ref(decoded);
         let raw = sb.samples();
+        if channels == 2 && (src_rate == target_rate || src_rate == 0 || target_rate == 0) {
+            pending_batch.extend_from_slice(raw);
+        } else {
+            let stereo = to_stereo(raw, channels);
+            if src_rate == target_rate || src_rate == 0 || target_rate == 0 {
+                pending_batch.extend_from_slice(&stereo);
+            } else {
+                let resampled = resample_stereo(&stereo, src_rate, target_rate);
+                pending_batch.extend_from_slice(&resampled);
+            }
+        }
 
-        let stereo = to_stereo(raw, channels);
-        let resampled = resample_stereo(&stereo, src_rate, target_rate);
-        total_stereo_frames += resampled.len() / 2;
-        pending_batch.extend_from_slice(&resampled);
+        // Flush quickly for low latency on start, then in ~0.2s chunks to minimize lock contention
+        let flush_size = if started_playback {
+            (target_rate as usize / 5) * 2
+        } else {
+            start_threshold_samples
+        };
 
-        if pending_batch.len() >= (target_rate as usize / 2) {
+        if pending_batch.len() >= flush_size {
             if generation.load(Ordering::SeqCst) != gen {
                 return Ok(());
             }
             if let Ok(mut buf) = pcm.lock() {
-                buf.samples.extend_from_slice(&pending_batch);
+                buf.ring.extend(pending_batch.drain(..));
+                buf.had_audio = true;
             }
-            pending_batch.clear();
 
             if !started_playback {
                 started_playback = true;
@@ -898,38 +1045,6 @@ fn decode_mp4_audio_track(
             }
         }
     }
-
-    if generation.load(Ordering::SeqCst) != gen {
-        return Ok(());
-    }
-
-    if let Ok(mut buf) = pcm.lock() {
-        if !pending_batch.is_empty() {
-            buf.samples.extend_from_slice(&pending_batch);
-        }
-        buf.decode_finished = true;
-    }
-
-    if !started_playback && total_stereo_frames > 0 {
-        is_playing.store(true, Ordering::SeqCst);
-        AudioEngine::start_stream_static(
-            &stream_slot,
-            &output_sample_rate,
-            &pcm,
-            &is_playing,
-            &track_ended,
-            &volume_bits,
-        );
-        if let Ok(mut m) = meta.lock() {
-            m.status = "playing".into();
-        }
-    }
-
-    let final_secs = total_stereo_frames as f64 / target_rate as f64;
-    if final_secs > 0.0 {
-        duration_ms.store((final_secs * 1000.0) as u64, Ordering::Relaxed);
-    }
-    Ok(())
 }
 
 fn to_stereo(raw: &[f32], channels: usize) -> Vec<f32> {
@@ -1096,10 +1211,10 @@ fn fill_output_f32(
     let out_frames = data.len() / out_channels.max(1);
     for frame in 0..out_frames {
         let base = frame * out_channels;
-        if buf.cursor + 1 < buf.samples.len() {
-            let l = buf.samples[buf.cursor] * gain;
-            let r = buf.samples[buf.cursor + 1] * gain;
-            buf.cursor += 2;
+        if buf.ring.len() >= 2 {
+            let l = buf.ring.pop_front().unwrap_or(0.0) * gain;
+            let r = buf.ring.pop_front().unwrap_or(0.0) * gain;
+            buf.played_frames = buf.played_frames.saturating_add(1);
 
             if out_channels == 1 {
                 data[base] = (l + r) * 0.5;
@@ -1114,7 +1229,7 @@ fn fill_output_f32(
             for ch in 0..out_channels {
                 data[base + ch] = 0.0;
             }
-            if buf.decode_finished && !buf.samples.is_empty() {
+            if buf.decode_finished && buf.had_audio {
                 is_playing.store(false, Ordering::SeqCst);
                 track_ended.store(true, Ordering::SeqCst);
             }

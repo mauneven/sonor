@@ -254,8 +254,156 @@ public sealed partial class MainWindow : Window
     private bool _shuttingDown;
     private bool _isWindowHiddenOrMinimized;
     private bool _postFrameInitStarted;
-    private const int MaxPreservedPages = 3;
+    private bool _fullScreenLoaded;
+    private bool _miniPlayerLoaded;
+    private bool _ambientGlowLoaded;
+    private long _postRenderTrimGen;
+    private const int MaxPreservedPages = 1;
     private readonly LinkedList<string> _preservedPageOrder = new();
+    private readonly List<(int ShelfIndex, Action Hydrate)> _deferredShelfHydrators = new();
+
+    // Shared cached carousel nav button brushes (eliminates 40+ per-shelf AcrylicBrush GPU allocations!)
+    private bool? _carouselNavBrushesIsDark;
+    private Brush? _carouselNavRestBg;
+    private Brush? _carouselNavHoverBg;
+    private Brush? _carouselNavPressedBg;
+    private Brush? _carouselNavFg;
+    private Brush? _carouselNavBorderRest;
+    private Brush? _carouselNavBorderHover;
+
+    private void InvalidateCarouselButtonBrushes()
+    {
+        _carouselNavBrushesIsDark = null;
+        _carouselNavRestBg = null;
+        _carouselNavHoverBg = null;
+        _carouselNavPressedBg = null;
+        _carouselNavFg = null;
+        _carouselNavBorderRest = null;
+        _carouselNavBorderHover = null;
+    }
+
+    private void EnsureAmbientGlowLoaded()
+    {
+        if (_ambientGlowLoaded) return;
+        if (RootGrid.FindName("AmbientGlowBackdrop") is not null)
+            _ambientGlowLoaded = true;
+    }
+
+    private void EnsureMiniPlayerLoaded()
+    {
+        if (_miniPlayerLoaded) return;
+        if (RootGrid.FindName("MiniPlayerOverlay") is not null)
+        {
+            _miniPlayerLoaded = true;
+            MiniSeekSlider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(MiniSeekSlider_PointerPressed), true);
+            MiniSeekSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(MiniSeekSlider_PointerReleased), true);
+            MiniSeekSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(MiniSeekSlider_PointerCaptureLost), true);
+
+            ToolTipService.SetToolTip(MiniExpandButton, L10n.Get("exit_mini_player"));
+            MiniTabPlayerLabel.Text = L10n.Get("player");
+            MiniTabLyricsLabel.Text = L10n.Get("lyrics");
+            MiniTabQueueLabel.Text = L10n.Get("queue");
+            if (_currentTrack is null)
+            {
+                MiniTitleText.Text = L10n.Get("not_playing");
+                MiniArtistText.Text = L10n.Get("select_song");
+                MiniCompactTitleText.Text = L10n.Get("not_playing");
+                MiniCompactArtistText.Text = L10n.Get("select_song");
+            }
+            UpdateLikeButtonState();
+            UpdateTransportUi(_playbackStatus, _currentQualityLabel, null);
+            ApplyPersonalizationAccent();
+            ApplyCoverStyleVisuals();
+        }
+    }
+
+    private void EnsureFullScreenLoaded()
+    {
+        if (_fullScreenLoaded) return;
+        if (RootGrid.FindName("FullScreenOverlay") is not null)
+        {
+            _fullScreenLoaded = true;
+            FsSeekSlider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(FsSeekSlider_PointerPressed), true);
+            FsSeekSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(FsSeekSlider_PointerReleased), true);
+            FsSeekSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(FsSeekSlider_PointerReleased), true);
+
+            ToolTipService.SetToolTip(FsSleepTimerButton, L10n.Get("sleep_timer"));
+            ToolTipService.SetToolTip(FsAddPlaylistButton, L10n.Get("ctx_add_playlist"));
+            ToolTipService.SetToolTip(FsStartRadioButton, L10n.Get("ctx_start_radio"));
+            ToolTipService.SetToolTip(FsShareButton, L10n.Get("share"));
+            ToolTipService.SetToolTip(FsExitButton, L10n.Get("exit_fullscreen"));
+            FsLyricsToggleLabel.Text = L10n.Get("lyrics");
+            FsQueueToggleLabel.Text = L10n.Get("queue");
+
+            UpdateLikeButtonState();
+            UpdateSleepTimerUi();
+            UpdateTransportUi(_playbackStatus, _currentQualityLabel, null);
+            ApplyPersonalizationAccent();
+            ApplyCoverStyleVisuals();
+        }
+    }
+
+    private sealed record StartupPrefetchResult(
+        AppSettingsDto Settings,
+        AccountInfoDto Account,
+        SavedPlaybackStateDto? SavedPlayback,
+        List<ShelfDto>? CachedHome,
+        long CachedHomeSavedAtUtc);
+
+    private static Task<StartupPrefetchResult?>? _startupPrefetchTask;
+
+    /// Kicks off Rust core initialization, settings/account load, playback state restore,
+    /// and Home disk cache read on a background thread BEFORE MainWindow XAML is parsed!
+    public static void BeginStartupPrefetch()
+    {
+        if (_startupPrefetchTask is not null) return;
+        _startupPrefetchTask = Task.Run<StartupPrefetchResult?>(() =>
+        {
+            try
+            {
+                CoreBridge.Init();
+
+                var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                var settingsFile = Path.Combine(localAppData, "Sonor", "Sonor", "data", "settings.json");
+                var legacySettingsFile = Path.Combine(localAppData, "Sonor", "settings.json");
+                bool isFirstLaunch = !File.Exists(settingsFile) && !File.Exists(legacySettingsFile);
+                var loadedSettings = CoreBridge.GetSettings();
+                if (isFirstLaunch)
+                {
+                    var detected = L10n.DetectSystemLanguage();
+                    loadedSettings = CoreBridge.SaveSettings(loadedSettings with { Language = detected });
+                }
+
+                var loadedAccount = CoreBridge.GetAccount();
+                var savedPlayback = PlaybackStateStore.Load();
+                var cachedHome = HomeCacheStore.LoadWithTimestamp(loadedSettings.Language, loadedAccount.SignedIn);
+
+                return new StartupPrefetchResult(
+                    loadedSettings,
+                    loadedAccount,
+                    savedPlayback,
+                    cachedHome?.Shelves,
+                    cachedHome?.SavedAtUtc ?? 0);
+            }
+            catch (Exception ex)
+            {
+                AudioQualityHelper.LogDiagnostic($"Startup prefetch error: {ex}");
+                return null;
+            }
+        });
+    }
+
+    private void ScheduleStartupAggressiveTrim(int delayMs = 2400)
+    {
+        if (_isWindowClosed) return;
+        long gen = System.Threading.Interlocked.Increment(ref _postRenderTrimGen);
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(delayMs);
+            if (!_isWindowClosed && System.Threading.Interlocked.Read(ref _postRenderTrimGen) == gen)
+                MemoryHelper.TrimMemory(aggressive: true);
+        });
+    }
 
     private const int SW_HIDE = 0;
     private const int SW_SHOW = 5;
@@ -398,14 +546,6 @@ public sealed partial class MainWindow : Window
         SeekSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
         SeekSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
 
-        FsSeekSlider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(FsSeekSlider_PointerPressed), true);
-        FsSeekSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(FsSeekSlider_PointerReleased), true);
-        FsSeekSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(FsSeekSlider_PointerReleased), true);
-
-        MiniSeekSlider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(MiniSeekSlider_PointerPressed), true);
-        MiniSeekSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(MiniSeekSlider_PointerReleased), true);
-        MiniSeekSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(MiniSeekSlider_PointerCaptureLost), true);
-
         // Automatic, DPI-invariant Win32 + WinUI 3 mouse-wheel & touchpad scroll router
         _wheelRouter = new WheelScrollRouter(mainHwnd, () => Content);
 
@@ -423,13 +563,7 @@ public sealed partial class MainWindow : Window
         {
             rootFe.Loaded += (_, _) =>
             {
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (_isWindowClosed) return;
-                    SyncTitleBarTheme();
-                    ApplyPersonalizationAccent();
-                    RefreshAllLiveVisualsForTheme(rebuildActivePage: false);
-                });
+                SyncTitleBarTheme();
                 _wheelRouter?.AttachToWindowTree();
                 UpdateTitleBarPassthroughRegions();
                 MainContentScroll.Focus(FocusState.Programmatic);
@@ -448,8 +582,9 @@ public sealed partial class MainWindow : Window
 
         _initialized = true;
 
-        // Paint crisp Home skeleton immediately on frame 1 while background Rust core initializes
-        ShowPageSkeleton();
+        // Paint Home skeleton on frame 1 ONLY if parallel prefetch doesn't already have cached Home ready!
+        if (!(_startupPrefetchTask is { IsCompletedSuccessfully: true, Result.CachedHome.Count: > 0 }))
+            ShowPageSkeleton();
 
         AppWindow.Closing += MainWindow_Closing;
         AppWindow.Changed += (_, args) =>
@@ -472,26 +607,20 @@ public sealed partial class MainWindow : Window
         if (_postFrameInitStarted || _isWindowClosed) return;
         _postFrameInitStarted = true;
 
-        // 1. Background thread: Rust core init + settings + account + saved playback state (ZERO UI thread block!)
-        _ = Task.Run(() =>
+        // 1. Consume the parallel startup prefetch (already running since App.OnLaunched!)
+        BeginStartupPrefetch();
+        _ = Task.Run(async () =>
         {
             try
             {
-                CoreBridge.Init();
+                var prefetched = await _startupPrefetchTask!;
+                if (prefetched is null || _isWindowClosed) return;
 
-                var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                var settingsFile = Path.Combine(localAppData, "Sonor", "Sonor", "data", "settings.json");
-                var legacySettingsFile = Path.Combine(localAppData, "Sonor", "settings.json");
-                bool isFirstLaunch = !File.Exists(settingsFile) && !File.Exists(legacySettingsFile);
-                var loadedSettings = CoreBridge.GetSettings();
-                if (isFirstLaunch)
-                {
-                    var detected = L10n.DetectSystemLanguage();
-                    loadedSettings = CoreBridge.SaveSettings(loadedSettings with { Language = detected });
-                }
-
-                var loadedAccount = CoreBridge.GetAccount();
-                var savedPlayback = PlaybackStateStore.Load();
+                var loadedSettings = prefetched.Settings;
+                var loadedAccount = prefetched.Account;
+                var savedPlayback = prefetched.SavedPlayback;
+                var cachedHome = prefetched.CachedHome;
+                long cachedHomeSavedAt = prefetched.CachedHomeSavedAtUtc;
 
                 DispatcherQueue.TryEnqueue(() =>
                 {
@@ -514,7 +643,27 @@ public sealed partial class MainWindow : Window
 
                         // Restore queue, active track & listening history BEFORE loading Home so taste signals apply immediately!
                         RestoreSavedPlaybackState(savedPlayback);
-                        _ = LoadHomeAsync();
+
+                        if (cachedHome is { Count: > 0 })
+                        {
+                            // Instant-Open Stale-While-Revalidate: paint full Home immediately (<100ms), refresh silently in background!
+                            _homeCache = cachedHome;
+                            _navHistory.ResetToRoot(NavHistoryEntry.Home());
+                            _activePage = "home";
+                            SetPageHeaderTitle(L10n.Get("home"), PageTransitionKind.None);
+                            SyncBackButtonVisibility();
+                            ClearMainContent();
+                            SetLoadingState(false);
+                            RenderShelves(cachedHome);
+                            ScheduleStartupAggressiveTrim(2200);
+                            bool cacheIsFresh = cachedHomeSavedAt > 0
+                                && (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - cachedHomeSavedAt) < 1200; // < 20 min
+                            _ = RefreshHomeInBackgroundAsync(_pageNavigationGen, skipLiveRedrawIfFresh: cacheIsFresh);
+                        }
+                        else
+                        {
+                            _ = LoadHomeAsync();
+                        }
 
                         // Configure Discord RPC lazily after playback state & UI are ready
                         _discordRpc.Configure(_settings.DiscordRpc, _settings.DiscordClientId);
@@ -572,12 +721,12 @@ public sealed partial class MainWindow : Window
             }
         });
 
-        // 3. One-shot non-blocking working-set trim after startup settles
+        // 3. Fallback working-set trim in case Home is slow or offline
         _ = Task.Run(async () =>
         {
-            await Task.Delay(5000);
+            await Task.Delay(5500);
             if (!_isWindowClosed)
-                MemoryHelper.TrimMemory(aggressive: false);
+                MemoryHelper.TrimMemory(aggressive: true);
         });
     }
 
@@ -588,12 +737,13 @@ public sealed partial class MainWindow : Window
 
         if (isHiddenOrMinimized)
         {
-            // Pause purely cosmetic UI animations (equalizer bars & skeleton pulse) while hidden/minimized!
+            // Pause purely cosmetic UI animations and evict preserved off-screen page trees while hidden/minimized!
             foreach (var row in _renderedTrackRows)
             {
                 try { row.EqualizerStoryboard.Stop(); } catch { }
             }
             try { _activeSkeletonStoryboard?.Pause(); } catch { }
+            InvalidateAllPreservedVisualTrees();
         }
         else
         {
@@ -912,7 +1062,7 @@ public sealed partial class MainWindow : Window
                     : track.ThumbnailUrl;
                 if (Uri.TryCreate(coverUrl, UriKind.Absolute, out var coverUri))
                 {
-                    var bmp = MemoryHelper.CreateBoundedBitmap(coverUri, 320);
+                    var bmp = MemoryHelper.CreateBoundedBitmap(coverUri, 280);
                     CoverImage.Source = bmp;
                     CoverPlaceholderIcon.Visibility = Visibility.Collapsed;
                     LyricsMiniCover.Source = bmp;
@@ -1303,22 +1453,28 @@ public sealed partial class MainWindow : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SettingsNavButton, L10n.Get("settings"));
         ToolTipService.SetToolTip(CoverBorder, L10n.Get("track_info_tooltip"));
         ToolTipService.SetToolTip(MiniPlayerButton, L10n.Get("mini_player"));
-        ToolTipService.SetToolTip(MiniExpandButton, L10n.Get("exit_mini_player"));
         ToolTipService.SetToolTip(SleepTimerButton, L10n.Get("sleep_timer"));
-        ToolTipService.SetToolTip(FsSleepTimerButton, L10n.Get("sleep_timer"));
-        MiniTabPlayerLabel.Text = L10n.Get("player");
-        MiniTabLyricsLabel.Text = L10n.Get("lyrics");
-        MiniTabQueueLabel.Text = L10n.Get("queue");
         ToolTipService.SetToolTip(FullScreenEnterButton, L10n.Get("fullscreen"));
         ToolTipService.SetToolTip(AddToPlaylistButton, L10n.Get("ctx_add_playlist"));
         ToolTipService.SetToolTip(StartRadioButton, L10n.Get("ctx_start_radio"));
         ToolTipService.SetToolTip(ShareButton, L10n.Get("share"));
-        ToolTipService.SetToolTip(FsAddPlaylistButton, L10n.Get("ctx_add_playlist"));
-        ToolTipService.SetToolTip(FsStartRadioButton, L10n.Get("ctx_start_radio"));
-        ToolTipService.SetToolTip(FsShareButton, L10n.Get("share"));
-        ToolTipService.SetToolTip(FsExitButton, L10n.Get("exit_fullscreen"));
-        FsLyricsToggleLabel.Text = L10n.Get("lyrics");
-        FsQueueToggleLabel.Text = L10n.Get("queue");
+        if (_miniPlayerLoaded)
+        {
+            ToolTipService.SetToolTip(MiniExpandButton, L10n.Get("exit_mini_player"));
+            MiniTabPlayerLabel.Text = L10n.Get("player");
+            MiniTabLyricsLabel.Text = L10n.Get("lyrics");
+            MiniTabQueueLabel.Text = L10n.Get("queue");
+        }
+        if (_fullScreenLoaded)
+        {
+            ToolTipService.SetToolTip(FsSleepTimerButton, L10n.Get("sleep_timer"));
+            ToolTipService.SetToolTip(FsAddPlaylistButton, L10n.Get("ctx_add_playlist"));
+            ToolTipService.SetToolTip(FsStartRadioButton, L10n.Get("ctx_start_radio"));
+            ToolTipService.SetToolTip(FsShareButton, L10n.Get("share"));
+            ToolTipService.SetToolTip(FsExitButton, L10n.Get("exit_fullscreen"));
+            FsLyricsToggleLabel.Text = L10n.Get("lyrics");
+            FsQueueToggleLabel.Text = L10n.Get("queue");
+        }
         UpdateLikeButtonState();
         SearchBox.PlaceholderText = L10n.Get("search_placeholder");
 
@@ -1353,10 +1509,13 @@ public sealed partial class MainWindow : Window
             PopulateTrackArtistsPanel(null);
             CompactTitleText.Text = L10n.Get("not_playing");
             CompactArtistText.Text = L10n.Get("select_song");
-            MiniTitleText.Text = L10n.Get("not_playing");
-            MiniArtistText.Text = L10n.Get("select_song");
-            MiniCompactTitleText.Text = L10n.Get("not_playing");
-            MiniCompactArtistText.Text = L10n.Get("select_song");
+            if (_miniPlayerLoaded)
+            {
+                MiniTitleText.Text = L10n.Get("not_playing");
+                MiniArtistText.Text = L10n.Get("select_song");
+                MiniCompactTitleText.Text = L10n.Get("not_playing");
+                MiniCompactArtistText.Text = L10n.Get("select_song");
+            }
             LyricsMiniTitle.Text = L10n.Get("lyrics");
             LyricsEmptyText.Text = L10n.Get("lyrics_empty");
             QueueHeaderText.Text = L10n.Get("up_next");
@@ -1950,15 +2109,21 @@ public sealed partial class MainWindow : Window
         CompactPlayPauseIcon.Visibility = loading ? Visibility.Collapsed : Visibility.Visible;
         CompactPlayPauseIcon.Glyph = playing ? "\uE769" : "\uE768";
 
-        FsPlayLoadingRing.IsActive = loading;
-        FsPlayLoadingRing.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
-        FsPlayPauseIcon.Visibility = loading ? Visibility.Collapsed : Visibility.Visible;
-        FsPlayPauseIcon.Glyph = playing ? "\uE769" : "\uE768";
+        if (_fullScreenLoaded)
+        {
+            FsPlayLoadingRing.IsActive = loading;
+            FsPlayLoadingRing.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+            FsPlayPauseIcon.Visibility = loading ? Visibility.Collapsed : Visibility.Visible;
+            FsPlayPauseIcon.Glyph = playing ? "\uE769" : "\uE768";
+        }
 
-        MiniPlayLoadingRing.IsActive = loading;
-        MiniPlayLoadingRing.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
-        MiniPlayPauseIcon.Visibility = loading ? Visibility.Collapsed : Visibility.Visible;
-        MiniPlayPauseIcon.Glyph = playing ? "\uE769" : "\uE768";
+        if (_miniPlayerLoaded)
+        {
+            MiniPlayLoadingRing.IsActive = loading;
+            MiniPlayLoadingRing.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+            MiniPlayPauseIcon.Visibility = loading ? Visibility.Collapsed : Visibility.Visible;
+            MiniPlayPauseIcon.Glyph = playing ? "\uE769" : "\uE768";
+        }
 
         if (!string.IsNullOrEmpty(qualityLabel))
         {
@@ -2028,6 +2193,7 @@ public sealed partial class MainWindow : Window
                     _account = new AccountInfoDto(false, "", "", null, false);
                     _homeCache = null;
                     _libraryCache = null;
+                    HomeCacheStore.Clear();
                     InvalidateAllPageCaches(clearBitmaps: true);
                     UpdateAccountUi();
                     ReloadActivePage();
@@ -3228,6 +3394,24 @@ public sealed partial class MainWindow : Window
         {
             UpdateArtistHeroScrollVisuals(Math.Max(0, sender.VerticalOffset));
         }
+
+        HydrateVisibleDeferredShelves(sender.VerticalOffset, sender.ViewportHeight);
+    }
+
+    private void HydrateVisibleDeferredShelves(double verticalOffset, double viewportHeight)
+    {
+        if (_deferredShelfHydrators.Count == 0) return;
+        double bottomY = Math.Max(0, verticalOffset) + Math.Max(640, viewportHeight) + 260;
+        int maxShelfIndex = (int)(bottomY / 225.0) + 1;
+        for (int i = _deferredShelfHydrators.Count - 1; i >= 0; i--)
+        {
+            if (_deferredShelfHydrators[i].ShelfIndex <= maxShelfIndex)
+            {
+                var action = _deferredShelfHydrators[i].Hydrate;
+                _deferredShelfHydrators.RemoveAt(i);
+                action();
+            }
+        }
     }
 
     private static CompositionLinearGradientBrush CreateHeroBottomAlphaMask(Compositor compositor)
@@ -3345,6 +3529,7 @@ public sealed partial class MainWindow : Window
     private void ClearMainContent()
     {
         ClearContentSkeleton();
+        _deferredShelfHydrators.Clear();
         _activeCollectionTracksPanel = null;
         _activeCollectionSubText = null;
         _activeCollectionOnTrackAdded = null;
@@ -3913,16 +4098,29 @@ public sealed partial class MainWindow : Window
         _homeTasteDirty = false;
         SetLoadingState(true);
 
-        // Fetch raw Home and (when signed in & not yet cached) Library in parallel so personalization adds minimal latency.
+        // Fetch raw Home and (when signed in & not yet cached) Library in parallel.
         var homeTask = CoreBridge.GetHomeAsync();
         Task<(LibraryDataDto? Data, string? Error)>? libTask = _account.SignedIn && _libraryCache is null
             ? CoreBridge.GetLibraryAsync()
             : null;
 
-        if (libTask is not null)
-            await Task.WhenAll(homeTask, libTask);
-
+        // Progressive first-paint: render raw Home IMMEDIATELY as soon as GetHomeAsync returns (~250ms)
+        // instead of blocking the entire UI behind 10+ personalization playlist/UpNext roundtrips!
         var (rawShelves, err) = await homeTask;
+        if (navGen != _pageNavigationGen) return;
+
+        bool renderedPreliminary = false;
+        if (rawShelves is { Count: > 0 })
+        {
+            SetLoadingState(false);
+            RenderShelves(rawShelves);
+            if (targetY is double py && py > 1.0)
+                RestoreMainScrollOffset(py, navGen);
+            PlayPageContentEntrance(transition);
+            renderedPreliminary = true;
+            ScheduleStartupAggressiveTrim();
+        }
+
         if (libTask is not null)
         {
             var (lib, _) = await libTask;
@@ -3940,17 +4138,98 @@ public sealed partial class MainWindow : Window
         if (finalShelves.Count > 0)
         {
             _homeCache = finalShelves;
+            SaveHomeCacheAsync(finalShelves);
             InvalidatePreservedPage("home");
-            SetLoadingState(false);
-            RenderShelves(finalShelves);
-            if (targetY is double y && y > 1.0)
-                RestoreMainScrollOffset(y, navGen);
-            PlayPageContentEntrance(transition);
+            if (!renderedPreliminary || !AreShelvesEquivalent(rawShelves, finalShelves))
+            {
+                double curY = renderedPreliminary ? MainContentScroll.VerticalOffset : (targetY ?? 0);
+                ClearMainContent();
+                SetLoadingState(false);
+                RenderShelves(finalShelves);
+                if (curY > 1.0)
+                    RestoreMainScrollOffset(curY, navGen);
+                if (!renderedPreliminary)
+                    PlayPageContentEntrance(transition);
+            }
+            ScheduleStartupAggressiveTrim();
         }
-        else
+        else if (!renderedPreliminary)
         {
             SetLoadingState(false, err);
         }
+    }
+
+    private async Task RefreshHomeInBackgroundAsync(long initialNavGen, bool skipLiveRedrawIfFresh = false)
+    {
+        try
+        {
+            var homeTask = CoreBridge.GetHomeAsync();
+            Task<(LibraryDataDto? Data, string? Error)>? libTask = _account.SignedIn && _libraryCache is null
+                ? CoreBridge.GetLibraryAsync()
+                : null;
+
+            if (libTask is not null)
+                await Task.WhenAll(homeTask, libTask);
+
+            var (rawShelves, _) = await homeTask;
+            if (libTask is not null)
+            {
+                var (lib, _) = await libTask;
+                if (lib is not null)
+                {
+                    _libraryCache = lib;
+                    IngestLikedIdsFromLibrary(lib);
+                }
+            }
+            if (_isWindowClosed) return;
+
+            var finalShelves = await BuildPersonalizedHomeShelvesAsync(rawShelves ?? new List<ShelfDto>(), _homeRefreshCycle);
+            if (_isWindowClosed || finalShelves.Count == 0) return;
+
+            bool changed = !AreShelvesEquivalent(_homeCache, finalShelves);
+            _homeCache = finalShelves;
+            SaveHomeCacheAsync(finalShelves);
+
+            // If cached Home was already fresh (<20 min), update silently on disk/memory without ripping down the live UI!
+            if (changed && !skipLiveRedrawIfFresh && initialNavGen == _pageNavigationGen && _activePage == "home" && MainContentScroll.VerticalOffset < 40.0)
+            {
+                InvalidatePreservedPage("home");
+                ClearMainContent();
+                RenderShelves(finalShelves);
+                ScheduleStartupAggressiveTrim(2000);
+            }
+            else
+            {
+                // Trim temporary JSON/network buffers allocated during background Home refresh!
+                MemoryHelper.TrimMemory(aggressive: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            AudioQualityHelper.LogDiagnostic($"Background Home refresh error: {ex.Message}");
+        }
+    }
+
+    private void SaveHomeCacheAsync(List<ShelfDto> shelves)
+    {
+        string lang = _settings.Language;
+        bool signedIn = _account.SignedIn;
+        var snapshot = shelves.ToList();
+        _ = Task.Run(() => HomeCacheStore.Save(lang, signedIn, snapshot));
+    }
+
+    private static bool AreShelvesEquivalent(List<ShelfDto>? a, List<ShelfDto>? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null || a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (!string.Equals(a[i].Title, b[i].Title, StringComparison.Ordinal)) return false;
+            if (a[i].Items.Count != b[i].Items.Count) return false;
+            if (a[i].Items.Count > 0 && !string.Equals(a[i].Items[0].Title, b[i].Items[0].Title, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
     }
 
     private async Task<List<ShelfDto>> BuildPersonalizedHomeShelvesAsync(List<ShelfDto> rawYoutubeShelves, int rotationOffset)
@@ -6144,6 +6423,7 @@ public sealed partial class MainWindow : Window
                     _account = new AccountInfoDto(false, "", "", null, false);
                     _homeCache = null;
                     _libraryCache = null;
+                    HomeCacheStore.Clear();
                     InvalidateAllPageCaches(clearBitmaps: true);
                     UpdateAccountUi();
                     ScheduleSettingsRebuildIfActive();
@@ -6618,11 +6898,13 @@ public sealed partial class MainWindow : Window
         const double cardW = 156.0;
         const double gap = 12.0;
         int shelfIdx = 0;
+        double approxViewportW = MainContentScroll.ViewportWidth > 200 ? MainContentScroll.ViewportWidth : Math.Max(760, _windowWidth - 440);
 
         foreach (var shelf in shelves)
         {
             if (shelf.Items.Count == 0) continue;
-            string carouselKey = $"{_activePage}:{shelfIdx++}:{shelf.Title}";
+            int thisShelfIdx = shelfIdx++;
+            string carouselKey = $"{_activePage}:{thisShelfIdx}:{shelf.Title}";
             double savedOffset = _shelfCarouselOffsets.TryGetValue(carouselKey, out double sx) ? sx : 0;
 
             var section = new StackPanel { Spacing = 10 };
@@ -6638,10 +6920,12 @@ public sealed partial class MainWindow : Window
                 RenderTransform = translate
             };
             var cardButtons = new List<Button>(itemsList.Count);
+            var cardImages = new List<(Image Img, Uri Uri)?>(itemsList.Count);
             foreach (var item in itemsList)
             {
-                var card = BuildMediaCard(item, cardWidth: cardW);
+                var (card, lazyImg) = BuildMediaCardLazy(item, cardWidth: cardW);
                 cardButtons.Add(card);
+                cardImages.Add(lazyImg);
                 rowPanel.Children.Add(card);
             }
 
@@ -6653,6 +6937,27 @@ public sealed partial class MainWindow : Window
             var rightBtn = BuildCarouselNavButton("\uE76C", HorizontalAlignment.Right, new Thickness(0, 0, 4, 0));
 
             double currentOffset = savedOffset;
+            bool shelfVerticallyVisible = thisShelfIdx < 3;
+
+            void HydrateVisibleCards(double vw)
+            {
+                if (!shelfVerticallyVisible) return;
+                double effectiveVw = vw > 100 ? vw : approxViewportW;
+                double minX = -200;
+                double maxX = effectiveVw + 340; // visible cards + 2 cards smooth lookahead
+                for (int i = 0; i < cardImages.Count; i++)
+                {
+                    if (cardImages[i] is not { } pair) continue;
+                    double left = i * (cardW + gap) - currentOffset;
+                    double right = left + cardW;
+                    if (right >= minX && left <= maxX)
+                    {
+                        if (pair.Img.Source is null)
+                            pair.Img.Source = MemoryHelper.CreateBoundedBitmap(pair.Uri, 144);
+                        cardImages[i] = null; // hydrated once; release reference
+                    }
+                }
+            }
 
             void SyncCardHitTesting(double vw)
             {
@@ -6663,6 +6968,7 @@ public sealed partial class MainWindow : Window
                     // Disable hit-testing on cards shifted outside the visible viewport so they NEVER overlap the left sidebar!
                     cardButtons[i].IsHitTestVisible = right > 4 && left < vw - 4;
                 }
+                HydrateVisibleCards(vw);
             }
 
             void UpdateCarouselNav()
@@ -6687,6 +6993,7 @@ public sealed partial class MainWindow : Window
 
             void AnimateCarouselTo(double targetOffset)
             {
+                shelfVerticallyVisible = true;
                 double vw = clipViewport.ActualWidth;
                 double maxOffset = Math.Max(0, totalContentWidth - vw);
                 currentOffset = Math.Clamp(targetOffset, 0, maxOffset);
@@ -6707,6 +7014,19 @@ public sealed partial class MainWindow : Window
                 SyncCardHitTesting(vw);
                 leftBtn.Visibility = (maxOffset > 8 && currentOffset > 1) ? Visibility.Visible : Visibility.Collapsed;
                 rightBtn.Visibility = (maxOffset > 8 && currentOffset < maxOffset - 1) ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            if (shelfVerticallyVisible)
+            {
+                HydrateVisibleCards(approxViewportW);
+            }
+            else
+            {
+                _deferredShelfHydrators.Add((thisShelfIdx, () =>
+                {
+                    shelfVerticallyVisible = true;
+                    HydrateVisibleCards(clipViewport.ActualWidth > 100 ? clipViewport.ActualWidth : approxViewportW);
+                }));
             }
 
             clipViewport.SizeChanged += (_, _) => UpdateCarouselNav();
@@ -6730,6 +7050,14 @@ public sealed partial class MainWindow : Window
 
     private Button BuildMediaCard(MediaItemDto item, double cardWidth)
     {
+        var (btn, lazyImg) = BuildMediaCardLazy(item, cardWidth);
+        if (lazyImg is { } pair)
+            pair.Img.Source = MemoryHelper.CreateBoundedBitmap(pair.Uri, 144);
+        return btn;
+    }
+
+    private (Button Button, (Image Img, Uri Uri)? LazyImage) BuildMediaCardLazy(MediaItemDto item, double cardWidth)
+    {
         var imgUrl = !string.IsNullOrEmpty(item.HighResThumbnailUrl)
             ? item.HighResThumbnailUrl
             : item.ThumbnailUrl;
@@ -6742,13 +7070,12 @@ public sealed partial class MainWindow : Window
             CornerRadius = new CornerRadius(6),
             Background = GetThemeBrush(ThemeBrushKind.CardBgSecondary)
         };
+        (Image Img, Uri Uri)? lazyImg = null;
         if (Uri.TryCreate(imgUrl, UriKind.Absolute, out var uri))
         {
-            coverBorder.Child = new Image
-            {
-                Source = MemoryHelper.CreateBoundedBitmap(uri, 172),
-                Stretch = Stretch.UniformToFill
-            };
+            var img = new Image { Stretch = Stretch.UniformToFill };
+            coverBorder.Child = img;
+            lazyImg = (img, uri);
         }
 
         var content = new StackPanel { Width = imgSize, Spacing = 6 };
@@ -6799,36 +7126,22 @@ public sealed partial class MainWindow : Window
             else if (!string.IsNullOrEmpty(item.BrowseId))
                 _ = OpenCollectionAsync(item.BrowseId, item.Title);
         };
-        return btn;
+        return (btn, lazyImg);
     }
 
     private Button BuildCarouselNavButton(string glyph, HorizontalAlignment align, Thickness margin)
     {
         bool isDark = IsDarkTheme;
-        var restBg = new AcrylicBrush
+        if (_carouselNavBrushesIsDark != isDark || _carouselNavRestBg is null)
         {
-            TintColor = isDark ? ColorHelper.FromArgb(255, 28, 28, 30) : ColorHelper.FromArgb(255, 255, 255, 255),
-            TintOpacity = isDark ? 0.84 : 0.88,
-            TintLuminosityOpacity = isDark ? 0.86 : 0.92,
-            FallbackColor = isDark ? ColorHelper.FromArgb(232, 28, 28, 30) : ColorHelper.FromArgb(242, 255, 255, 255)
-        };
-        var hoverBg = new AcrylicBrush
-        {
-            TintColor = isDark ? ColorHelper.FromArgb(255, 42, 42, 46) : ColorHelper.FromArgb(255, 245, 246, 250),
-            TintOpacity = isDark ? 0.90 : 0.94,
-            TintLuminosityOpacity = isDark ? 0.90 : 0.96,
-            FallbackColor = isDark ? ColorHelper.FromArgb(242, 42, 42, 46) : ColorHelper.FromArgb(250, 245, 246, 250)
-        };
-        var pressedBg = new AcrylicBrush
-        {
-            TintColor = isDark ? ColorHelper.FromArgb(255, 20, 20, 22) : ColorHelper.FromArgb(255, 232, 234, 240),
-            TintOpacity = 0.94,
-            TintLuminosityOpacity = 0.94,
-            FallbackColor = isDark ? ColorHelper.FromArgb(246, 20, 20, 22) : ColorHelper.FromArgb(246, 232, 234, 240)
-        };
-        var fg = new SolidColorBrush(isDark ? Colors.White : ColorHelper.FromArgb(228, 0, 0, 0));
-        var borderRest = new SolidColorBrush(isDark ? ColorHelper.FromArgb(56, 255, 255, 255) : ColorHelper.FromArgb(32, 0, 0, 0));
-        var borderHover = new SolidColorBrush(isDark ? ColorHelper.FromArgb(92, 255, 255, 255) : ColorHelper.FromArgb(54, 0, 0, 0));
+            _carouselNavBrushesIsDark = isDark;
+            _carouselNavRestBg = new SolidColorBrush(isDark ? ColorHelper.FromArgb(226, 28, 28, 32) : ColorHelper.FromArgb(238, 255, 255, 255));
+            _carouselNavHoverBg = new SolidColorBrush(isDark ? ColorHelper.FromArgb(242, 44, 44, 50) : ColorHelper.FromArgb(250, 245, 246, 250));
+            _carouselNavPressedBg = new SolidColorBrush(isDark ? ColorHelper.FromArgb(248, 20, 20, 24) : ColorHelper.FromArgb(248, 232, 234, 240));
+            _carouselNavFg = new SolidColorBrush(isDark ? Colors.White : ColorHelper.FromArgb(228, 0, 0, 0));
+            _carouselNavBorderRest = new SolidColorBrush(isDark ? ColorHelper.FromArgb(56, 255, 255, 255) : ColorHelper.FromArgb(32, 0, 0, 0));
+            _carouselNavBorderHover = new SolidColorBrush(isDark ? ColorHelper.FromArgb(92, 255, 255, 255) : ColorHelper.FromArgb(54, 0, 0, 0));
+        }
 
         var btn = new Button
         {
@@ -6839,25 +7152,25 @@ public sealed partial class MainWindow : Window
             HorizontalAlignment = align,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = margin,
-            Background = restBg,
-            Foreground = fg,
-            BorderBrush = borderRest,
+            Background = _carouselNavRestBg,
+            Foreground = _carouselNavFg,
+            BorderBrush = _carouselNavBorderRest,
             BorderThickness = new Thickness(1),
             IsTabStop = false,
             Visibility = Visibility.Collapsed,
-            Content = new FontIcon { Glyph = glyph, FontSize = 14, Foreground = fg }
+            Content = new FontIcon { Glyph = glyph, FontSize = 14, Foreground = _carouselNavFg }
         };
 
-        // Keep frosted acrylic solid across Rest / PointerOver / Pressed (never turns transparent on hover!)
-        btn.Resources["ButtonBackground"] = restBg;
-        btn.Resources["ButtonBackgroundPointerOver"] = hoverBg;
-        btn.Resources["ButtonBackgroundPressed"] = pressedBg;
-        btn.Resources["ButtonForeground"] = fg;
-        btn.Resources["ButtonForegroundPointerOver"] = fg;
-        btn.Resources["ButtonForegroundPressed"] = fg;
-        btn.Resources["ButtonBorderBrush"] = borderRest;
-        btn.Resources["ButtonBorderBrushPointerOver"] = borderHover;
-        btn.Resources["ButtonBorderBrushPressed"] = borderRest;
+        // Keep crisp frosted pill solid across Rest / PointerOver / Pressed (zero per-shelf GPU AcrylicBrush overhead!)
+        btn.Resources["ButtonBackground"] = _carouselNavRestBg;
+        btn.Resources["ButtonBackgroundPointerOver"] = _carouselNavHoverBg;
+        btn.Resources["ButtonBackgroundPressed"] = _carouselNavPressedBg;
+        btn.Resources["ButtonForeground"] = _carouselNavFg;
+        btn.Resources["ButtonForegroundPointerOver"] = _carouselNavFg;
+        btn.Resources["ButtonForegroundPressed"] = _carouselNavFg;
+        btn.Resources["ButtonBorderBrush"] = _carouselNavBorderRest;
+        btn.Resources["ButtonBorderBrushPointerOver"] = _carouselNavBorderHover;
+        btn.Resources["ButtonBorderBrushPressed"] = _carouselNavBorderRest;
 
         return btn;
     }
@@ -7197,7 +7510,7 @@ public sealed partial class MainWindow : Window
         {
             thumbContainer.Children.Add(new Image
             {
-                Source = MemoryHelper.CreateBoundedBitmap(uri, 56),
+                Source = MemoryHelper.CreateBoundedBitmap(uri, 48),
                 Stretch = Stretch.UniformToFill
             });
         }
@@ -7816,31 +8129,37 @@ public sealed partial class MainWindow : Window
         AddToPlaylistButton.IsEnabled = hasTrack;
         StartRadioButton.IsEnabled = hasTrack;
         ShareButton.IsEnabled = hasTrack;
-        FsLikeButton.IsEnabled = hasTrack;
-        FsAddPlaylistButton.IsEnabled = hasTrack;
-        FsStartRadioButton.IsEnabled = hasTrack;
-        FsShareButton.IsEnabled = hasTrack;
-        MiniLikeButton.IsEnabled = hasTrack;
 
         string glyph = isLiked ? "\uEB52" : "\uEB51";
         Brush brush = isLiked
             ? GetActiveAccentBrush(textVariant: true)
             : GetThemeBrush(ThemeBrushKind.TextSecondary);
-        Brush fsBrush = isLiked
-            ? GetFsAccentBrush()
-            : FsPrimaryBrush;
 
         LikeIcon.Glyph = glyph;
         LikeIcon.Foreground = brush;
-        FsLikeIcon.Glyph = glyph;
-        FsLikeIcon.Foreground = fsBrush;
-        MiniLikeIcon.Glyph = glyph;
-        MiniLikeIcon.Foreground = brush;
 
         string tip = L10n.Get(isLiked ? "unlike" : "like");
         ToolTipService.SetToolTip(LikeButton, tip);
-        ToolTipService.SetToolTip(FsLikeButton, tip);
-        ToolTipService.SetToolTip(MiniLikeButton, tip);
+
+        if (_fullScreenLoaded)
+        {
+            FsLikeButton.IsEnabled = hasTrack;
+            FsAddPlaylistButton.IsEnabled = hasTrack;
+            FsStartRadioButton.IsEnabled = hasTrack;
+            FsShareButton.IsEnabled = hasTrack;
+            Brush fsBrush = isLiked ? GetFsAccentBrush() : FsPrimaryBrush;
+            FsLikeIcon.Glyph = glyph;
+            FsLikeIcon.Foreground = fsBrush;
+            ToolTipService.SetToolTip(FsLikeButton, tip);
+        }
+
+        if (_miniPlayerLoaded)
+        {
+            MiniLikeButton.IsEnabled = hasTrack;
+            MiniLikeIcon.Glyph = glyph;
+            MiniLikeIcon.Foreground = brush;
+            ToolTipService.SetToolTip(MiniLikeButton, tip);
+        }
     }
 
     private async Task ToggleLikeForTrackAsync(TrackDto track)
@@ -8048,8 +8367,8 @@ public sealed partial class MainWindow : Window
         if (hasLyrics)
         {
             ModeLyricsItem.IsVisible = true;
-            MiniTabLyricsBtn.Visibility = Visibility.Visible;
-            FsLyricsToggleButton.Visibility = Visibility.Visible;
+            if (_miniPlayerLoaded) MiniTabLyricsBtn.Visibility = Visibility.Visible;
+            if (_fullScreenLoaded) FsLyricsToggleButton.Visibility = Visibility.Visible;
             return;
         }
 
@@ -8057,9 +8376,9 @@ public sealed partial class MainWindow : Window
         {
             if (PlayerModeBar.SelectedItem != ModeLyricsItem)
                 ModeLyricsItem.IsVisible = false;
-            if (!_isMiniPlayer || _miniMode != "lyrics")
+            if (_miniPlayerLoaded && (!_isMiniPlayer || _miniMode != "lyrics"))
                 MiniTabLyricsBtn.Visibility = Visibility.Collapsed;
-            if (!_isFullScreen || _fsSideMode != "lyrics")
+            if (_fullScreenLoaded && (!_isFullScreen || _fsSideMode != "lyrics"))
                 FsLyricsToggleButton.Visibility = Visibility.Collapsed;
             return;
         }
@@ -8069,15 +8388,21 @@ public sealed partial class MainWindow : Window
         if (PlayerModeBar.SelectedItem == ModeLyricsItem)
             PlayerModeBar.SelectedItem = ModeCoverItem;
 
-        MiniTabLyricsBtn.Visibility = Visibility.Collapsed;
-        if (_isMiniPlayer && _miniMode == "lyrics")
-            ApplyMiniPlayerMode("player");
-
-        FsLyricsToggleButton.Visibility = Visibility.Collapsed;
-        if (_isFullScreen && _fsSideMode == "lyrics")
+        if (_miniPlayerLoaded)
         {
-            _fsSideMode = "none";
-            ApplyFullScreenSidePanel();
+            MiniTabLyricsBtn.Visibility = Visibility.Collapsed;
+            if (_isMiniPlayer && _miniMode == "lyrics")
+                ApplyMiniPlayerMode("player");
+        }
+
+        if (_fullScreenLoaded)
+        {
+            FsLyricsToggleButton.Visibility = Visibility.Collapsed;
+            if (_isFullScreen && _fsSideMode == "lyrics")
+            {
+                _fsSideMode = "none";
+                ApplyFullScreenSidePanel();
+            }
         }
     }
 
@@ -8117,6 +8442,7 @@ public sealed partial class MainWindow : Window
     {
         if (_isMiniPlayer) return;
         if (_isFullScreen) ExitFullScreen();
+        EnsureMiniPlayerLoaded();
 
         try
         {
@@ -8232,6 +8558,14 @@ public sealed partial class MainWindow : Window
 
         MiniPlayerOverlay.Visibility = Visibility.Collapsed;
         MiniPlayerOverlay.Opacity = 0;
+        // Release Mini Player textures & queue visuals so idle RAM stays ultra-lean
+        MiniCoverImage.Source = null;
+        MiniCompactCoverImage.Source = null;
+        MiniCoverGlowImage.Source = null;
+        MiniAmbientGlowImage.Source = null;
+        MemoryHelper.ClearPanelAndReleaseImages(MiniQueueItemsPanel);
+        MiniLyricsLinesPanel.Children.Clear();
+        _miniLyricControls.Clear();
 
         try
         {
@@ -8908,16 +9242,19 @@ public sealed partial class MainWindow : Window
         SleepTimerBadgeText.Text = badge;
         SleepTimerBadgeText.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
 
-        FsSleepTimerIcon.Foreground = active ? GetFsAccentBrush() : FsPrimaryBrush;
-        FsSleepTimerBadgeText.Text = badge;
-        FsSleepTimerBadgeText.Foreground = active ? GetFsAccentBrush() : FsPrimaryBrush;
-        FsSleepTimerBadgeText.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-
         string tip = active
             ? $"{L10n.Get("sleep_timer")} ({(_sleepTimer.Mode == SleepTimerMode.EndOfTrack ? L10n.Get("sleep_end_of_track") : badge)})"
             : L10n.Get("sleep_timer");
         ToolTipService.SetToolTip(SleepTimerButton, tip);
-        ToolTipService.SetToolTip(FsSleepTimerButton, tip);
+
+        if (_fullScreenLoaded)
+        {
+            FsSleepTimerIcon.Foreground = active ? GetFsAccentBrush() : FsPrimaryBrush;
+            FsSleepTimerBadgeText.Text = badge;
+            FsSleepTimerBadgeText.Foreground = active ? GetFsAccentBrush() : FsPrimaryBrush;
+            FsSleepTimerBadgeText.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+            ToolTipService.SetToolTip(FsSleepTimerButton, tip);
+        }
         SyncPollTimerState();
     }
 
@@ -9078,6 +9415,7 @@ public sealed partial class MainWindow : Window
     {
         if (_isFullScreen) return;
         if (_isMiniPlayer) ExitMiniPlayer();
+        EnsureFullScreenLoaded();
         _isFullScreen = true;
         try
         {
@@ -9120,6 +9458,14 @@ public sealed partial class MainWindow : Window
 
         FullScreenOverlay.Visibility = Visibility.Collapsed;
         FullScreenOverlay.Opacity = 0;
+        // Release Fullscreen backdrop & queue textures immediately on exit
+        FsCoverImage.Source = null;
+        FsBackdropImage.Source = null;
+        FsCoverGlowImage.Source = null;
+        MemoryHelper.ClearPanelAndReleaseImages(FsQueueItemsPanel);
+        FsLyricsLinesPanel.Children.Clear();
+        _fsLyricControls.Clear();
+        MemoryHelper.TrimMemory(aggressive: false);
 
         TopTitleBarGrid.Visibility = Visibility.Visible;
         ApplyResponsiveLayout(_windowWidth);
@@ -9252,7 +9598,7 @@ public sealed partial class MainWindow : Window
                 : track.ThumbnailUrl;
             if (Uri.TryCreate(coverUrl, UriKind.Absolute, out var uri))
             {
-                var bmp = MemoryHelper.CreateBoundedBitmap(uri, 640);
+                var bmp = MemoryHelper.CreateBoundedBitmap(uri, 480);
                 FsCoverImage.Source = bmp;
                 FsBackdropImage.Source = bmp;
                 FsCoverPlaceholder.Visibility = Visibility.Collapsed;
@@ -10115,7 +10461,7 @@ public sealed partial class MainWindow : Window
             {
                 thumbBorder.Child = new Image
                 {
-                    Source = MemoryHelper.CreateBoundedBitmap(tUri, 56),
+                    Source = MemoryHelper.CreateBoundedBitmap(tUri, 48),
                     Stretch = Stretch.UniformToFill
                 };
             }
@@ -11639,7 +11985,7 @@ public sealed partial class MainWindow : Window
                     _preloadedLyrics = lyrics;
                     _preloadedCoverUrl = nextCoverUrl;
                     _preloadedCover = Uri.TryCreate(nextCoverUrl, UriKind.Absolute, out var uri)
-                        ? MemoryHelper.CreateBoundedBitmap(uri, 320)
+                        ? MemoryHelper.CreateBoundedBitmap(uri, 280)
                         : null;
                 });
             }
@@ -12288,7 +12634,7 @@ public sealed partial class MainWindow : Window
 
     private void ShuffleButton_Click(object sender, RoutedEventArgs e)
     {
-        if (ReferenceEquals(sender, FsShuffleButton))
+        if (_fullScreenLoaded && ReferenceEquals(sender, FsShuffleButton))
         {
             _shuffle = FsShuffleButton.IsChecked == true;
             ShuffleButton.IsChecked = _shuffle;
@@ -12296,7 +12642,8 @@ public sealed partial class MainWindow : Window
         else
         {
             _shuffle = ShuffleButton.IsChecked == true;
-            FsShuffleButton.IsChecked = _shuffle;
+            if (_fullScreenLoaded)
+                FsShuffleButton.IsChecked = _shuffle;
         }
     }
 
@@ -12305,8 +12652,11 @@ public sealed partial class MainWindow : Window
         _repeatMode = (_repeatMode + 1) % 3;
         RepeatButton.IsChecked = _repeatMode != 0;
         RepeatIcon.Glyph = _repeatMode == 2 ? "\uE8ED" : "\uE8EE";
-        FsRepeatButton.IsChecked = _repeatMode != 0;
-        FsRepeatIcon.Glyph = _repeatMode == 2 ? "\uE8ED" : "\uE8EE";
+        if (_fullScreenLoaded)
+        {
+            FsRepeatButton.IsChecked = _repeatMode != 0;
+            FsRepeatIcon.Glyph = _repeatMode == 2 ? "\uE8ED" : "\uE8EE";
+        }
         UpdateRepeatTooltip();
     }
 
@@ -12342,10 +12692,13 @@ public sealed partial class MainWindow : Window
         _isMuted = _volume <= 0.5;
         VolumePercentText.Text = $"{(int)Math.Round(_volume)}%";
         VolumeIcon.Glyph = _isMuted ? "\uE74F" : "\uE767";
-        _syncingFsSliders = true;
-        FsVolumeSlider.Value = _volume;
-        FsVolumeIcon.Glyph = VolumeIcon.Glyph;
-        _syncingFsSliders = false;
+        if (_fullScreenLoaded)
+        {
+            _syncingFsSliders = true;
+            FsVolumeSlider.Value = _volume;
+            FsVolumeIcon.Glyph = VolumeIcon.Glyph;
+            _syncingFsSliders = false;
+        }
         CoreBridge.SetVolume((float)(_volume / 100.0));
         _ = SyncPremiumAudioVolumeAsync();
     }
@@ -12359,7 +12712,8 @@ public sealed partial class MainWindow : Window
             VolumeSlider.Value = 50;
         }
         VolumeIcon.Glyph = _isMuted ? "\uE74F" : "\uE767";
-        FsVolumeIcon.Glyph = VolumeIcon.Glyph;
+        if (_fullScreenLoaded)
+            FsVolumeIcon.Glyph = VolumeIcon.Glyph;
         VolumePercentText.Text = _isMuted ? "0%" : $"{(int)Math.Round(_volume)}%";
         CoreBridge.SetVolume(_isMuted ? 0f : (float)(_volume / 100.0));
         _ = SyncPremiumAudioVolumeAsync();

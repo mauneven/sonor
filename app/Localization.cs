@@ -92,21 +92,86 @@ public static class L10n
     public static string DetectSystemLanguage() =>
         NormalizeLanguage(CultureInfo.CurrentUICulture.Name);
 
-    public static IReadOnlyCollection<string> AllKeys => Strings["en"].Keys;
+    private static readonly object _cacheLock = new();
+    private static string? _activeMapLang;
+    private static Dictionary<string, string>? _activeMap;
+    private static Dictionary<string, string>? _enFallbackMap;
+
+    private static Dictionary<string, string> GetActiveMap(string lang)
+    {
+        lock (_cacheLock)
+        {
+            if (string.Equals(_activeMapLang, lang, StringComparison.OrdinalIgnoreCase) && _activeMap is not null)
+                return _activeMap;
+
+            Dictionary<string, string> loaded;
+            if (string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase) && _enFallbackMap is not null)
+                loaded = _enFallbackMap;
+            else
+                loaded = BuildLanguageMap(lang);
+
+            _activeMapLang = lang;
+            _activeMap = loaded;
+            if (string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase))
+                _enFallbackMap = loaded;
+            return loaded;
+        }
+    }
+
+    private static Dictionary<string, string> GetEnglishMap()
+    {
+        lock (_cacheLock)
+        {
+            if (_enFallbackMap is not null) return _enFallbackMap;
+            if (string.Equals(_activeMapLang, "en", StringComparison.OrdinalIgnoreCase) && _activeMap is not null)
+            {
+                _enFallbackMap = _activeMap;
+                return _enFallbackMap;
+            }
+            _enFallbackMap = BuildLanguageMap("en");
+            return _enFallbackMap;
+        }
+    }
+
+    public static IReadOnlyCollection<string> AllKeys => GetEnglishMap().Keys;
 
     public static string Get(string key)
     {
-        if (Strings.TryGetValue(_lang, out var map) && map.TryGetValue(key, out var val))
+        var map = GetActiveMap(_lang);
+        if (map.TryGetValue(key, out var val))
             return val;
-        if (Strings["en"].TryGetValue(key, out var enVal))
+        if (!string.Equals(_lang, "en", StringComparison.OrdinalIgnoreCase)
+            && GetEnglishMap().TryGetValue(key, out var enVal))
             return enVal;
         return key;
     }
 
-    private static readonly Dictionary<string, Dictionary<string, string>> Strings = new(StringComparer.OrdinalIgnoreCase)
+    private static Dictionary<string, string> BuildLanguageMap(string lang) => lang switch
     {
-        ["es"] = new()
-        {
+        "es" => BuildEs(),
+        "en" => BuildEn(),
+        "pt" => BuildPt(),
+        "zh-CN" => BuildZhCn(),
+        "zh-TW" => BuildZhTw(),
+        "fr" => BuildFr(),
+        "de" => BuildDe(),
+        "it" => BuildIt(),
+        "ja" => BuildJa(),
+        "ko" => BuildKo(),
+        "ru" => BuildRu(),
+        "ar" => BuildAr(),
+        "hi" => BuildHi(),
+        "tr" => BuildTr(),
+        "pl" => BuildPl(),
+        "nl" => BuildNl(),
+        "id" => BuildId(),
+        "vi" => BuildVi(),
+        "th" => BuildTh(),
+        "uk" => BuildUk(),
+        _ => BuildEn()
+    };
+    private static Dictionary<string, string> BuildEs() => new(StringComparer.Ordinal)
+    {
             ["home"] = "Inicio",
             ["explore"] = "Explorar",
             ["library"] = "Biblioteca",
@@ -335,10 +400,10 @@ public static class L10n
             ["home_from_your_library"] = "De tu biblioteca",
             ["sign_in_to_save_album"] = "Inicia sesión para guardar álbumes",
             ["album_save_error"] = "No se pudo actualizar el estado del álbum",
-        },
+    };
 
-        ["en"] = new()
-        {
+    private static Dictionary<string, string> BuildEn() => new(StringComparer.Ordinal)
+    {
             ["home"] = "Home",
             ["explore"] = "Explore",
             ["library"] = "Library",
@@ -567,10 +632,10 @@ public static class L10n
             ["home_from_your_library"] = "From your library",
             ["sign_in_to_save_album"] = "Sign in to save albums",
             ["album_save_error"] = "Could not update album library status",
-        },
+    };
 
-        ["pt"] = new()
-        {
+    private static Dictionary<string, string> BuildPt() => new(StringComparer.Ordinal)
+    {
             ["home"] = "Início",
             ["explore"] = "Explorar",
             ["library"] = "Biblioteca",
@@ -762,10 +827,10 @@ public static class L10n
             ["home_from_your_library"] = "Da sua biblioteca",
             ["sign_in_to_save_album"] = "Entre para salvar álbuns",
             ["album_save_error"] = "Não foi possível atualizar o álbum na biblioteca",
-        },
+    };
 
-        ["zh-CN"] = new()
-        {
+    private static Dictionary<string, string> BuildZhCn() => new(StringComparer.Ordinal)
+    {
             ["home"] = "首页",
             ["explore"] = "探索",
             ["library"] = "媒体库",
@@ -957,10 +1022,10 @@ public static class L10n
             ["home_from_your_library"] = "来自你的媒体库",
             ["sign_in_to_save_album"] = "登录后即可收藏专辑",
             ["album_save_error"] = "无法更新专辑收藏状态",
-        },
+    };
 
-        ["zh-TW"] = new()
-        {
+    private static Dictionary<string, string> BuildZhTw() => new(StringComparer.Ordinal)
+    {
             ["home"] = "首頁",
             ["explore"] = "探索",
             ["library"] = "媒體庫",
@@ -1152,10 +1217,10 @@ public static class L10n
             ["home_from_your_library"] = "來自你的媒體庫",
             ["sign_in_to_save_album"] = "登入後即可收藏專輯",
             ["album_save_error"] = "無法更新專輯收藏狀態",
-        },
+    };
 
-        ["fr"] = new()
-        {
+    private static Dictionary<string, string> BuildFr() => new(StringComparer.Ordinal)
+    {
             ["home"] = "Accueil",
             ["explore"] = "Explorer",
             ["library"] = "Bibliothèque",
@@ -1347,10 +1412,10 @@ public static class L10n
             ["home_from_your_library"] = "De votre bibliothèque",
             ["sign_in_to_save_album"] = "Connectez-vous pour enregistrer des albums",
             ["album_save_error"] = "Impossible de mettre à jour l'album",
-        },
+    };
 
-        ["de"] = new()
-        {
+    private static Dictionary<string, string> BuildDe() => new(StringComparer.Ordinal)
+    {
             ["home"] = "Startseite",
             ["explore"] = "Entdecken",
             ["library"] = "Mediathek",
@@ -1542,10 +1607,10 @@ public static class L10n
             ["home_from_your_library"] = "Aus deiner Mediathek",
             ["sign_in_to_save_album"] = "Zum Speichern von Alben anmelden",
             ["album_save_error"] = "Albumstatus konnte nicht aktualisiert werden",
-        },
+    };
 
-        ["it"] = new()
-        {
+    private static Dictionary<string, string> BuildIt() => new(StringComparer.Ordinal)
+    {
             ["home"] = "Home",
             ["explore"] = "Esplora",
             ["library"] = "Raccolta",
@@ -1737,10 +1802,10 @@ public static class L10n
             ["home_from_your_library"] = "Dalla tua libreria",
             ["sign_in_to_save_album"] = "Accedi per salvare gli album",
             ["album_save_error"] = "Impossibile aggiornare lo stato dell'album",
-        },
+    };
 
-        ["ja"] = new()
-        {
+    private static Dictionary<string, string> BuildJa() => new(StringComparer.Ordinal)
+    {
             ["home"] = "ホーム",
             ["explore"] = "探索",
             ["library"] = "ライブラリ",
@@ -1932,10 +1997,10 @@ public static class L10n
             ["home_from_your_library"] = "ライブラリから",
             ["sign_in_to_save_album"] = "アルバムを保存するにはログインしてください",
             ["album_save_error"] = "アルバムの保存状態を更新できませんでした",
-        },
+    };
 
-        ["ko"] = new()
-        {
+    private static Dictionary<string, string> BuildKo() => new(StringComparer.Ordinal)
+    {
             ["home"] = "홈",
             ["explore"] = "둘러보기",
             ["library"] = "보관함",
@@ -2127,10 +2192,10 @@ public static class L10n
             ["home_from_your_library"] = "보관함에서",
             ["sign_in_to_save_album"] = "앨범을 저장하려면 로그인하세요",
             ["album_save_error"] = "앨범 저장 상태를 업데이트할 수 없습니다",
-        },
+    };
 
-        ["ru"] = new()
-        {
+    private static Dictionary<string, string> BuildRu() => new(StringComparer.Ordinal)
+    {
             ["home"] = "Главная",
             ["explore"] = "Навигатор",
             ["library"] = "Библиотека",
@@ -2322,10 +2387,10 @@ public static class L10n
             ["home_from_your_library"] = "Из вашей медиатеки",
             ["sign_in_to_save_album"] = "Войдите, чтобы сохранять альбомы",
             ["album_save_error"] = "Не удалось обновить статус альбома",
-        },
+    };
 
-        ["ar"] = new()
-        {
+    private static Dictionary<string, string> BuildAr() => new(StringComparer.Ordinal)
+    {
             ["home"] = "الرئيسية",
             ["explore"] = "استكشاف",
             ["library"] = "المكتبة",
@@ -2517,10 +2582,10 @@ public static class L10n
             ["home_from_your_library"] = "من مكتبتك",
             ["sign_in_to_save_album"] = "سجّل الدخول لحفظ الألبومات",
             ["album_save_error"] = "تعذّر تحديث حالة حفظ الألبوم",
-        },
+    };
 
-        ["hi"] = new()
-        {
+    private static Dictionary<string, string> BuildHi() => new(StringComparer.Ordinal)
+    {
             ["home"] = "होम",
             ["explore"] = "एक्सप्लोर",
             ["library"] = "लाइब्रेरी",
@@ -2712,10 +2777,10 @@ public static class L10n
             ["home_from_your_library"] = "आपकी लाइब्रेरी से",
             ["sign_in_to_save_album"] = "एल्बम सहेजने के लिए साइन इन करें",
             ["album_save_error"] = "एल्बम की स्थिति अपडेट नहीं हो सकी",
-        },
+    };
 
-        ["tr"] = new()
-        {
+    private static Dictionary<string, string> BuildTr() => new(StringComparer.Ordinal)
+    {
             ["home"] = "Ana Sayfa",
             ["explore"] = "Keşfet",
             ["library"] = "Kitaplık",
@@ -2907,10 +2972,10 @@ public static class L10n
             ["home_from_your_library"] = "Kitaplığından",
             ["sign_in_to_save_album"] = "Albüm kaydetmek için oturum açın",
             ["album_save_error"] = "Albüm kitaplık durumu güncellenemedi",
-        },
+    };
 
-        ["pl"] = new()
-        {
+    private static Dictionary<string, string> BuildPl() => new(StringComparer.Ordinal)
+    {
             ["home"] = "Główna",
             ["explore"] = "Odkrywaj",
             ["library"] = "Biblioteka",
@@ -3102,10 +3167,10 @@ public static class L10n
             ["home_from_your_library"] = "Z Twojej biblioteki",
             ["sign_in_to_save_album"] = "Zaloguj się, aby zapisywać albumy",
             ["album_save_error"] = "Nie udało się zaktualizować stanu albumu",
-        },
+    };
 
-        ["nl"] = new()
-        {
+    private static Dictionary<string, string> BuildNl() => new(StringComparer.Ordinal)
+    {
             ["home"] = "Start",
             ["explore"] = "Ontdekken",
             ["library"] = "Bibliotheek",
@@ -3297,10 +3362,10 @@ public static class L10n
             ["home_from_your_library"] = "Uit je bibliotheek",
             ["sign_in_to_save_album"] = "Log in om albums op te slaan",
             ["album_save_error"] = "Kan albumstatus niet bijwerken",
-        },
+    };
 
-        ["id"] = new()
-        {
+    private static Dictionary<string, string> BuildId() => new(StringComparer.Ordinal)
+    {
             ["home"] = "Beranda",
             ["explore"] = "Jelajahi",
             ["library"] = "Koleksi",
@@ -3492,10 +3557,10 @@ public static class L10n
             ["home_from_your_library"] = "Dari pustakamu",
             ["sign_in_to_save_album"] = "Masuk untuk menyimpan album",
             ["album_save_error"] = "Gagal memperbarui status album",
-        },
+    };
 
-        ["vi"] = new()
-        {
+    private static Dictionary<string, string> BuildVi() => new(StringComparer.Ordinal)
+    {
             ["home"] = "Trang chủ",
             ["explore"] = "Khám phá",
             ["library"] = "Thư viện",
@@ -3687,10 +3752,10 @@ public static class L10n
             ["home_from_your_library"] = "Từ thư viện của bạn",
             ["sign_in_to_save_album"] = "Đăng nhập để lưu album",
             ["album_save_error"] = "Không thể cập nhật trạng thái album",
-        },
+    };
 
-        ["th"] = new()
-        {
+    private static Dictionary<string, string> BuildTh() => new(StringComparer.Ordinal)
+    {
             ["home"] = "หน้าแรก",
             ["explore"] = "สำรวจ",
             ["library"] = "คลังเพลง",
@@ -3882,10 +3947,10 @@ public static class L10n
             ["home_from_your_library"] = "จากคลังเพลงของคุณ",
             ["sign_in_to_save_album"] = "ลงชื่อเข้าใช้เพื่อบันทึกอัลบั้ม",
             ["album_save_error"] = "ไม่สามารถอัปเดตสถานะอัลบั้มได้",
-        },
+    };
 
-        ["uk"] = new()
-        {
+    private static Dictionary<string, string> BuildUk() => new(StringComparer.Ordinal)
+    {
             ["home"] = "Головна",
             ["explore"] = "Огляд",
             ["library"] = "Бібліотека",
@@ -4077,6 +4142,5 @@ public static class L10n
             ["home_from_your_library"] = "З вашої медіатеки",
             ["sign_in_to_save_album"] = "Увійдіть, щоб зберігати альбоми",
             ["album_save_error"] = "Не вдалося оновити стан альбому",
-        },
     };
 }

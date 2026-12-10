@@ -98,56 +98,84 @@ public sealed partial class MainWindow
     internal ElementTheme EffectiveElementTheme =>
         IsDarkTheme ? ElementTheme.Dark : ElementTheme.Light;
 
+    // Cached UI-thread theme brushes (eliminates hundreds of per-card SolidColorBrush WinRT allocations!)
+    private static readonly Brush?[,] _themeBrushCache = new Brush?[3, 14];
+    private Brush? _cachedSystemAccentDark;
+    private Brush? _cachedSystemAccentDarkText;
+    private Brush? _cachedSystemAccentLight;
+    private Brush? _cachedSystemAccentLightText;
+
     internal Brush GetThemeBrush(ThemeBrushKind kind) =>
         GetThemeBrushFor(kind, IsDarkTheme, IsOledTheme);
 
-    internal static Brush GetThemeBrushFor(ThemeBrushKind kind, bool isDark, bool isOled = false) => kind switch
+    internal static Brush GetThemeBrushFor(ThemeBrushKind kind, bool isDark, bool isOled = false)
     {
-        ThemeBrushKind.TextPrimary => new SolidColorBrush(isDark
-            ? Color.FromArgb(255, 255, 255, 255)
-            : Color.FromArgb(228, 0, 0, 0)),
-        ThemeBrushKind.TextSecondary => new SolidColorBrush(isDark
-            ? Color.FromArgb(isOled ? (byte)204 : (byte)197, 255, 255, 255)
-            : Color.FromArgb(158, 0, 0, 0)),
-        ThemeBrushKind.TextTertiary => new SolidColorBrush(isDark
-            ? Color.FromArgb(isOled ? (byte)148 : (byte)139, 255, 255, 255)
-            : Color.FromArgb(114, 0, 0, 0)),
-        ThemeBrushKind.CardBgDefault => new SolidColorBrush(isDark
-            ? Color.FromArgb(isOled ? (byte)16 : (byte)13, 255, 255, 255)
-            : Color.FromArgb(212, 255, 255, 255)),
-        ThemeBrushKind.CardBgSecondary => new SolidColorBrush(isDark
-            ? Color.FromArgb(isOled ? (byte)12 : (byte)9, 255, 255, 255)
-            : Color.FromArgb(12, 0, 0, 0)),
-        ThemeBrushKind.CardStroke => new SolidColorBrush(isDark
-            ? Color.FromArgb(isOled ? (byte)30 : (byte)20, 255, 255, 255)
-            : Color.FromArgb(20, 0, 0, 0)),
-        ThemeBrushKind.DividerStroke => new SolidColorBrush(isDark
-            ? Color.FromArgb(isOled ? (byte)32 : (byte)22, 255, 255, 255)
-            : Color.FromArgb(20, 0, 0, 0)),
-        ThemeBrushKind.SubtleFillSecondary => new SolidColorBrush(isDark
-            ? Color.FromArgb(isOled ? (byte)20 : (byte)16, 255, 255, 255)
-            : Color.FromArgb(14, 0, 0, 0)),
-        ThemeBrushKind.SubtleFillTertiary => new SolidColorBrush(isDark
-            ? Color.FromArgb(isOled ? (byte)14 : (byte)11, 255, 255, 255)
-            : Color.FromArgb(22, 0, 0, 0)),
-        ThemeBrushKind.LayerFillDefault => new SolidColorBrush(isDark
-            ? (isOled ? Color.FromArgb(172, 6, 6, 8) : Color.FromArgb(14, 255, 255, 255))
-            : Color.FromArgb(156, 255, 255, 255)),
-        ThemeBrushKind.SkeletonFill => new SolidColorBrush(isDark
-            ? Color.FromArgb(isOled ? (byte)26 : (byte)22, 255, 255, 255)
-            : Color.FromArgb(24, 0, 0, 0)),
-        ThemeBrushKind.SkeletonCard => new SolidColorBrush(isDark
-            ? Color.FromArgb(isOled ? (byte)16 : (byte)13, 255, 255, 255)
-            : Color.FromArgb(184, 255, 255, 255)),
-        ThemeBrushKind.QueueDragFill => new SolidColorBrush(isDark
-            ? (isOled ? Color.FromArgb(232, 22, 22, 26) : Color.FromArgb(224, 42, 42, 48))
-            : Color.FromArgb(236, 255, 255, 255)),
-        _ => new SolidColorBrush(isDark ? Colors.White : Color.FromArgb(228, 0, 0, 0))
-    };
+        int bucket = !isDark ? 0 : (isOled ? 2 : 1);
+        int idx = (int)kind;
+        if (idx >= 0 && idx < 14 && _themeBrushCache[bucket, idx] is { } cached)
+            return cached;
+
+        Brush created = kind switch
+        {
+            ThemeBrushKind.TextPrimary => new SolidColorBrush(isDark
+                ? Color.FromArgb(255, 255, 255, 255)
+                : Color.FromArgb(228, 0, 0, 0)),
+            ThemeBrushKind.TextSecondary => new SolidColorBrush(isDark
+                ? Color.FromArgb(isOled ? (byte)204 : (byte)197, 255, 255, 255)
+                : Color.FromArgb(158, 0, 0, 0)),
+            ThemeBrushKind.TextTertiary => new SolidColorBrush(isDark
+                ? Color.FromArgb(isOled ? (byte)148 : (byte)139, 255, 255, 255)
+                : Color.FromArgb(114, 0, 0, 0)),
+            ThemeBrushKind.CardBgDefault => new SolidColorBrush(isDark
+                ? Color.FromArgb(isOled ? (byte)16 : (byte)13, 255, 255, 255)
+                : Color.FromArgb(212, 255, 255, 255)),
+            ThemeBrushKind.CardBgSecondary => new SolidColorBrush(isDark
+                ? Color.FromArgb(isOled ? (byte)12 : (byte)9, 255, 255, 255)
+                : Color.FromArgb(12, 0, 0, 0)),
+            ThemeBrushKind.CardStroke => new SolidColorBrush(isDark
+                ? Color.FromArgb(isOled ? (byte)30 : (byte)20, 255, 255, 255)
+                : Color.FromArgb(20, 0, 0, 0)),
+            ThemeBrushKind.DividerStroke => new SolidColorBrush(isDark
+                ? Color.FromArgb(isOled ? (byte)32 : (byte)22, 255, 255, 255)
+                : Color.FromArgb(20, 0, 0, 0)),
+            ThemeBrushKind.SubtleFillSecondary => new SolidColorBrush(isDark
+                ? Color.FromArgb(isOled ? (byte)20 : (byte)16, 255, 255, 255)
+                : Color.FromArgb(14, 0, 0, 0)),
+            ThemeBrushKind.SubtleFillTertiary => new SolidColorBrush(isDark
+                ? Color.FromArgb(isOled ? (byte)14 : (byte)11, 255, 255, 255)
+                : Color.FromArgb(22, 0, 0, 0)),
+            ThemeBrushKind.LayerFillDefault => new SolidColorBrush(isDark
+                ? (isOled ? Color.FromArgb(172, 6, 6, 8) : Color.FromArgb(14, 255, 255, 255))
+                : Color.FromArgb(156, 255, 255, 255)),
+            ThemeBrushKind.SkeletonFill => new SolidColorBrush(isDark
+                ? Color.FromArgb(isOled ? (byte)26 : (byte)22, 255, 255, 255)
+                : Color.FromArgb(24, 0, 0, 0)),
+            ThemeBrushKind.SkeletonCard => new SolidColorBrush(isDark
+                ? Color.FromArgb(isOled ? (byte)16 : (byte)13, 255, 255, 255)
+                : Color.FromArgb(184, 255, 255, 255)),
+            ThemeBrushKind.QueueDragFill => new SolidColorBrush(isDark
+                ? (isOled ? Color.FromArgb(232, 22, 22, 26) : Color.FromArgb(224, 42, 42, 48))
+                : Color.FromArgb(236, 255, 255, 255)),
+            _ => new SolidColorBrush(isDark ? Colors.White : Color.FromArgb(228, 0, 0, 0))
+        };
+
+        if (idx >= 0 && idx < 14)
+            _themeBrushCache[bucket, idx] = created;
+        return created;
+    }
 
     private Brush GetSystemAccentBrush(bool textVariant = false)
     {
         bool isDark = IsDarkTheme;
+        Brush? cached = (isDark, textVariant) switch
+        {
+            (true, true) => _cachedSystemAccentDarkText,
+            (true, false) => _cachedSystemAccentDark,
+            (false, true) => _cachedSystemAccentLightText,
+            (false, false) => _cachedSystemAccentLight
+        };
+        if (cached is not null) return cached;
+
         string key = (isDark, textVariant) switch
         {
             (true, true) => "SystemAccentColorLight3",
@@ -155,11 +183,20 @@ public sealed partial class MainWindow
             (false, true) => "SystemAccentColorDark2",
             (false, false) => "SystemAccentColorDark1"
         };
-        if (Application.Current.Resources.TryGetValue(key, out var raw) && raw is Color c)
-            return new SolidColorBrush(c);
-        return new SolidColorBrush(isDark
-            ? Color.FromArgb(255, 96, 205, 255)
-            : Color.FromArgb(255, 0, 103, 192));
+        Brush created = Application.Current.Resources.TryGetValue(key, out var raw) && raw is Color c
+            ? new SolidColorBrush(c)
+            : new SolidColorBrush(isDark
+                ? Color.FromArgb(255, 96, 205, 255)
+                : Color.FromArgb(255, 0, 103, 192));
+
+        switch (isDark, textVariant)
+        {
+            case (true, true): _cachedSystemAccentDarkText = created; break;
+            case (true, false): _cachedSystemAccentDark = created; break;
+            case (false, true): _cachedSystemAccentLightText = created; break;
+            case (false, false): _cachedSystemAccentLight = created; break;
+        }
+        return created;
     }
 
     private Brush GetActiveAccentBrush(bool textVariant = false)
@@ -282,6 +319,12 @@ public sealed partial class MainWindow
         _hasInitializedThemeState = true;
         _lastAppliedIsDark = isDark;
         _lastAppliedIsOled = isOled;
+
+        _cachedSystemAccentDark = null;
+        _cachedSystemAccentDarkText = null;
+        _cachedSystemAccentLight = null;
+        _cachedSystemAccentLightText = null;
+        InvalidateCarouselButtonBrushes();
 
         SyncTitleBarTheme();
 
@@ -563,14 +606,17 @@ public sealed partial class MainWindow
         bool isLight = !isDark;
         string matKey = $"{_isMiniPlayer}|{isOled}|{mat}|{isLight}";
 
-        // Always keep Fullscreen overlay synced with OLED & Dynamic Ambient
-        FullScreenOverlay.Background = new SolidColorBrush(isOled
-            ? Color.FromArgb(255, 0, 0, 0)
-            : Color.FromArgb(255, 14, 14, 20));
-        FsAcrylicVeil.Visibility = isOled ? Visibility.Collapsed : Visibility.Visible;
-        FsBackdropImage.Opacity = isOled
-            ? (_personalization.DynamicAlbumAmbient ? 0.24 : 0.14)
-            : (_personalization.DynamicAlbumAmbient ? 0.42 : 0.30);
+        // Sync Fullscreen overlay only if realized via x:Load
+        if (_fullScreenLoaded && FullScreenOverlay is not null)
+        {
+            FullScreenOverlay.Background = new SolidColorBrush(isOled
+                ? Color.FromArgb(255, 0, 0, 0)
+                : Color.FromArgb(255, 14, 14, 20));
+            FsAcrylicVeil.Visibility = isOled ? Visibility.Collapsed : Visibility.Visible;
+            FsBackdropImage.Opacity = isOled
+                ? (_personalization.DynamicAlbumAmbient ? 0.24 : 0.14)
+                : (_personalization.DynamicAlbumAmbient ? 0.42 : 0.30);
+        }
 
         SyncTitleBarTheme();
         ScheduleSystemBackdropSync();
@@ -578,7 +624,7 @@ public sealed partial class MainWindow
         if (_appliedBackdropKey == matKey) return;
         _appliedBackdropKey = matKey;
 
-        if (_isMiniPlayer)
+        if (_isMiniPlayer && _miniPlayerLoaded && MiniGlassVeil is not null)
         {
             RootGrid.Background = new SolidColorBrush(Colors.Transparent);
             if (isOled)
@@ -677,18 +723,25 @@ public sealed partial class MainWindow
 
         if (_personalization.DynamicAlbumAmbient)
         {
+            EnsureAmbientGlowLoaded();
             if (_cachedCoverPixels is not null)
                 RebuildAmbientBitmapsFromCache();
 
             if (_cachedAmbientBitmap is not null)
             {
-                AmbientGlowImage.Source = _cachedAmbientBitmap;
-                AmbientGlowImage.Opacity = isOled ? 0.34 : (isLight ? 0.24 : 0.44);
-                MiniAmbientGlowImage.Source = _cachedAmbientBitmap;
-                MiniAmbientGlowImage.Visibility = Visibility.Visible;
-                AnimateOpacity(MiniAmbientGlowImage, isOled ? 0.34 : (isLight ? 0.22 : 0.38), 320);
+                if (_ambientGlowLoaded && AmbientGlowImage is not null)
+                {
+                    AmbientGlowImage.Source = _cachedAmbientBitmap;
+                    AmbientGlowImage.Opacity = isOled ? 0.34 : (isLight ? 0.24 : 0.44);
+                }
+                if (_miniPlayerLoaded && MiniAmbientGlowImage is not null)
+                {
+                    MiniAmbientGlowImage.Source = _cachedAmbientBitmap;
+                    MiniAmbientGlowImage.Visibility = Visibility.Visible;
+                    AnimateOpacity(MiniAmbientGlowImage, isOled ? 0.34 : (isLight ? 0.22 : 0.38), 320);
+                }
             }
-            else
+            else if (_ambientGlowLoaded && AmbientGlowBackdrop is not null)
             {
                 var c = _albumDominantColor;
                 AmbientGlowBackdrop.Background = new LinearGradientBrush
@@ -703,36 +756,46 @@ public sealed partial class MainWindow
                 };
             }
 
-            AmbientGlowScrim.Background = new LinearGradientBrush
+            if (_ambientGlowLoaded && AmbientGlowScrim is not null)
             {
-                StartPoint = new Windows.Foundation.Point(0.0, 0.0),
-                EndPoint = new Windows.Foundation.Point(0.85, 1.0),
-                GradientStops = isLight
-                    ? new GradientStopCollection
-                    {
-                        new GradientStop { Color = Color.FromArgb(90, 245, 245, 248), Offset = 0.0 },
-                        new GradientStop { Color = Color.FromArgb(200, 245, 245, 248), Offset = 0.72 },
-                        new GradientStop { Color = Color.FromArgb(238, 245, 245, 248), Offset = 1.0 }
-                    }
-                    : new GradientStopCollection
-                    {
-                        new GradientStop { Color = Color.FromArgb(isOled ? (byte)110 : (byte)76, 8, 8, 12), Offset = 0.0 },
-                        new GradientStop { Color = Color.FromArgb(isOled ? (byte)185 : (byte)172, 10, 10, 14), Offset = 0.62 },
-                        new GradientStop { Color = Color.FromArgb(isOled ? (byte)228 : (byte)230, 10, 10, 14), Offset = 1.0 }
-                    }
-            };
-            AnimateOpacity(AmbientGlowBackdrop, 1.0, 380);
+                AmbientGlowScrim.Background = new LinearGradientBrush
+                {
+                    StartPoint = new Windows.Foundation.Point(0.0, 0.0),
+                    EndPoint = new Windows.Foundation.Point(0.85, 1.0),
+                    GradientStops = isLight
+                        ? new GradientStopCollection
+                        {
+                            new GradientStop { Color = Color.FromArgb(90, 245, 245, 248), Offset = 0.0 },
+                            new GradientStop { Color = Color.FromArgb(200, 245, 245, 248), Offset = 0.72 },
+                            new GradientStop { Color = Color.FromArgb(238, 245, 245, 248), Offset = 1.0 }
+                        }
+                        : new GradientStopCollection
+                        {
+                            new GradientStop { Color = Color.FromArgb(isOled ? (byte)110 : (byte)76, 8, 8, 12), Offset = 0.0 },
+                            new GradientStop { Color = Color.FromArgb(isOled ? (byte)185 : (byte)172, 10, 10, 14), Offset = 0.62 },
+                            new GradientStop { Color = Color.FromArgb(isOled ? (byte)228 : (byte)230, 10, 10, 14), Offset = 1.0 }
+                        }
+                };
+                AnimateOpacity(AmbientGlowBackdrop!, 1.0, 380);
+            }
         }
         else
         {
-            AnimateOpacity(AmbientGlowBackdrop, 0.0, 260);
-            AnimateOpacity(MiniAmbientGlowImage, 0.0, 220);
-            MiniAmbientGlowImage.Visibility = Visibility.Collapsed;
+            if (_ambientGlowLoaded && AmbientGlowBackdrop is not null)
+                AnimateOpacity(AmbientGlowBackdrop, 0.0, 260);
+            if (_miniPlayerLoaded && MiniAmbientGlowImage is not null)
+            {
+                AnimateOpacity(MiniAmbientGlowImage, 0.0, 220);
+                MiniAmbientGlowImage.Visibility = Visibility.Collapsed;
+            }
         }
 
-        FsBackdropImage.Opacity = isOled
-            ? (_personalization.DynamicAlbumAmbient ? 0.24 : 0.14)
-            : (_personalization.DynamicAlbumAmbient ? 0.42 : 0.30);
+        if (_fullScreenLoaded && FsBackdropImage is not null)
+        {
+            FsBackdropImage.Opacity = isOled
+                ? (_personalization.DynamicAlbumAmbient ? 0.24 : 0.14)
+                : (_personalization.DynamicAlbumAmbient ? 0.42 : 0.30);
+        }
 
         if (_personalization.AmbientCoverGlow && _currentTrack is not null)
         {
@@ -740,23 +803,37 @@ public sealed partial class MainWindow
             {
                 RebuildAmbientBitmapsFromCache();
                 CoverGlowImage.Source = _cachedBloomBitmap;
-                FsCoverGlowImage.Source = _cachedBloomBitmap;
-                MiniCoverGlowImage.Source = _cachedBloomBitmap;
+                if (_fullScreenLoaded && FsCoverGlowImage is not null)
+                    FsCoverGlowImage.Source = _cachedBloomBitmap;
+                if (_miniPlayerLoaded && MiniCoverGlowImage is not null)
+                    MiniCoverGlowImage.Source = _cachedBloomBitmap;
             }
-            FsCoverGlowImage.Visibility = Visibility.Visible;
-            MiniCoverGlowImage.Visibility = Visibility.Visible;
             double glowOp = isLight ? 0.72 : 0.92;
             AnimateOpacity(CoverGlowImage, glowOp, 360);
-            AnimateOpacity(FsCoverGlowImage, 0.92, 360);
-            AnimateOpacity(MiniCoverGlowImage, isLight ? 0.65 : 0.85, 320);
+            if (_fullScreenLoaded && FsCoverGlowImage is not null)
+            {
+                FsCoverGlowImage.Visibility = Visibility.Visible;
+                AnimateOpacity(FsCoverGlowImage, 0.92, 360);
+            }
+            if (_miniPlayerLoaded && MiniCoverGlowImage is not null)
+            {
+                MiniCoverGlowImage.Visibility = Visibility.Visible;
+                AnimateOpacity(MiniCoverGlowImage, isLight ? 0.65 : 0.85, 320);
+            }
         }
         else
         {
             AnimateOpacity(CoverGlowImage, 0.0, 240);
-            AnimateOpacity(FsCoverGlowImage, 0.0, 240);
-            AnimateOpacity(MiniCoverGlowImage, 0.0, 220);
-            FsCoverGlowImage.Visibility = Visibility.Collapsed;
-            MiniCoverGlowImage.Visibility = Visibility.Collapsed;
+            if (_fullScreenLoaded && FsCoverGlowImage is not null)
+            {
+                AnimateOpacity(FsCoverGlowImage, 0.0, 240);
+                FsCoverGlowImage.Visibility = Visibility.Collapsed;
+            }
+            if (_miniPlayerLoaded && MiniCoverGlowImage is not null)
+            {
+                AnimateOpacity(MiniCoverGlowImage, 0.0, 220);
+                MiniCoverGlowImage.Visibility = Visibility.Collapsed;
+            }
         }
     }
 
@@ -794,24 +871,33 @@ public sealed partial class MainWindow
 
             RestoreSliderAccent(SeekSlider);
             RestoreSliderAccent(VolumeSlider);
-            RestoreSliderAccent(MiniSeekSlider);
-            RestoreSliderAccent(FsSeekSlider);
-            RestoreSliderAccent(FsVolumeSlider);
+            if (_miniPlayerLoaded) RestoreSliderAccent(MiniSeekSlider);
+            if (_fullScreenLoaded)
+            {
+                RestoreSliderAccent(FsSeekSlider);
+                RestoreSliderAccent(FsVolumeSlider);
+            }
 
             RestoreAccentButton(PlayPauseButton, PlayPauseIcon);
             RestoreAccentButton(CompactPlayPauseButton, CompactPlayPauseIcon);
-            RestoreAccentButton(MiniPlayPauseButton, MiniPlayPauseIcon);
-            RestoreAccentButton(FsPlayPauseButton, FsPlayPauseIcon);
+            if (_miniPlayerLoaded) RestoreAccentButton(MiniPlayPauseButton, MiniPlayPauseIcon);
+            if (_fullScreenLoaded) RestoreAccentButton(FsPlayPauseButton, FsPlayPauseIcon);
 
-            RestoreToggleButtonAccent(MiniTabPlayerBtn);
-            RestoreToggleButtonAccent(MiniTabLyricsBtn);
-            RestoreToggleButtonAccent(MiniTabQueueBtn);
-            RestoreToggleButtonAccent(FsLyricsToggleButton);
-            RestoreToggleButtonAccent(FsQueueToggleButton);
+            if (_miniPlayerLoaded)
+            {
+                RestoreToggleButtonAccent(MiniTabPlayerBtn);
+                RestoreToggleButtonAccent(MiniTabLyricsBtn);
+                RestoreToggleButtonAccent(MiniTabQueueBtn);
+            }
+            if (_fullScreenLoaded)
+            {
+                RestoreToggleButtonAccent(FsLyricsToggleButton);
+                RestoreToggleButtonAccent(FsQueueToggleButton);
+                RestoreToggleButtonAccent(FsShuffleButton);
+                RestoreToggleButtonAccent(FsRepeatButton);
+            }
             RestoreToggleButtonAccent(ShuffleButton);
             RestoreToggleButtonAccent(RepeatButton);
-            RestoreToggleButtonAccent(FsShuffleButton);
-            RestoreToggleButtonAccent(FsRepeatButton);
 
             CompactProgressBar.ClearValue(Control.ForegroundProperty);
 
@@ -900,24 +986,33 @@ public sealed partial class MainWindow
 
         ApplySliderAccent(SeekSlider, baseBrush, hoverBrush, pressedBrush);
         ApplySliderAccent(VolumeSlider, baseBrush, hoverBrush, pressedBrush);
-        ApplySliderAccent(MiniSeekSlider, baseBrush, hoverBrush, pressedBrush);
-        ApplySliderAccent(FsSeekSlider, baseBrush, hoverBrush, pressedBrush);
-        ApplySliderAccent(FsVolumeSlider, baseBrush, hoverBrush, pressedBrush);
+        if (_miniPlayerLoaded) ApplySliderAccent(MiniSeekSlider, baseBrush, hoverBrush, pressedBrush);
+        if (_fullScreenLoaded)
+        {
+            ApplySliderAccent(FsSeekSlider, baseBrush, hoverBrush, pressedBrush);
+            ApplySliderAccent(FsVolumeSlider, baseBrush, hoverBrush, pressedBrush);
+        }
 
         ApplyAccentButton(PlayPauseButton, PlayPauseIcon, baseBrush, hoverBrush, pressedBrush, fgBrush);
         ApplyAccentButton(CompactPlayPauseButton, CompactPlayPauseIcon, baseBrush, hoverBrush, pressedBrush, fgBrush);
-        ApplyAccentButton(MiniPlayPauseButton, MiniPlayPauseIcon, baseBrush, hoverBrush, pressedBrush, fgBrush);
-        ApplyAccentButton(FsPlayPauseButton, FsPlayPauseIcon, baseBrush, hoverBrush, pressedBrush, fgBrush);
+        if (_miniPlayerLoaded) ApplyAccentButton(MiniPlayPauseButton, MiniPlayPauseIcon, baseBrush, hoverBrush, pressedBrush, fgBrush);
+        if (_fullScreenLoaded) ApplyAccentButton(FsPlayPauseButton, FsPlayPauseIcon, baseBrush, hoverBrush, pressedBrush, fgBrush);
 
-        ApplyToggleButtonAccent(MiniTabPlayerBtn, baseBrush, hoverBrush, pressedBrush, fgBrush);
-        ApplyToggleButtonAccent(MiniTabLyricsBtn, baseBrush, hoverBrush, pressedBrush, fgBrush);
-        ApplyToggleButtonAccent(MiniTabQueueBtn, baseBrush, hoverBrush, pressedBrush, fgBrush);
-        ApplyToggleButtonAccent(FsLyricsToggleButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
-        ApplyToggleButtonAccent(FsQueueToggleButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
+        if (_miniPlayerLoaded)
+        {
+            ApplyToggleButtonAccent(MiniTabPlayerBtn, baseBrush, hoverBrush, pressedBrush, fgBrush);
+            ApplyToggleButtonAccent(MiniTabLyricsBtn, baseBrush, hoverBrush, pressedBrush, fgBrush);
+            ApplyToggleButtonAccent(MiniTabQueueBtn, baseBrush, hoverBrush, pressedBrush, fgBrush);
+        }
+        if (_fullScreenLoaded)
+        {
+            ApplyToggleButtonAccent(FsLyricsToggleButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
+            ApplyToggleButtonAccent(FsQueueToggleButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
+            ApplyToggleButtonAccent(FsShuffleButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
+            ApplyToggleButtonAccent(FsRepeatButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
+        }
         ApplyToggleButtonAccent(ShuffleButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
         ApplyToggleButtonAccent(RepeatButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
-        ApplyToggleButtonAccent(FsShuffleButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
-        ApplyToggleButtonAccent(FsRepeatButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
 
         CompactProgressBar.Foreground = baseBrush;
         RefreshAllLiveToggleSwitches(baseBrush, hoverBrush, pressedBrush, fgBrush);
@@ -943,13 +1038,27 @@ public sealed partial class MainWindow
             {
                 // Safely re-evaluate lightweight styling resources on loaded leaf controls
                 // strictly outside any Click/Toggled/ActualThemeChanged stack!
-                FrameworkElement[] targets =
-                [
-                    SeekSlider, VolumeSlider, MiniSeekSlider, FsSeekSlider, FsVolumeSlider,
-                    MiniTabPlayerBtn, MiniTabLyricsBtn, MiniTabQueueBtn,
-                    FsLyricsToggleButton, FsQueueToggleButton,
-                    ShuffleButton, RepeatButton, FsShuffleButton, FsRepeatButton
-                ];
+                var targetList = new List<FrameworkElement>(16)
+                {
+                    SeekSlider, VolumeSlider, ShuffleButton, RepeatButton
+                };
+                if (_miniPlayerLoaded)
+                {
+                    targetList.Add(MiniSeekSlider);
+                    targetList.Add(MiniTabPlayerBtn);
+                    targetList.Add(MiniTabLyricsBtn);
+                    targetList.Add(MiniTabQueueBtn);
+                }
+                if (_fullScreenLoaded)
+                {
+                    targetList.Add(FsSeekSlider);
+                    targetList.Add(FsVolumeSlider);
+                    targetList.Add(FsLyricsToggleButton);
+                    targetList.Add(FsQueueToggleButton);
+                    targetList.Add(FsShuffleButton);
+                    targetList.Add(FsRepeatButton);
+                }
+                var targets = targetList;
                 bool prevGuard = _isUpdatingTheme;
                 _isUpdatingTheme = true;
                 try
@@ -1107,16 +1216,22 @@ public sealed partial class MainWindow
         CoverBorder.CornerRadius = isVinyl ? new CornerRadius(size / 2.0) : new CornerRadius(10);
         CoverVinylCenterRing.Visibility = (isVinyl && hasTrack) ? Visibility.Visible : Visibility.Collapsed;
 
-        // 2. Fullscreen Cover
-        double fsSize = FsCoverBorder.Width > 10 ? FsCoverBorder.Width : 480.0;
-        FsCoverBorder.CornerRadius = isVinyl ? new CornerRadius(fsSize / 2.0) : new CornerRadius(16);
-        FsCoverVinylCenterRing.Visibility = (isVinyl && hasTrack) ? Visibility.Visible : Visibility.Collapsed;
+        // 2. Fullscreen Cover (if realized)
+        if (_fullScreenLoaded && FsCoverBorder is not null)
+        {
+            double fsSize = FsCoverBorder.Width > 10 ? FsCoverBorder.Width : 480.0;
+            FsCoverBorder.CornerRadius = isVinyl ? new CornerRadius(fsSize / 2.0) : new CornerRadius(16);
+            FsCoverVinylCenterRing.Visibility = (isVinyl && hasTrack) ? Visibility.Visible : Visibility.Collapsed;
+        }
 
-        // 3. Mini Player Covers (vertical & compact horizontal)
-        double miniSize = MiniCoverBorder.Width > 10 ? MiniCoverBorder.Width : 148.0;
-        MiniCoverBorder.CornerRadius = isVinyl ? new CornerRadius(miniSize / 2.0) : new CornerRadius(12);
-        MiniCoverVinylCenterRing.Visibility = (isVinyl && hasTrack) ? Visibility.Visible : Visibility.Collapsed;
-        MiniCompactCoverBorder.CornerRadius = isVinyl ? new CornerRadius(32) : new CornerRadius(10);
+        // 3. Mini Player Covers (vertical & compact horizontal, if realized)
+        if (_miniPlayerLoaded && MiniCoverBorder is not null)
+        {
+            double miniSize = MiniCoverBorder.Width > 10 ? MiniCoverBorder.Width : 148.0;
+            MiniCoverBorder.CornerRadius = isVinyl ? new CornerRadius(miniSize / 2.0) : new CornerRadius(12);
+            MiniCoverVinylCenterRing.Visibility = (isVinyl && hasTrack) ? Visibility.Visible : Visibility.Collapsed;
+            MiniCompactCoverBorder.CornerRadius = isVinyl ? new CornerRadius(32) : new CornerRadius(10);
+        }
 
         // If glow is active and cover shape switched between rounded and vinyl, regenerate bloom shape for all 3 covers!
         if (_personalization.AmbientCoverGlow && _cachedCoverPixels is not null && _cachedBloomCircular != isVinyl)
@@ -1124,8 +1239,10 @@ public sealed partial class MainWindow
             _cachedBloomBitmap = null;
             RebuildAmbientBitmapsFromCache();
             CoverGlowImage.Source = _cachedBloomBitmap;
-            FsCoverGlowImage.Source = _cachedBloomBitmap;
-            MiniCoverGlowImage.Source = _cachedBloomBitmap;
+            if (_fullScreenLoaded && FsCoverGlowImage is not null)
+                FsCoverGlowImage.Source = _cachedBloomBitmap;
+            if (_miniPlayerLoaded && MiniCoverGlowImage is not null)
+                MiniCoverGlowImage.Source = _cachedBloomBitmap;
         }
     }
 
@@ -1242,8 +1359,10 @@ public sealed partial class MainWindow
         else
         {
             ApplyPlainLyricsPersonalization(LyricsLinesPanel, "sidebar");
-            ApplyPlainLyricsPersonalization(FsLyricsLinesPanel, "fullscreen");
-            ApplyPlainLyricsPersonalization(MiniLyricsLinesPanel, "mini");
+            if (_fullScreenLoaded && FsLyricsLinesPanel is not null)
+                ApplyPlainLyricsPersonalization(FsLyricsLinesPanel, "fullscreen");
+            if (_miniPlayerLoaded && MiniLyricsLinesPanel is not null)
+                ApplyPlainLyricsPersonalization(MiniLyricsLinesPanel, "mini");
         }
     }
 

@@ -58,6 +58,10 @@ public partial class App : Application
             return;
         }
 
+        // Overlap Rust core init + settings + account + playback state + cached Home disk I/O
+        // in parallel with MainWindow XAML construction so Frame 1 hydrates instantaneously!
+        MainWindow.BeginStartupPrefetch();
+
         _window = new MainWindow();
         _window.Activate();
     }
