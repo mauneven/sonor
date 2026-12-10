@@ -1,5 +1,5 @@
-﻿Field,ID,Type (Type),default,en-us,es-es,pt-br,zh-cn,zh-tw,fr-fr,de-de,it-it,ja-jp,ko-kr,ru-ru,ar-sa,hi-in,tr-tr,pl-pl,nl-nl,id-id,vi-vn,th-th,uk-ua
-Description,2,Text,,"Sonor is a fast, lightweight, open-source Windows 11 desktop client for YouTube Music, crafted natively with WinUI 3 and Rust.
+﻿"Field","ID","Type (Type)","default","en-us","es-es","pt-br","zh-cn","zh-tw","fr-fr","de-de","it-it","ja-jp","ko-kr","ru-ru","ar-sa","hi-in","tr-tr","pl-pl","nl-nl","id-id","vi-vn","th-th","uk-ua"
+"Description","2","Text","","Sonor is a fast, lightweight, open-source Windows 11 desktop client for YouTube Music, crafted natively with WinUI 3 and Rust.
 
 Designed to feel right at home on Windows 11, Sonor pairs authentic Mica and Acrylic blur materials with crisp audio playback, real-time synchronized lyrics, fullscreen and floating mini-player modes, and full library management — with zero telemetry and minimal system footprint.
 
@@ -241,455 +241,455 @@ Lưu ý: Sonor là dự án mã nguồn mở độc lập, không liên kết v�
 • 20 мов і відкритий код (MIT) із локальним шифруванням DPAPI.
 
 Примітка: Sonor є незалежним open-source проєктом і не пов'язаний із Google LLC чи YouTube."
-ReleaseNotes,3,Text,,"Initial Microsoft Store release of Sonor (v1.0.0) with native WinUI 3 + Rust playback, unified search, real-time synced lyrics, fullscreen & mini-player, system tray, startup integration, and 20 languages.","Lanzamiento inicial de Sonor (v1.0.0) en Microsoft Store con reproducción nativa WinUI 3 + Rust, búsqueda unificada, letras sincronizadas, pantalla completa, mini-reproductor, bandeja del sistema y 20 idiomas.","Lançamento inicial do Sonor (v1.0.0) na Microsoft Store com WinUI 3 + Rust, busca unificada, letras sincronizadas, tela cheia, mini-player, bandeja do sistema e 20 idiomas.",Sonor v1.0.0 首次登陆 Microsoft Store：原生 WinUI 3 + Rust 播放引擎、统一搜索、实时同步歌词、全屏与迷你播放器、系统托盘及 20 种语言支持。,Sonor v1.0.0 首次於 Microsoft Store 推出：原生 WinUI 3 + Rust 播放引擎、整合搜尋、即時同步歌詞、全螢幕與迷你播放器及 20 種語言。,"Première version Microsoft Store de Sonor (v1.0.0) : WinUI 3 + Rust, recherche unifiée, paroles synchronisées, plein écran, mini-lecteur, zone de notification et 20 langues.","Erste Microsoft-Store-Version von Sonor (v1.0.0) mit WinUI 3 + Rust, einheitlicher Suche, synchronisierten Songtexten, Vollbild, Mini-Player, Infobereich und 20 Sprachen.","Prima release di Sonor (v1.0.0) su Microsoft Store con WinUI 3 + Rust, ricerca unificata, testi sincronizzati, schermo intero, mini-player, tray di sistema e 20 lingue.",Sonor v1.0.0 Microsoft Store 初回リリース：WinUI 3 + Rust ネイティブ再生、統合検索、リアルタイム同期歌詞、フルスクリーン＆ミニプレーヤー、20言語対応。,"Sonor v1.0.0 Microsoft Store 첫 출시: WinUI 3 + Rust 네이티브 재생, 통합 검색, 실시간 동기화 가사, 전체 화면 및 미니 플레이어, 20개 언어 지원.","Первый релиз Sonor (v1.0.0) в Microsoft Store: WinUI 3 + Rust, единый поиск, синхронизированные тексты песен, полноэкранный режим, мини-плеер, трей и 20 языков.",الإصدار الأول من Sonor (v1.0.0) على Microsoft Store مع WinUI 3 وRust وبحث موحّد وكلمات أغانٍ متزامنة ووضع ملء الشاشة والمشغّل المصغّر و20 لغة.,"Microsoft Store पर Sonor (v1.0.0) की पहली रिलीज़: WinUI 3 + Rust प्लेबैक, यूनिफाइड सर्च, लाइव सिंक्ड लिरिक्स, फुलस्क्रीन, मिनी-प्लेयर और 20 भाषाएँ।","Sonor (v1.0.0) Microsoft Store ilk sürümü: WinUI 3 + Rust, birleşik arama, senkronize şarkı sözleri, tam ekran, mini oynatıcı, sistem tepsisi ve 20 dil.","Pierwsze wydanie Sonor (v1.0.0) w Microsoft Store: WinUI 3 + Rust, wyszukiwanie, zsynchronizowane teksty, pełny ekran, mini-odtwarzacz, zasobnik systemowy i 20 języków.","Eerste Microsoft Store-release van Sonor (v1.0.0) met WinUI 3 + Rust, direct zoeken, gesynchroniseerde songteksten, volledig scherm, minispeler en 20 talen.","Rilis perdana Sonor (v1.0.0) di Microsoft Store: WinUI 3 + Rust, pencarian cepat, lirik sinkron real-time, layar penuh, mini-player, system tray, dan 20 bahasa.","Phiên bản đầu tiên của Sonor (v1.0.0) trên Microsoft Store: WinUI 3 + Rust, tìm kiếm nhanh, lời bài hát đồng bộ, toàn màn hình, trình phát mini và 20 ngôn ngữ.","เปิดตัว Sonor (v1.0.0) บน Microsoft Store: WinUI 3 + Rust, ค้นหาครบจบในที่เดียว, เนื้อเพลงซิงก์เรียลไทม์, เต็มหน้าจอ, มินิเพลเยอร์ และรองรับ 20 ภาษา","Перший реліз Sonor (v1.0.0) у Microsoft Store: WinUI 3 + Rust, швидкий пошук, синхронізовані тексти пісень, повний екран, міні-плеєр, трей і 20 мов."
-Title,4,Text,,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor,Sonor
-ShortTitle,5,Text,,,,,,,,,,,,,,,,,,,,,
-SortTitle,6,Text,,,,,,,,,,,,,,,,,,,,,
-VoiceTitle,7,Text,,,,,,,,,,,,,,,,,,,,,
-ShortDescription,8,Text,,"Fast, lightweight, native open-source Windows 11 music player for YouTube Music, built with WinUI 3 and Rust.","Reproductor nativo, rápido y de código abierto para YouTube Music en Windows 11, creado con WinUI 3 y Rust.","Player de música nativo, rápido e open-source para YouTube Music no Windows 11, feito com WinUI 3 e Rust.",基于 WinUI 3 和 Rust 打造的 Windows 11 原生开源 YouTube Music 播放器，快速轻量、简洁流畅。,以 WinUI 3 與 Rust 打造的 Windows 11 原生開源 YouTube Music 播放器，快速輕量、簡潔流暢。,"Lecteur YouTube Music natif, rapide et open-source pour Windows 11, conçu avec WinUI 3 et Rust.","Schneller, nativer Open-Source-Musikplayer für YouTube Music unter Windows 11, entwickelt mit WinUI 3 und Rust.","Lettore musicale nativo, veloce e open-source per YouTube Music su Windows 11, creato con WinUI 3 e Rust.",WinUI 3 と Rust で開発された、高速・軽量・オープンソースの Windows 11 ネイティブ YouTube Music プレーヤー。,WinUI 3와 Rust로 제작된 빠르고 가벼운 오픈소스 Windows 11 네이티브 YouTube Music 플레이어.,"Быстрый, лёгкий нативный open-source плеер YouTube Music для Windows 11 на WinUI 3 и Rust.",مشغّل YouTube Music أصلي سريع وخفيف ومفتوح المصدر لنظام Windows 11، مبني بتقنيتي WinUI 3 وRust.,"WinUI 3 और Rust से बना तेज़, हल्का और ओपन-सोर्स Windows 11 नेटिव YouTube Music प्लेयर।","WinUI 3 ve Rust ile geliştirilen hızlı, hafif, açık kaynaklı Windows 11 yerel YouTube Music oynatıcısı.","Szybki, lekki, natywny odtwarzacz open-source YouTube Music dla Windows 11, napisany w WinUI 3 i Rust.","Snelle, lichte, native open-source Windows 11 muziekspeler voor YouTube Music, gebouwd met WinUI 3 en Rust.","Pemutar musik Windows 11 native, cepat, ringan, dan open-source untuk YouTube Music, dibuat dengan WinUI 3 dan Rust.","Trình phát YouTube Music gốc cho Windows 11 nhanh, nhẹ, mã nguồn mở, xây dựng bằng WinUI 3 và Rust.",เครื่องเล่น YouTube Music แบบเนทีฟสำหรับ Windows 11 รวดเร็ว เบา และโอเพนซอร์ส สร้างด้วย WinUI 3 และ Rust,"Швидкий, легкий нативний open-source плеєр YouTube Music для Windows 11, створений на WinUI 3 і Rust."
-DevStudio,9,Text,,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven,mauneven
-CopyrightTrademarkInformation,12,Text,,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.,© 2026 mauneven. Licensed under the MIT License.
-AdditionalLicenseTerms,13,Text,,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md,MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md
-DesktopScreenshot1,100,Relative path (or URL to file in Partner Center),,,,,,,,,Batch2/it-it_01_home.png,,,Batch2/ru-ru_01_home.png,,,Batch2/tr-tr_01_home.png,Batch2/pl-pl_01_home.png,Batch2/nl-nl_01_home.png,,,,
-DesktopScreenshot2,101,Relative path (or URL to file in Partner Center),,,,,,,,,Batch2/it-it_02_lyrics.png,,,Batch2/ru-ru_02_lyrics.png,,,Batch2/tr-tr_02_lyrics.png,Batch2/pl-pl_02_lyrics.png,Batch2/nl-nl_02_lyrics.png,,,,
-DesktopScreenshot3,102,Relative path (or URL to file in Partner Center),,,,,,,,,Batch2/it-it_03_explore.png,,,Batch2/ru-ru_03_explore.png,,,Batch2/tr-tr_03_explore.png,Batch2/pl-pl_03_explore.png,Batch2/nl-nl_03_explore.png,,,,
-DesktopScreenshot4,103,Relative path (or URL to file in Partner Center),,,,,,,,,Batch2/it-it_04_fullscreen.png,,,Batch2/ru-ru_04_fullscreen.png,,,Batch2/tr-tr_04_fullscreen.png,Batch2/pl-pl_04_fullscreen.png,Batch2/nl-nl_04_fullscreen.png,,,,
-DesktopScreenshot5,104,Relative path (or URL to file in Partner Center),,,,,,,,,Batch2/it-it_05_artist.png,,,Batch2/ru-ru_05_artist.png,,,Batch2/tr-tr_05_artist.png,Batch2/pl-pl_05_artist.png,Batch2/nl-nl_05_artist.png,,,,
-DesktopScreenshot6,105,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot7,106,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot8,107,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot9,108,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot10,109,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot11,110,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot12,111,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot13,112,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot14,113,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot15,114,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot16,115,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot17,116,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot18,117,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot19,118,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot20,119,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot21,120,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot22,121,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot23,122,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot24,123,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot25,124,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot26,125,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot27,126,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot28,127,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot29,128,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshot30,129,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption1,150,Text,,Music for Windows,Música para Windows,Música para Windows,Windows 专属音乐体验,Windows 專屬音樂體驗,La Musique pour Windows,Musik für Windows,Musica per Windows,Windows のための音楽プレーヤー,Windows를 위한 음악,Музыка для Windows,الموسيقى لنظام Windows,Windows के लिए म्यूज़िक,Windows İçin Müzik,Muzyka dla Windows,Muziek voor Windows,Musik untuk Windows,Âm Nhạc cho Windows,เพลงสำหรับ Windows,Музика для Windows
-DesktopScreenshotCaption2,151,Text,,Whole Music Experience,Experiencia Musical Completa,Experiência Musical Completa,沉浸式完整音乐体验,完整沉浸音樂體驗,Une Expérience Musicale Complète,Das Komplette Musikerlebnis,Esperienza Musicale Completa,音楽のすべてを、ひとつの体験に,완벽한 음악 감상 경험,Полное Погружение в Музыку,تجربة موسيقية متكاملة,संपूर्ण संगीत अनुभव,Eksiksiz Müzik Deneyimi,Pełne Doświadczenie Muzyczne,De Complete Muziekervaring,Pengalaman Musik Menyeluruh,Trải Nghiệm Âm Nhạc Trọn Vẹn,ประสบการณ์ฟังเพลงที่ครบครัน,Повний Музичний Досвід
-DesktopScreenshotCaption3,152,Text,,"Explore Moods, Genres & Charts",Explora Estados de Ánimo y Géneros,"Explore Climas, Gêneros e Paradas",探索心情、流派与热门榜单,探索心情、曲風與排行榜,"Explorez Ambiances, Genres et Tops","Stimmungen, Genres & Charts Entdecken","Esplora Stati d'Animo, Generi e Classifiche",ムード・ジャンル・チャートを探索,"분위기, 장르 및 차트 탐색","Настроения, Жанры и Чарты",استكشف الأجواء والأنواع والقوائم,"मूड्स, जॉनर और चार्ट्स खोजें","Ruh Halleri, Türler ve Listeleri Keşfet","Odkrywaj Nastroje, Gatunki i Listy","Verken Stemmingen, Genres & Hitlijsten","Jelajahi Suasana, Genre & Tangga Lagu","Khám Phá Tâm Trạng, Thể Loại & BXH",สำรวจอารมณ์ แนวเพลง และชาร์ตฮิต,"Настрої, Жанри та Хіт-паради"
-DesktopScreenshotCaption4,153,Text,,Fullscreen & Floating Mini-Player,Pantalla Completa y Mini-Reproductor,Tela Cheia e Mini-Player Flutuante,全屏模式与悬浮迷你播放器,全螢幕與懸浮迷你播放器,Plein Écran et Mini-Lecteur Flottant,Vollbild & Schwebender Mini-Player,Schermo Intero e Mini-Player Flottante,フルスクリーン＆ミニプレーヤー,전체 화면 & 플로팅 미니 플레이어,Полный Экран и Мини-Плеер,ملء الشاشة والمشغّل المصغّر العائم,फुलस्क्रीन और फ्लोटिंग मिनी-प्लेयर,Tam Ekran ve Yüzen Mini Oynatıcı,Pełny Ekran i Pływający Mini-Odtwarzacz,Volledig Scherm & Zwevende Minispeler,Layar Penuh & Mini-Player Melayang,Toàn Màn Hình & Trình Phát Mini Nổi,เต็มหน้าจอและมินิเพลเยอร์แบบลอย,Повний Екран і Міні-Плеєр
-DesktopScreenshotCaption5,154,Text,,"Fast, Fluid, and Clean","Rápido, Fluido y Limpio","Rápido, Fluido e Limpo",快速、流畅、简洁,快速、流暢、純粹,"Rapide, Fluide et Épuré","Schnell, Flüssig und Aufgeräumt","Veloce, Fluido e Pulito",高速、なめらか、シンプル,"빠르고, 부드럽고, 깔끔하게","Быстро, Плавно и Чисто",سريع، سلس، ونظيف,"तेज़, स्मूथ और क्लीन","Hızlı, Akıcı ve Sade","Szybki, Płynny i Przejrzysty","Snel, Vloeiend en Strak","Cepat, Mulus, dan Bersih","Nhanh, Mượt và Tinh Gọn",เร็ว ลื่นไหล และสะอาดตา,"Швидкий, Плавний і Чистий"
-DesktopScreenshotCaption6,155,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption7,156,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption8,157,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption9,158,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption10,159,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption11,160,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption12,161,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption13,162,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption14,163,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption15,164,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption16,165,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption17,166,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption18,167,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption19,168,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption20,169,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption21,170,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption22,171,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption23,172,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption24,173,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption25,174,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption26,175,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption27,176,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption28,177,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption29,178,Text,,,,,,,,,,,,,,,,,,,,,
-DesktopScreenshotCaption30,179,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot1,200,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot2,201,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot3,202,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot4,203,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot5,204,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot6,205,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot7,206,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot8,207,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot9,208,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot10,209,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot11,210,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot12,211,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot13,212,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot14,213,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot15,214,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot16,215,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot17,216,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot18,217,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot19,218,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot20,219,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot21,220,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot22,221,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot23,222,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot24,223,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot25,224,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot26,225,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot27,226,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot28,227,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot29,228,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshot30,229,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption1,250,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption2,251,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption3,252,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption4,253,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption5,254,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption6,255,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption7,256,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption8,257,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption9,258,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption10,259,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption11,260,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption12,261,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption13,262,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption14,263,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption15,264,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption16,265,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption17,266,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption18,267,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption19,268,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption20,269,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption21,270,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption22,271,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption23,272,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption24,273,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption25,274,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption26,275,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption27,276,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption28,277,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption29,278,Text,,,,,,,,,,,,,,,,,,,,,
-MobileScreenshotCaption30,279,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot1,300,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot2,301,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot3,302,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot4,303,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot5,304,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot6,305,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot7,306,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot8,307,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot9,308,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot10,309,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot11,310,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot12,311,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot13,312,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot14,313,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot15,314,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot16,315,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot17,316,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot18,317,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot19,318,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot20,319,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot21,320,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot22,321,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot23,322,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot24,323,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot25,324,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot26,325,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot27,326,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot28,327,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot29,328,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshot30,329,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption1,350,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption2,351,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption3,352,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption4,353,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption5,354,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption6,355,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption7,356,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption8,357,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption9,358,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption10,359,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption11,360,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption12,361,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption13,362,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption14,363,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption15,364,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption16,365,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption17,366,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption18,367,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption19,368,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption20,369,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption21,370,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption22,371,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption23,372,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption24,373,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption25,374,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption26,375,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption27,376,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption28,377,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption29,378,Text,,,,,,,,,,,,,,,,,,,,,
-XboxScreenshotCaption30,379,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot1,400,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot2,401,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot3,402,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot4,403,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot5,404,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot6,405,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot7,406,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot8,407,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot9,408,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot10,409,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot11,410,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot12,411,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot13,412,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot14,413,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot15,414,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot16,415,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot17,416,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot18,417,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot19,418,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot20,419,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot21,420,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot22,421,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot23,422,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot24,423,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot25,424,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot26,425,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot27,426,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot28,427,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot29,428,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshot30,429,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption1,450,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption2,451,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption3,452,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption4,453,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption5,454,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption6,455,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption7,456,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption8,457,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption9,458,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption10,459,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption11,460,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption12,461,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption13,462,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption14,463,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption15,464,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption16,465,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption17,466,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption18,467,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption19,468,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption20,469,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption21,470,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption22,471,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption23,472,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption24,473,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption25,474,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption26,475,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption27,476,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption28,477,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption29,478,Text,,,,,,,,,,,,,,,,,,,,,
-HolographicScreenshotCaption30,479,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot11,510,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot12,511,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot13,512,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot14,513,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot15,514,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot16,515,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot17,516,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot18,517,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot19,518,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot20,519,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot21,520,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot22,521,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot23,522,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot24,523,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot25,524,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot26,525,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot27,526,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot28,527,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot29,528,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshot30,529,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption11,560,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption12,561,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption13,562,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption14,563,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption15,564,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption16,565,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption17,566,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption18,567,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption19,568,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption20,569,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption21,570,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption22,571,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption23,572,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption24,573,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption25,574,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption26,575,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption27,576,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption28,577,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption29,578,Text,,,,,,,,,,,,,,,,,,,,,
-SurfaceHubScreenshotCaption30,579,Text,,,,,,,,,,,,,,,,,,,,,
-StoreLogo720x1080,600,Relative path (or URL to file in Partner Center),,,,,,,,,Batch2/StoreLogo720x1080.png,,,Batch2/StoreLogo720x1080.png,,,Batch2/StoreLogo720x1080.png,Batch2/StoreLogo720x1080.png,Batch2/StoreLogo720x1080.png,,,,
-StoreLogo1080x1080,601,Relative path (or URL to file in Partner Center),,,,,,,,,Batch2/StoreLogo1080x1080.png,,,Batch2/StoreLogo1080x1080.png,,,Batch2/StoreLogo1080x1080.png,Batch2/StoreLogo1080x1080.png,Batch2/StoreLogo1080x1080.png,,,,
-StoreLogo300x300,602,Relative path (or URL to file in Partner Center),,,,,,,,,Batch2/StoreLogo300x300.png,,,Batch2/StoreLogo300x300.png,,,Batch2/StoreLogo300x300.png,Batch2/StoreLogo300x300.png,Batch2/StoreLogo300x300.png,,,,
-OverrideLogosForWin10,603,True/False,,False,False,False,False,False,False,False,False,False,False,False,False,False,False,False,False,False,False,False,False
-StoreLogoOverride150x150,604,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-StoreLogoOverride71x71,605,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-PromoImage1920x1080,606,Relative path (or URL to file in Partner Center),,,,,,,,,Batch2/PromoImage1920x1080.png,,,Batch2/PromoImage1920x1080.png,,,Batch2/PromoImage1920x1080.png,Batch2/PromoImage1920x1080.png,Batch2/PromoImage1920x1080.png,,,,
-PromoImage2400x1200,607,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxBrandedKeyArt584x800,608,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxTitledHero1920x1080,609,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-XboxFeaturedPromo1080x1080,610,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-OptionalPromo358x358,611,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-OptionalPromo1000x800,612,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-OptionalPromo414x180,613,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Feature1,700,Text,,Native Windows 11 WinUI 3 interface with Mica & Acrylic blur,Interfaz nativa de Windows 11 en WinUI 3 con Mica y Acrylic,Interface nativa do Windows 11 em WinUI 3 com Mica e Acrylic,原生 Windows 11 WinUI 3 界面与 Mica / Acrylic 模糊效果,原生 Windows 11 WinUI 3 介面與 Mica / Acrylic 效果,Interface native Windows 11 WinUI 3 avec Mica et Acrylic,Native Windows-11-Oberfläche in WinUI 3 mit Mica & Acrylic,Interfaccia nativa Windows 11 WinUI 3 con Mica e Acrylic,Mica・Acrylic 対応の Windows 11 ネイティブ WinUI 3 UI,Mica 및 Acrylic을 적용한 네이티브 Windows 11 WinUI 3 UI,Нативный интерфейс Windows 11 на WinUI 3 с Mica и Acrylic,واجهة Windows 11 أصلية بتقنية WinUI 3 مع Mica وAcrylic,Mica और Acrylic के साथ नेटिव Windows 11 WinUI 3 इंटरफ़ेस,Mica ve Acrylic efektli yerel Windows 11 WinUI 3 arayüzü,Natywny interfejs Windows 11 WinUI 3 z Mica i Acrylic,Native Windows 11 WinUI 3-interface met Mica & Acrylic,Antarmuka Windows 11 native WinUI 3 dengan Mica & Acrylic,Giao diện Windows 11 WinUI 3 gốc với hiệu ứng Mica & Acrylic,อินเทอร์เฟซ Windows 11 WinUI 3 แท้พร้อม Mica และ Acrylic,Нативний інтерфейс Windows 11 у WinUI 3 з Mica та Acrylic
-Feature2,701,Text,,"Real-time synchronized lyrics in sidebar, fullscreen, and mini-player","Letras sincronizadas en tiempo real en barra lateral, pantalla completa y mini-reproductor","Letras sincronizadas em tempo real na barra lateral, tela cheia e mini-player",侧边栏、全屏与迷你播放器实时同步歌词,側邊欄、全螢幕與迷你播放器即時同步歌詞,Paroles synchronisées en temps réel dans tous les modes,"Synchronisierte Echtzeit-Songtexte in Seitenleiste, Vollbild & Mini-Player",Testi sincronizzati in tempo reale in tutti i formati,サイドバー・フルスクリーン・ミニプレーヤーでリアルタイム同期歌詞,"사이드바, 전체 화면, 미니 플레이어 실시간 동기화 가사",Синхронизированные тексты песен в реальном времени во всех режимах,كلمات أغانٍ متزامنة لحظياً في كل أوضاع التشغيل,"साइडबार, फुलस्क्रीन और मिनी-प्लेयर में रियल-टाइम सिंक्ड लिरिक्स","Kenar çubuğu, tam ekran ve mini oynatıcıda canlı senkronize sözler","Zsynchronizowane teksty na żywo w panelu, pełnym ekranie i mini-odtwarzaczu",Realtime gesynchroniseerde songteksten in elke weergave,"Lirik tersinkronisasi real-time di sidebar, layar penuh, dan mini-player",Lời bài hát đồng bộ thời gian thực ở mọi chế độ phát,เนื้อเพลงซิงก์เรียลไทม์ในแถบข้าง เต็มหน้าจอ และมินิเพลเยอร์,Синхронізовані тексти пісень у реальному часі в усіх режимах
-Feature3,702,Text,,"Instant search across songs, artists, albums, and playlists","Búsqueda instantánea de canciones, artistas, álbumes y playlists","Busca instantânea de músicas, artistas, álbuns e playlists",歌曲、歌手、专辑与歌单即时统一搜索,歌曲、藝人、專輯與播放清單即時搜尋,"Recherche instantanée de titres, artistes, albums et playlists","Sofortsuche für Titel, Künstler, Alben und Playlists","Ricerca istantanea di brani, artisti, album e playlist",曲・アーティスト・アルバム・プレイリストを瞬時に統合検索,"노래, 아티스트, 앨범, 재생목록 즉시 통합 검색","Мгновенный поиск треков, исполнителей, альбомов и плейлистов",بحث فوري في الأغاني والفنانين والألبومات وقوائم التشغيل,"गाने, कलाकार, एल्बम और प्लेलिस्ट की तुरंत खोज","Şarkı, sanatçı, albüm ve çalma listelerinde anında arama","Błyskawiczne wyszukiwanie utworów, artystów, albumów i playlist","Direct zoeken naar nummers, artiesten, albums en afspeellijsten","Pencarian instan lagu, artis, album, dan playlist","Tìm kiếm tức thì bài hát, nghệ sĩ, album và danh sách phát",ค้นหาเพลง ศิลปิน อัลบั้ม และเพลย์ลิสต์ได้ทันที,"Миттєвий пошук треків, виконавців, альбомів і плейлистів"
-Feature4,703,Text,,"Explore Moods & Genres, Artist pages, Albums, and Playlist management","Explora estados de ánimo, géneros, artistas, álbumes y playlists","Explore climas, gêneros, páginas de artistas e playlists",探索心情与流派、歌手主页、专辑与歌单管理,探索心情與曲風、藝人頁面與播放清單管理,"Explorer ambiances, genres, pages artistes et playlists","Entdecken, Stimmungen, Genres und vollständige Mediathek","Esplora stati d'animo, generi, artisti e libreria completa",ムード＆ジャンル、新着リリース、アーティストページとライブラリ管理,"분위기 및 장르 탐색, 아티스트 페이지, 재생목록 관리","Настроения, жанры, страницы артистов и управление медиатекой",استكشاف الأجواء والأنواع وصفحات الفنانين وإدارة المكتبة,"मूड्स और जॉनर, कलाकार पेज और पूरी लाइब्रेरी प्रबंधन","Ruh halleri, türler, sanatçı sayfaları ve kitaplık yönetimi","Odkrywaj nastroje, gatunki, strony artystów i bibliotekę","Verken stemmingen, genres, artiestpagina's en je bibliotheek","Jelajahi suasana, genre, halaman artis, dan kelola pustaka","Khám phá tâm trạng, thể loại, nghệ sĩ và quản lý thư viện",สำรวจอารมณ์ แนวเพลง หน้าศิลปิน และจัดการคลังเพลงครบถ้วน,"Настрої, жанри, сторінки виконавців та керування медіатекою"
-Feature5,704,Text,,Fullscreen immersive mode and always-on-top floating Mini-Player,Modo pantalla completa inmersivo y mini-reproductor flotante siempre visible,Modo tela cheia imersivo e mini-player flutuante,沉浸式全屏模式与置顶悬浮迷你播放器,沉浸式全螢幕與置頂迷你播放器,Mode plein écran immersif et mini-lecteur flottant,Immersiver Vollbildmodus und schwebender Mini-Player,Modalità schermo intero e mini-player flottante,没入型フルスクリーンと最前面ミニプレーヤー,몰입형 전체 화면과 항상 위 플로팅 미니 플레이어,Полноэкранный режим и мини-плеер поверх всех окон,وضع ملء الشاشة الغامر والمشغّل المصغّر العائم,इमर्सिव फुलस्क्रीन मोड और फ्लोटिंग मिनी-प्लेयर,Tam ekran modu ve her zaman üstte yüzen mini oynatıcı,Tryb pełnoekranowy i pływający mini-odtwarzacz,Volledig scherm en zwevende minispeler altijd bovenaan,Mode layar penuh imersif dan mini-player melayang,Chế độ toàn màn hình và trình phát mini luôn trên cùng,โหมดเต็มหน้าจอสุดดื่มด่ำและมินิเพลเยอร์ลอยด้านบนเสมอ,Повноекранний режим і плаваючий міні-плеєр поверх вікон
-Feature6,705,Text,,"Windows 11 media controls (SMTC), System Tray, and Start with Windows","Controles multimedia de Windows 11 (SMTC), bandeja del sistema e inicio con Windows","Controles de mídia (SMTC), bandeja do sistema e iniciar com Windows",Windows 11 媒体控制 (SMTC)、系统托盘与开机自启,Windows 11 媒體控制 (SMTC)、系統匣與開機啟動,"Contrôles Windows 11 (SMTC), barre d'état et démarrage automatique","Windows-11-Mediensteuerung (SMTC), Infobereich & Autostart","Controlli multimediali (SMTC), system tray e avvio con Windows",Windows 11 メディア制御 (SMTC)、タスクトレイ、スタートアップ起動,"Windows 11 미디어 제어(SMTC), 시스템 트레이 및 자동 시작","Медиакнопки Windows 11 (SMTC), системный трей и автозапуск",تحكم وسائط Windows 11 (SMTC) وشريط النظام والتشغيل مع Windows,"Windows 11 मीडिया कंट्रोल (SMTC), सिस्टम ट्रे और स्टार्टअप","Windows 11 medya kontrolleri (SMTC), sistem tepsisi ve otomatik başlatma","Sterowanie mediami Windows (SMTC), zasobnik i autostart","Windows 11-mediabediening (SMTC), systeemvak en opstarten","Kontrol media Windows 11 (SMTC), system tray, dan autostart","Điều khiển Windows 11 (SMTC), khay hệ thống và tự khởi động","ควบคุมสื่อ Windows 11 (SMTC), ถาดระบบ และเปิดอัตโนมัติ","Медіаконтролі Windows 11 (SMTC), системний трей і автозапуск"
-Feature7,706,Text,,Volatile in-RAM next-track preloading for instant track switches,Precarga instantánea en RAM de la siguiente canción,Pré-carregamento em RAM para troca instantânea de faixas,内存预加载下一首实现秒速切歌,記憶體預先載入下一首快速切歌,Préchargement en RAM pour un passage instantané entre pistes,RAM-Vorabladen für verzögerungsfreie Titelwechsel,Precaricamento in RAM per cambi traccia istantanei,RAM 先読みによる瞬時のトラック切り替え,다음 트랙 RAM 미리 불러오기로 즉각적인 곡 전환,Предзагрузка следующего трека в ОЗУ для мгновенного переключения,تحميل مسبق للمسار التالي في الذاكرة لتبديل فوري,तुरंत ट्रैक बदलने के लिए RAM प्रीलोडिंग,Anında parça geçişi için RAM ön yükleme,Wstępne ładowanie kolejnego utworu w pamięci RAM,Vooraf laden in RAM voor directe nummerwissels,Pramuat RAM lagu berikutnya untuk pergantian instan,Tải trước bài tiếp theo vào RAM giúp chuyển bài tức thì,โหลดเพลงถัดไปล่วงหน้าใน RAM เพื่อเปลี่ยนเพลงทันที,Попереднє завантаження треку в ОЗП для миттєвого перемикання
-Feature8,707,Text,,20 languages supported including full RTL Arabic layout,Compatible con 20 idiomas incluyendo árabe RTL completo,Suporte a 20 idiomas incluindo árabe RTL,完整支持 20 种语言（含阿拉伯语 RTL）,完整支援 20 種語言含阿拉伯文 RTL,20 langues prises en charge dont l'arabe RTL,20 Sprachen inklusive vollständigem RTL-Arabisch,Supporto per 20 lingue incluso arabo RTL,アラビア語 RTL を含む 20 言語ネイティブ対応,아랍어 RTL 포함 20개 언어 완벽 지원,Поддержка 20 языков включая арабский RTL,دعم 20 لغة بما فيها الواجهة العربية الكاملة RTL,20 भाषाओं का समर्थन जिसमें RTL अरबी शामिल है,RTL Arapça dahil 20 dil desteği,Obsługa 20 języków w tym arabskiego RTL,20 talen ondersteund inclusief RTL Arabisch,Mendukung 20 bahasa termasuk tata letak Arab RTL,Hỗ trợ đầy đủ 20 ngôn ngữ bao gồm tiếng Ả Rập RTL,รองรับ 20 ภาษา รวมภาษาอาหรับแบบ RTL,Підтримка 20 мов включно з арабською RTL
-Feature9,708,Text,,Open source (MIT License) with zero telemetry and local DPAPI security,"Código abierto (Licencia MIT), sin telemetría y con cifrado local DPAPI","Código aberto (Licença MIT), sem telemetria e com criptografia local DPAPI",MIT 开源协议，零遥测，本地 DPAPI 加密,MIT 開源授權，零遙測，本機 DPAPI 加密,"Open source (Licence MIT), sans télémétrie et chiffrement local DPAPI","Open Source (MIT-Lizenz), ohne Telemetrie und mit lokaler DPAPI-Verschlüsselung","Open source (Licenza MIT), zero telemetria e crittografia locale DPAPI",テレメトリゼロの MIT オープンソース（DPAPI ローカル暗号化）,텔레메트리 없는 MIT 오픈소스 (Windows DPAPI 로컬 암호화),"Открытый код (MIT), без телеметрии и с локальным шифрованием DPAPI",مفتوح المصدر (MIT) بلا تتبع ومع تشفير محلي عبر Windows DPAPI,बिना ट्रैकिंग के MIT ओपन सोर्स और लोकल Windows DPAPI सुरक्षा,Telemetrisiz açık kaynak (MIT Lisansı) ve yerel DPAPI güvenliği,"Open source (Licencja MIT), bez telemetrii i z lokalnym szyfrowaniem DPAPI",Open source (MIT-licentie) zonder telemetrie en met lokale DPAPI-beveiliging,"Open source (Lisensi MIT), tanpa telemetri dan enkripsi lokal DPAPI","Mã nguồn mở (Giấy phép MIT), không thu thập dữ liệu và mã hóa cục bộ DPAPI",โอเพนซอร์ส (MIT) ไม่มีการเก็บข้อมูล และเข้ารหัสภายในเครื่องด้วย DPAPI,"Відкритий код (MIT), без телеметрії та з локальним шифруванням DPAPI"
-Feature10,709,Text,,,,,,,,,,,,,,,,,,,,,
-Feature11,710,Text,,,,,,,,,,,,,,,,,,,,,
-Feature12,711,Text,,,,,,,,,,,,,,,,,,,,,
-Feature13,712,Text,,,,,,,,,,,,,,,,,,,,,
-Feature14,713,Text,,,,,,,,,,,,,,,,,,,,,
-Feature15,714,Text,,,,,,,,,,,,,,,,,,,,,
-Feature16,715,Text,,,,,,,,,,,,,,,,,,,,,
-Feature17,716,Text,,,,,,,,,,,,,,,,,,,,,
-Feature18,717,Text,,,,,,,,,,,,,,,,,,,,,
-Feature19,718,Text,,,,,,,,,,,,,,,,,,,,,
-Feature20,719,Text,,,,,,,,,,,,,,,,,,,,,
-MinimumHardwareReq1,800,Text,,,,,,,,,,,,,,,,,,,,,
-MinimumHardwareReq2,801,Text,,,,,,,,,,,,,,,,,,,,,
-MinimumHardwareReq3,802,Text,,,,,,,,,,,,,,,,,,,,,
-MinimumHardwareReq4,803,Text,,,,,,,,,,,,,,,,,,,,,
-MinimumHardwareReq5,804,Text,,,,,,,,,,,,,,,,,,,,,
-MinimumHardwareReq6,805,Text,,,,,,,,,,,,,,,,,,,,,
-MinimumHardwareReq7,806,Text,,,,,,,,,,,,,,,,,,,,,
-MinimumHardwareReq8,807,Text,,,,,,,,,,,,,,,,,,,,,
-MinimumHardwareReq9,808,Text,,,,,,,,,,,,,,,,,,,,,
-MinimumHardwareReq10,809,Text,,,,,,,,,,,,,,,,,,,,,
-MinimumHardwareReq11,810,Text,,,,,,,,,,,,,,,,,,,,,
-RecommendedHardwareReq1,850,Text,,,,,,,,,,,,,,,,,,,,,
-RecommendedHardwareReq2,851,Text,,,,,,,,,,,,,,,,,,,,,
-RecommendedHardwareReq3,852,Text,,,,,,,,,,,,,,,,,,,,,
-RecommendedHardwareReq4,853,Text,,,,,,,,,,,,,,,,,,,,,
-RecommendedHardwareReq5,854,Text,,,,,,,,,,,,,,,,,,,,,
-RecommendedHardwareReq6,855,Text,,,,,,,,,,,,,,,,,,,,,
-RecommendedHardwareReq7,856,Text,,,,,,,,,,,,,,,,,,,,,
-RecommendedHardwareReq8,857,Text,,,,,,,,,,,,,,,,,,,,,
-RecommendedHardwareReq9,858,Text,,,,,,,,,,,,,,,,,,,,,
-RecommendedHardwareReq10,859,Text,,,,,,,,,,,,,,,,,,,,,
-RecommendedHardwareReq11,860,Text,,,,,,,,,,,,,,,,,,,,,
-SearchTerm1,900,Text,,music player,reproductor musica,player de musica,音乐播放器,音樂播放器,lecteur musique,musikplayer,lettore musicale,音楽プレーヤー,음악 플레이어,музыкальный плеер,مشغل موسيقى,music player,müzik çalar,odtwarzacz muzyki,muziekspeler,pemutar musik,trình phát nhạc,เครื่องเล่นเพลง,музичний плеєр
-SearchTerm2,901,Text,,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music,youtube music
-SearchTerm3,902,Text,,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11,windows 11
-SearchTerm4,903,Text,,synced lyrics,letras sincronizadas,letras sincronizadas,同步歌词,同步歌詞,paroles synchronisees,songtexte,testi sincronizzati,同期歌詞,동기화 가사,тексты песен,كلمات الاغاني,synced lyrics,şarkı sözleri,teksty piosenek,songteksten,lirik lagu,lời bài hát,เนื้อเพลง,тексти пісень
-SearchTerm5,904,Text,,winui 3,codigo abierto,open source,开源,開源,open source,open source,open source,オープンソース,오픈소스,open source,مفتوح المصدر,open source,açık kaynak,open source,open source,open source,mã nguồn mở,โอเพนซอร์ส,open source
-SearchTerm6,905,Text,,open source,mini reproductor,mini player,迷你播放器,迷你播放器,mini lecteur,mini player,mini player,ミニプレーヤー,미니 플레이어,мини плеер,مشغل مصغر,mini player,mini oynatıcı,mini odtwarzacz,minispeler,mini player,mini player,มินิเพลเยอร์,міні плеєр
-SearchTerm7,906,Text,,mini player,audio,musica,桌面音乐,桌面音樂,audio,audio,musica,オーディオ,오디오,аудио,موسيقى,hindi music,ses,muzyka,audio,audio,âm nhạc,เพลง,музика
-TrailerToPlayAtTopOfListing,999,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer1,1000,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer2,1001,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer3,1002,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer4,1003,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer5,1004,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer6,1005,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer7,1006,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer8,1007,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer9,1008,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer10,1009,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer11,1010,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer12,1011,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer13,1012,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer14,1013,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-Trailer15,1014,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerTitle1,1020,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle2,1021,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle3,1022,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle4,1023,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle5,1024,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle6,1025,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle7,1026,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle8,1027,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle9,1028,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle10,1029,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle11,1030,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle12,1031,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle13,1032,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle14,1033,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerTitle15,1034,Text,,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail1,1040,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail2,1041,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail3,1042,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail4,1043,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail5,1044,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail6,1045,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail7,1046,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail8,1047,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail9,1048,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail10,1049,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail11,1050,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail12,1051,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail13,1052,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail14,1053,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerThumbnail15,1054,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption1,1055,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption2,1056,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption3,1057,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption4,1058,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption5,1059,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption6,1060,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption7,1061,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption8,1062,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption9,1063,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption10,1064,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption11,1065,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption12,1066,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption13,1067,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption14,1068,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerClosedCaption15,1069,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription1,1070,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription2,1071,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription3,1072,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription4,1073,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription5,1074,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription6,1075,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription7,1076,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription8,1077,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription9,1078,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription10,1079,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription11,1080,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription12,1081,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription13,1082,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription14,1083,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-TrailerAudioDescription15,1084,Relative path (or URL to file in Partner Center),,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,
+"ReleaseNotes","3","Text","","Initial Microsoft Store release of Sonor (v1.0.0) with native WinUI 3 + Rust playback, unified search, real-time synced lyrics, fullscreen & mini-player, system tray, startup integration, and 20 languages.","Lanzamiento inicial de Sonor (v1.0.0) en Microsoft Store con reproducción nativa WinUI 3 + Rust, búsqueda unificada, letras sincronizadas, pantalla completa, mini-reproductor, bandeja del sistema y 20 idiomas.","Lançamento inicial do Sonor (v1.0.0) na Microsoft Store com WinUI 3 + Rust, busca unificada, letras sincronizadas, tela cheia, mini-player, bandeja do sistema e 20 idiomas.","Sonor v1.0.0 首次登陆 Microsoft Store：原生 WinUI 3 + Rust 播放引擎、统一搜索、实时同步歌词、全屏与迷你播放器、系统托盘及 20 种语言支持。","Sonor v1.0.0 首次於 Microsoft Store 推出：原生 WinUI 3 + Rust 播放引擎、整合搜尋、即時同步歌詞、全螢幕與迷你播放器及 20 種語言。","Première version Microsoft Store de Sonor (v1.0.0) : WinUI 3 + Rust, recherche unifiée, paroles synchronisées, plein écran, mini-lecteur, zone de notification et 20 langues.","Erste Microsoft-Store-Version von Sonor (v1.0.0) mit WinUI 3 + Rust, einheitlicher Suche, synchronisierten Songtexten, Vollbild, Mini-Player, Infobereich und 20 Sprachen.","Prima release di Sonor (v1.0.0) su Microsoft Store con WinUI 3 + Rust, ricerca unificata, testi sincronizzati, schermo intero, mini-player, tray di sistema e 20 lingue.","Sonor v1.0.0 Microsoft Store 初回リリース：WinUI 3 + Rust ネイティブ再生、統合検索、リアルタイム同期歌詞、フルスクリーン＆ミニプレーヤー、20言語対応。","Sonor v1.0.0 Microsoft Store 첫 출시: WinUI 3 + Rust 네이티브 재생, 통합 검색, 실시간 동기화 가사, 전체 화면 및 미니 플레이어, 20개 언어 지원.","Первый релиз Sonor (v1.0.0) в Microsoft Store: WinUI 3 + Rust, единый поиск, синхронизированные тексты песен, полноэкранный режим, мини-плеер, трей и 20 языков.","الإصدار الأول من Sonor (v1.0.0) على Microsoft Store مع WinUI 3 وRust وبحث موحّد وكلمات أغانٍ متزامنة ووضع ملء الشاشة والمشغّل المصغّر و20 لغة.","Microsoft Store पर Sonor (v1.0.0) की पहली रिलीज़: WinUI 3 + Rust प्लेबैक, यूनिफाइड सर्च, लाइव सिंक्ड लिरिक्स, फुलस्क्रीन, मिनी-प्लेयर और 20 भाषाएँ।","Sonor (v1.0.0) Microsoft Store ilk sürümü: WinUI 3 + Rust, birleşik arama, senkronize şarkı sözleri, tam ekran, mini oynatıcı, sistem tepsisi ve 20 dil.","Pierwsze wydanie Sonor (v1.0.0) w Microsoft Store: WinUI 3 + Rust, wyszukiwanie, zsynchronizowane teksty, pełny ekran, mini-odtwarzacz, zasobnik systemowy i 20 języków.","Eerste Microsoft Store-release van Sonor (v1.0.0) met WinUI 3 + Rust, direct zoeken, gesynchroniseerde songteksten, volledig scherm, minispeler en 20 talen.","Rilis perdana Sonor (v1.0.0) di Microsoft Store: WinUI 3 + Rust, pencarian cepat, lirik sinkron real-time, layar penuh, mini-player, system tray, dan 20 bahasa.","Phiên bản đầu tiên của Sonor (v1.0.0) trên Microsoft Store: WinUI 3 + Rust, tìm kiếm nhanh, lời bài hát đồng bộ, toàn màn hình, trình phát mini và 20 ngôn ngữ.","เปิดตัว Sonor (v1.0.0) บน Microsoft Store: WinUI 3 + Rust, ค้นหาครบจบในที่เดียว, เนื้อเพลงซิงก์เรียลไทม์, เต็มหน้าจอ, มินิเพลเยอร์ และรองรับ 20 ภาษา","Перший реліз Sonor (v1.0.0) у Microsoft Store: WinUI 3 + Rust, швидкий пошук, синхронізовані тексти пісень, повний екран, міні-плеєр, трей і 20 мов."
+"Title","4","Text","","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor","Sonor"
+"ShortTitle","5","Text","","","","","","","","","","","","","","","","","","","","",""
+"SortTitle","6","Text","","","","","","","","","","","","","","","","","","","","",""
+"VoiceTitle","7","Text","","","","","","","","","","","","","","","","","","","","",""
+"ShortDescription","8","Text","","Fast, lightweight, native open-source Windows 11 music player for YouTube Music, built with WinUI 3 and Rust.","Reproductor nativo, rápido y de código abierto para YouTube Music en Windows 11, creado con WinUI 3 y Rust.","Player de música nativo, rápido e open-source para YouTube Music no Windows 11, feito com WinUI 3 e Rust.","基于 WinUI 3 和 Rust 打造的 Windows 11 原生开源 YouTube Music 播放器，快速轻量、简洁流畅。","以 WinUI 3 與 Rust 打造的 Windows 11 原生開源 YouTube Music 播放器，快速輕量、簡潔流暢。","Lecteur YouTube Music natif, rapide et open-source pour Windows 11, conçu avec WinUI 3 et Rust.","Schneller, nativer Open-Source-Musikplayer für YouTube Music unter Windows 11, entwickelt mit WinUI 3 und Rust.","Lettore musicale nativo, veloce e open-source per YouTube Music su Windows 11, creato con WinUI 3 e Rust.","WinUI 3 と Rust で開発された、高速・軽量・オープンソースの Windows 11 ネイティブ YouTube Music プレーヤー。","WinUI 3와 Rust로 제작된 빠르고 가벼운 오픈소스 Windows 11 네이티브 YouTube Music 플레이어.","Быстрый, лёгкий нативный open-source плеер YouTube Music для Windows 11 на WinUI 3 и Rust.","مشغّل YouTube Music أصلي سريع وخفيف ومفتوح المصدر لنظام Windows 11، مبني بتقنيتي WinUI 3 وRust.","WinUI 3 और Rust से बना तेज़, हल्का और ओपन-सोर्स Windows 11 नेटिव YouTube Music प्लेयर।","WinUI 3 ve Rust ile geliştirilen hızlı, hafif, açık kaynaklı Windows 11 yerel YouTube Music oynatıcısı.","Szybki, lekki, natywny odtwarzacz open-source YouTube Music dla Windows 11, napisany w WinUI 3 i Rust.","Snelle, lichte, native open-source Windows 11 muziekspeler voor YouTube Music, gebouwd met WinUI 3 en Rust.","Pemutar musik Windows 11 native, cepat, ringan, dan open-source untuk YouTube Music, dibuat dengan WinUI 3 dan Rust.","Trình phát YouTube Music gốc cho Windows 11 nhanh, nhẹ, mã nguồn mở, xây dựng bằng WinUI 3 và Rust.","เครื่องเล่น YouTube Music แบบเนทีฟสำหรับ Windows 11 รวดเร็ว เบา และโอเพนซอร์ส สร้างด้วย WinUI 3 และ Rust","Швидкий, легкий нативний open-source плеєр YouTube Music для Windows 11, створений на WinUI 3 і Rust."
+"DevStudio","9","Text","","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven","mauneven"
+"CopyrightTrademarkInformation","12","Text","","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License.","© 2026 mauneven. Licensed under the MIT License."
+"AdditionalLicenseTerms","13","Text","","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md","MIT License: https://github.com/mauneven/sonor/blob/main/TERMS.md"
+"DesktopScreenshot1","100","Relative path (or URL to file in Partner Center)","","","","","","","","","Batch2/it-it_01_home.png","","","Batch2/ru-ru_01_home.png","","","Batch2/tr-tr_01_home.png","Batch2/pl-pl_01_home.png","Batch2/nl-nl_01_home.png","","","",""
+"DesktopScreenshot2","101","Relative path (or URL to file in Partner Center)","","","","","","","","","Batch2/it-it_02_artist.png","","","Batch2/ru-ru_02_artist.png","","","Batch2/tr-tr_02_artist.png","Batch2/pl-pl_02_artist.png","Batch2/nl-nl_02_artist.png","","","",""
+"DesktopScreenshot3","102","Relative path (or URL to file in Partner Center)","","","","","","","","","Batch2/it-it_03_lyrics.png","","","Batch2/ru-ru_03_lyrics.png","","","Batch2/tr-tr_03_lyrics.png","Batch2/pl-pl_03_lyrics.png","Batch2/nl-nl_03_lyrics.png","","","",""
+"DesktopScreenshot4","103","Relative path (or URL to file in Partner Center)","","","","","","","","","Batch2/it-it_04_explore.png","","","Batch2/ru-ru_04_explore.png","","","Batch2/tr-tr_04_explore.png","Batch2/pl-pl_04_explore.png","Batch2/nl-nl_04_explore.png","","","",""
+"DesktopScreenshot5","104","Relative path (or URL to file in Partner Center)","","","","","","","","","Batch2/it-it_05_fullscreen.png","","","Batch2/ru-ru_05_fullscreen.png","","","Batch2/tr-tr_05_fullscreen.png","Batch2/pl-pl_05_fullscreen.png","Batch2/nl-nl_05_fullscreen.png","","","",""
+"DesktopScreenshot6","105","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot7","106","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot8","107","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot9","108","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot10","109","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot11","110","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot12","111","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot13","112","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot14","113","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot15","114","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot16","115","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot17","116","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot18","117","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot19","118","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot20","119","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot21","120","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot22","121","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot23","122","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot24","123","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot25","124","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot26","125","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot27","126","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot28","127","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot29","128","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshot30","129","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption1","150","Text","","Music for Windows","Música para Windows","Música para Windows","Windows 专属音乐体验","Windows 專屬音樂體驗","La Musique pour Windows","Musik für Windows","Musica per Windows","Windows のための音楽プレーヤー","Windows를 위한 음악","Музыка для Windows","الموسيقى لنظام Windows","Windows के लिए म्यूज़िक","Windows İçin Müzik","Muzyka dla Windows","Muziek voor Windows","Musik untuk Windows","Âm Nhạc cho Windows","เพลงสำหรับ Windows","Музика для Windows"
+"DesktopScreenshotCaption2","151","Text","","Whole Music Experience","Experiencia Musical Completa","Experiência Musical Completa","沉浸式完整音乐体验","完整沉浸音樂體驗","Une Expérience Musicale Complète","Das Komplette Musikerlebnis","Veloce, Fluido e Pulito","音楽のすべてを、ひとつの体験に","완벽한 음악 감상 경험","Быстро, Плавно и Чисто","تجربة موسيقية متكاملة","संपूर्ण संगीत अनुभव","Hızlı, Akıcı ve Sade","Szybki, Płynny i Przejrzysty","Snel, Vloeiend en Strak","Pengalaman Musik Menyeluruh","Trải Nghiệm Âm Nhạc Trọn Vẹn","ประสบการณ์ฟังเพลงที่ครบครัน","Повний Музичний Досвід"
+"DesktopScreenshotCaption3","152","Text","","Explore Moods, Genres & Charts","Explora Estados de Ánimo y Géneros","Explore Climas, Gêneros e Paradas","探索心情、流派与热门榜单","探索心情、曲風與排行榜","Explorez Ambiances, Genres et Tops","Stimmungen, Genres & Charts Entdecken","Esperienza Musicale Completa","ムード・ジャンル・チャートを探索","분위기, 장르 및 차트 탐색","Полное Погружение в Музыку","استكشف الأجواء والأنواع والقوائم","मूड्स, जॉनर और चार्ट्स खोजें","Eksiksiz Müzik Deneyimi","Pełne Doświadczenie Muzyczne","De Complete Muziekervaring","Jelajahi Suasana, Genre & Tangga Lagu","Khám Phá Tâm Trạng, Thể Loại & BXH","สำรวจอารมณ์ แนวเพลง และชาร์ตฮิต","Настрої, Жанри та Хіт-паради"
+"DesktopScreenshotCaption4","153","Text","","Fullscreen & Floating Mini-Player","Pantalla Completa y Mini-Reproductor","Tela Cheia e Mini-Player Flutuante","全屏模式与悬浮迷你播放器","全螢幕與懸浮迷你播放器","Plein Écran et Mini-Lecteur Flottant","Vollbild & Schwebender Mini-Player","Esplora Stati d'Animo, Generi e Classifiche","フルスクリーン＆ミニプレーヤー","전체 화면 & 플로팅 미니 플레이어","Настроения, Жанры и Чарты","ملء الشاشة والمشغّل المصغّر العائم","फुलस्क्रीन और फ्लोटिंग मिनी-प्लेयर","Ruh Halleri, Türler ve Listeleri Keşfet","Odkrywaj Nastroje, Gatunki i Listy","Verken Stemmingen, Genres & Hitlijsten","Layar Penuh & Mini-Player Melayang","Toàn Màn Hình & Trình Phát Mini Nổi","เต็มหน้าจอและมินิเพลเยอร์แบบลอย","Повний Екран і Міні-Плеєр"
+"DesktopScreenshotCaption5","154","Text","","Fast, Fluid, and Clean","Rápido, Fluido y Limpio","Rápido, Fluido e Limpo","快速、流畅、简洁","快速、流暢、純粹","Rapide, Fluide et Épuré","Schnell, Flüssig und Aufgeräumt","Schermo Intero e Mini-Player Flottante","高速、なめらか、シンプル","빠르고, 부드럽고, 깔끔하게","Полный Экран и Мини-Плеер","سريع، سلس، ونظيف","तेज़, स्मूथ और क्लीन","Tam Ekran ve Yüzen Mini Oynatıcı","Pełny Ekran i Pływający Mini-Odtwarzacz","Volledig Scherm & Zwevende Minispeler","Cepat, Mulus, dan Bersih","Nhanh, Mượt và Tinh Gọn","เร็ว ลื่นไหล และสะอาดตา","Швидкий, Плавний і Чистий"
+"DesktopScreenshotCaption6","155","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption7","156","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption8","157","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption9","158","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption10","159","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption11","160","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption12","161","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption13","162","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption14","163","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption15","164","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption16","165","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption17","166","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption18","167","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption19","168","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption20","169","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption21","170","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption22","171","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption23","172","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption24","173","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption25","174","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption26","175","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption27","176","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption28","177","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption29","178","Text","","","","","","","","","","","","","","","","","","","","",""
+"DesktopScreenshotCaption30","179","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot1","200","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot2","201","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot3","202","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot4","203","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot5","204","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot6","205","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot7","206","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot8","207","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot9","208","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot10","209","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot11","210","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot12","211","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot13","212","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot14","213","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot15","214","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot16","215","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot17","216","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot18","217","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot19","218","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot20","219","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot21","220","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot22","221","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot23","222","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot24","223","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot25","224","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot26","225","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot27","226","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot28","227","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot29","228","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshot30","229","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption1","250","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption2","251","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption3","252","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption4","253","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption5","254","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption6","255","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption7","256","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption8","257","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption9","258","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption10","259","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption11","260","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption12","261","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption13","262","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption14","263","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption15","264","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption16","265","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption17","266","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption18","267","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption19","268","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption20","269","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption21","270","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption22","271","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption23","272","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption24","273","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption25","274","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption26","275","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption27","276","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption28","277","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption29","278","Text","","","","","","","","","","","","","","","","","","","","",""
+"MobileScreenshotCaption30","279","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot1","300","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot2","301","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot3","302","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot4","303","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot5","304","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot6","305","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot7","306","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot8","307","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot9","308","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot10","309","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot11","310","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot12","311","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot13","312","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot14","313","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot15","314","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot16","315","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot17","316","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot18","317","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot19","318","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot20","319","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot21","320","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot22","321","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot23","322","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot24","323","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot25","324","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot26","325","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot27","326","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot28","327","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot29","328","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshot30","329","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption1","350","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption2","351","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption3","352","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption4","353","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption5","354","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption6","355","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption7","356","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption8","357","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption9","358","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption10","359","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption11","360","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption12","361","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption13","362","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption14","363","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption15","364","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption16","365","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption17","366","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption18","367","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption19","368","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption20","369","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption21","370","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption22","371","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption23","372","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption24","373","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption25","374","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption26","375","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption27","376","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption28","377","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption29","378","Text","","","","","","","","","","","","","","","","","","","","",""
+"XboxScreenshotCaption30","379","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot1","400","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot2","401","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot3","402","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot4","403","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot5","404","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot6","405","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot7","406","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot8","407","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot9","408","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot10","409","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot11","410","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot12","411","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot13","412","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot14","413","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot15","414","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot16","415","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot17","416","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot18","417","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot19","418","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot20","419","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot21","420","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot22","421","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot23","422","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot24","423","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot25","424","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot26","425","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot27","426","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot28","427","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot29","428","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshot30","429","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption1","450","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption2","451","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption3","452","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption4","453","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption5","454","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption6","455","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption7","456","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption8","457","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption9","458","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption10","459","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption11","460","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption12","461","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption13","462","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption14","463","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption15","464","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption16","465","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption17","466","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption18","467","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption19","468","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption20","469","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption21","470","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption22","471","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption23","472","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption24","473","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption25","474","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption26","475","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption27","476","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption28","477","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption29","478","Text","","","","","","","","","","","","","","","","","","","","",""
+"HolographicScreenshotCaption30","479","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot11","510","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot12","511","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot13","512","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot14","513","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot15","514","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot16","515","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot17","516","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot18","517","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot19","518","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot20","519","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot21","520","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot22","521","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot23","522","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot24","523","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot25","524","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot26","525","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot27","526","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot28","527","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot29","528","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshot30","529","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption11","560","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption12","561","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption13","562","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption14","563","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption15","564","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption16","565","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption17","566","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption18","567","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption19","568","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption20","569","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption21","570","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption22","571","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption23","572","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption24","573","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption25","574","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption26","575","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption27","576","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption28","577","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption29","578","Text","","","","","","","","","","","","","","","","","","","","",""
+"SurfaceHubScreenshotCaption30","579","Text","","","","","","","","","","","","","","","","","","","","",""
+"StoreLogo720x1080","600","Relative path (or URL to file in Partner Center)","","","","","","","","","Batch2/StoreLogo720x1080.png","","","Batch2/StoreLogo720x1080.png","","","Batch2/StoreLogo720x1080.png","Batch2/StoreLogo720x1080.png","Batch2/StoreLogo720x1080.png","","","",""
+"StoreLogo1080x1080","601","Relative path (or URL to file in Partner Center)","","","","","","","","","Batch2/StoreLogo1080x1080.png","","","Batch2/StoreLogo1080x1080.png","","","Batch2/StoreLogo1080x1080.png","Batch2/StoreLogo1080x1080.png","Batch2/StoreLogo1080x1080.png","","","",""
+"StoreLogo300x300","602","Relative path (or URL to file in Partner Center)","","","","","","","","","Batch2/StoreLogo300x300.png","","","Batch2/StoreLogo300x300.png","","","Batch2/StoreLogo300x300.png","Batch2/StoreLogo300x300.png","Batch2/StoreLogo300x300.png","","","",""
+"OverrideLogosForWin10","603","True/False","","False","False","False","False","False","False","False","False","False","False","False","False","False","False","False","False","False","False","False","False"
+"StoreLogoOverride150x150","604","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"StoreLogoOverride71x71","605","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"PromoImage1920x1080","606","Relative path (or URL to file in Partner Center)","","","","","","","","","Batch2/PromoImage1920x1080.png","","","Batch2/PromoImage1920x1080.png","","","Batch2/PromoImage1920x1080.png","Batch2/PromoImage1920x1080.png","Batch2/PromoImage1920x1080.png","","","",""
+"PromoImage2400x1200","607","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxBrandedKeyArt584x800","608","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxTitledHero1920x1080","609","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"XboxFeaturedPromo1080x1080","610","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"OptionalPromo358x358","611","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"OptionalPromo1000x800","612","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"OptionalPromo414x180","613","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Feature1","700","Text","","Native Windows 11 WinUI 3 interface with Mica & Acrylic blur","Interfaz nativa de Windows 11 en WinUI 3 con Mica y Acrylic","Interface nativa do Windows 11 em WinUI 3 com Mica e Acrylic","原生 Windows 11 WinUI 3 界面与 Mica / Acrylic 模糊效果","原生 Windows 11 WinUI 3 介面與 Mica / Acrylic 效果","Interface native Windows 11 WinUI 3 avec Mica et Acrylic","Native Windows-11-Oberfläche in WinUI 3 mit Mica & Acrylic","Interfaccia nativa Windows 11 WinUI 3 con Mica e Acrylic","Mica・Acrylic 対応の Windows 11 ネイティブ WinUI 3 UI","Mica 및 Acrylic을 적용한 네이티브 Windows 11 WinUI 3 UI","Нативный интерфейс Windows 11 на WinUI 3 с Mica и Acrylic","واجهة Windows 11 أصلية بتقنية WinUI 3 مع Mica وAcrylic","Mica और Acrylic के साथ नेटिव Windows 11 WinUI 3 इंटरफ़ेस","Mica ve Acrylic efektli yerel Windows 11 WinUI 3 arayüzü","Natywny interfejs Windows 11 WinUI 3 z Mica i Acrylic","Native Windows 11 WinUI 3-interface met Mica & Acrylic","Antarmuka Windows 11 native WinUI 3 dengan Mica & Acrylic","Giao diện Windows 11 WinUI 3 gốc với hiệu ứng Mica & Acrylic","อินเทอร์เฟซ Windows 11 WinUI 3 แท้พร้อม Mica และ Acrylic","Нативний інтерфейс Windows 11 у WinUI 3 з Mica та Acrylic"
+"Feature2","701","Text","","Real-time synchronized lyrics in sidebar, fullscreen, and mini-player","Letras sincronizadas en tiempo real en barra lateral, pantalla completa y mini-reproductor","Letras sincronizadas em tempo real na barra lateral, tela cheia e mini-player","侧边栏、全屏与迷你播放器实时同步歌词","側邊欄、全螢幕與迷你播放器即時同步歌詞","Paroles synchronisées en temps réel dans tous les modes","Synchronisierte Echtzeit-Songtexte in Seitenleiste, Vollbild & Mini-Player","Testi sincronizzati in tempo reale in tutti i formati","サイドバー・フルスクリーン・ミニプレーヤーでリアルタイム同期歌詞","사이드바, 전체 화면, 미니 플레이어 실시간 동기화 가사","Синхронизированные тексты песен в реальном времени во всех режимах","كلمات أغانٍ متزامنة لحظياً في كل أوضاع التشغيل","साइडबार, फुलस्क्रीन और मिनी-प्लेयर में रियल-टाइम सिंक्ड लिरिक्स","Kenar çubuğu, tam ekran ve mini oynatıcıda canlı senkronize sözler","Zsynchronizowane teksty na żywo w panelu, pełnym ekranie i mini-odtwarzaczu","Realtime gesynchroniseerde songteksten in elke weergave","Lirik tersinkronisasi real-time di sidebar, layar penuh, dan mini-player","Lời bài hát đồng bộ thời gian thực ở mọi chế độ phát","เนื้อเพลงซิงก์เรียลไทม์ในแถบข้าง เต็มหน้าจอ และมินิเพลเยอร์","Синхронізовані тексти пісень у реальному часі в усіх режимах"
+"Feature3","702","Text","","Instant search across songs, artists, albums, and playlists","Búsqueda instantánea de canciones, artistas, álbumes y playlists","Busca instantânea de músicas, artistas, álbuns e playlists","歌曲、歌手、专辑与歌单即时统一搜索","歌曲、藝人、專輯與播放清單即時搜尋","Recherche instantanée de titres, artistes, albums et playlists","Sofortsuche für Titel, Künstler, Alben und Playlists","Ricerca istantanea di brani, artisti, album e playlist","曲・アーティスト・アルバム・プレイリストを瞬時に統合検索","노래, 아티스트, 앨범, 재생목록 즉시 통합 검색","Мгновенный поиск треков, исполнителей, альбомов и плейлистов","بحث فوري في الأغاني والفنانين والألبومات وقوائم التشغيل","गाने, कलाकार, एल्बम और प्लेलिस्ट की तुरंत खोज","Şarkı, sanatçı, albüm ve çalma listelerinde anında arama","Błyskawiczne wyszukiwanie utworów, artystów, albumów i playlist","Direct zoeken naar nummers, artiesten, albums en afspeellijsten","Pencarian instan lagu, artis, album, dan playlist","Tìm kiếm tức thì bài hát, nghệ sĩ, album và danh sách phát","ค้นหาเพลง ศิลปิน อัลบั้ม และเพลย์ลิสต์ได้ทันที","Миттєвий пошук треків, виконавців, альбомів і плейлистів"
+"Feature4","703","Text","","Explore Moods & Genres, Artist pages, Albums, and Playlist management","Explora estados de ánimo, géneros, artistas, álbumes y playlists","Explore climas, gêneros, páginas de artistas e playlists","探索心情与流派、歌手主页、专辑与歌单管理","探索心情與曲風、藝人頁面與播放清單管理","Explorer ambiances, genres, pages artistes et playlists","Entdecken, Stimmungen, Genres und vollständige Mediathek","Esplora stati d'animo, generi, artisti e libreria completa","ムード＆ジャンル、新着リリース、アーティストページとライブラリ管理","분위기 및 장르 탐색, 아티스트 페이지, 재생목록 관리","Настроения, жанры, страницы артистов и управление медиатекой","استكشاف الأجواء والأنواع وصفحات الفنانين وإدارة المكتبة","मूड्स और जॉनर, कलाकार पेज और पूरी लाइब्रेरी प्रबंधन","Ruh halleri, türler, sanatçı sayfaları ve kitaplık yönetimi","Odkrywaj nastroje, gatunki, strony artystów i bibliotekę","Verken stemmingen, genres, artiestpagina's en je bibliotheek","Jelajahi suasana, genre, halaman artis, dan kelola pustaka","Khám phá tâm trạng, thể loại, nghệ sĩ và quản lý thư viện","สำรวจอารมณ์ แนวเพลง หน้าศิลปิน และจัดการคลังเพลงครบถ้วน","Настрої, жанри, сторінки виконавців та керування медіатекою"
+"Feature5","704","Text","","Fullscreen immersive mode and always-on-top floating Mini-Player","Modo pantalla completa inmersivo y mini-reproductor flotante siempre visible","Modo tela cheia imersivo e mini-player flutuante","沉浸式全屏模式与置顶悬浮迷你播放器","沉浸式全螢幕與置頂迷你播放器","Mode plein écran immersif et mini-lecteur flottant","Immersiver Vollbildmodus und schwebender Mini-Player","Modalità schermo intero e mini-player flottante","没入型フルスクリーンと最前面ミニプレーヤー","몰입형 전체 화면과 항상 위 플로팅 미니 플레이어","Полноэкранный режим и мини-плеер поверх всех окон","وضع ملء الشاشة الغامر والمشغّل المصغّر العائم","इमर्सिव फुलस्क्रीन मोड और फ्लोटिंग मिनी-प्लेयर","Tam ekran modu ve her zaman üstte yüzen mini oynatıcı","Tryb pełnoekranowy i pływający mini-odtwarzacz","Volledig scherm en zwevende minispeler altijd bovenaan","Mode layar penuh imersif dan mini-player melayang","Chế độ toàn màn hình và trình phát mini luôn trên cùng","โหมดเต็มหน้าจอสุดดื่มด่ำและมินิเพลเยอร์ลอยด้านบนเสมอ","Повноекранний режим і плаваючий міні-плеєр поверх вікон"
+"Feature6","705","Text","","Windows 11 media controls (SMTC), System Tray, and Start with Windows","Controles multimedia de Windows 11 (SMTC), bandeja del sistema e inicio con Windows","Controles de mídia (SMTC), bandeja do sistema e iniciar com Windows","Windows 11 媒体控制 (SMTC)、系统托盘与开机自启","Windows 11 媒體控制 (SMTC)、系統匣與開機啟動","Contrôles Windows 11 (SMTC), barre d'état et démarrage automatique","Windows-11-Mediensteuerung (SMTC), Infobereich & Autostart","Controlli multimediali (SMTC), system tray e avvio con Windows","Windows 11 メディア制御 (SMTC)、タスクトレイ、スタートアップ起動","Windows 11 미디어 제어(SMTC), 시스템 트레이 및 자동 시작","Медиакнопки Windows 11 (SMTC), системный трей и автозапуск","تحكم وسائط Windows 11 (SMTC) وشريط النظام والتشغيل مع Windows","Windows 11 मीडिया कंट्रोल (SMTC), सिस्टम ट्रे और स्टार्टअप","Windows 11 medya kontrolleri (SMTC), sistem tepsisi ve otomatik başlatma","Sterowanie mediami Windows (SMTC), zasobnik i autostart","Windows 11-mediabediening (SMTC), systeemvak en opstarten","Kontrol media Windows 11 (SMTC), system tray, dan autostart","Điều khiển Windows 11 (SMTC), khay hệ thống và tự khởi động","ควบคุมสื่อ Windows 11 (SMTC), ถาดระบบ และเปิดอัตโนมัติ","Медіаконтролі Windows 11 (SMTC), системний трей і автозапуск"
+"Feature7","706","Text","","Volatile in-RAM next-track preloading for instant track switches","Precarga instantánea en RAM de la siguiente canción","Pré-carregamento em RAM para troca instantânea de faixas","内存预加载下一首实现秒速切歌","記憶體預先載入下一首快速切歌","Préchargement en RAM pour un passage instantané entre pistes","RAM-Vorabladen für verzögerungsfreie Titelwechsel","Precaricamento in RAM per cambi traccia istantanei","RAM 先読みによる瞬時のトラック切り替え","다음 트랙 RAM 미리 불러오기로 즉각적인 곡 전환","Предзагрузка следующего трека в ОЗУ для мгновенного переключения","تحميل مسبق للمسار التالي في الذاكرة لتبديل فوري","तुरंत ट्रैक बदलने के लिए RAM प्रीलोडिंग","Anında parça geçişi için RAM ön yükleme","Wstępne ładowanie kolejnego utworu w pamięci RAM","Vooraf laden in RAM voor directe nummerwissels","Pramuat RAM lagu berikutnya untuk pergantian instan","Tải trước bài tiếp theo vào RAM giúp chuyển bài tức thì","โหลดเพลงถัดไปล่วงหน้าใน RAM เพื่อเปลี่ยนเพลงทันที","Попереднє завантаження треку в ОЗП для миттєвого перемикання"
+"Feature8","707","Text","","20 languages supported including full RTL Arabic layout","Compatible con 20 idiomas incluyendo árabe RTL completo","Suporte a 20 idiomas incluindo árabe RTL","完整支持 20 种语言（含阿拉伯语 RTL）","完整支援 20 種語言含阿拉伯文 RTL","20 langues prises en charge dont l'arabe RTL","20 Sprachen inklusive vollständigem RTL-Arabisch","Supporto per 20 lingue incluso arabo RTL","アラビア語 RTL を含む 20 言語ネイティブ対応","아랍어 RTL 포함 20개 언어 완벽 지원","Поддержка 20 языков включая арабский RTL","دعم 20 لغة بما فيها الواجهة العربية الكاملة RTL","20 भाषाओं का समर्थन जिसमें RTL अरबी शामिल है","RTL Arapça dahil 20 dil desteği","Obsługa 20 języków w tym arabskiego RTL","20 talen ondersteund inclusief RTL Arabisch","Mendukung 20 bahasa termasuk tata letak Arab RTL","Hỗ trợ đầy đủ 20 ngôn ngữ bao gồm tiếng Ả Rập RTL","รองรับ 20 ภาษา รวมภาษาอาหรับแบบ RTL","Підтримка 20 мов включно з арабською RTL"
+"Feature9","708","Text","","Open source (MIT License) with zero telemetry and local DPAPI security","Código abierto (Licencia MIT), sin telemetría y con cifrado local DPAPI","Código aberto (Licença MIT), sem telemetria e com criptografia local DPAPI","MIT 开源协议，零遥测，本地 DPAPI 加密","MIT 開源授權，零遙測，本機 DPAPI 加密","Open source (Licence MIT), sans télémétrie et chiffrement local DPAPI","Open Source (MIT-Lizenz), ohne Telemetrie und mit lokaler DPAPI-Verschlüsselung","Open source (Licenza MIT), zero telemetria e crittografia locale DPAPI","テレメトリゼロの MIT オープンソース（DPAPI ローカル暗号化）","텔레메트리 없는 MIT 오픈소스 (Windows DPAPI 로컬 암호화)","Открытый код (MIT), без телеметрии и с локальным шифрованием DPAPI","مفتوح المصدر (MIT) بلا تتبع ومع تشفير محلي عبر Windows DPAPI","बिना ट्रैकिंग के MIT ओपन सोर्स और लोकल Windows DPAPI सुरक्षा","Telemetrisiz açık kaynak (MIT Lisansı) ve yerel DPAPI güvenliği","Open source (Licencja MIT), bez telemetrii i z lokalnym szyfrowaniem DPAPI","Open source (MIT-licentie) zonder telemetrie en met lokale DPAPI-beveiliging","Open source (Lisensi MIT), tanpa telemetri dan enkripsi lokal DPAPI","Mã nguồn mở (Giấy phép MIT), không thu thập dữ liệu và mã hóa cục bộ DPAPI","โอเพนซอร์ส (MIT) ไม่มีการเก็บข้อมูล และเข้ารหัสภายในเครื่องด้วย DPAPI","Відкритий код (MIT), без телеметрії та з локальним шифруванням DPAPI"
+"Feature10","709","Text","","","","","","","","","","","","","","","","","","","","",""
+"Feature11","710","Text","","","","","","","","","","","","","","","","","","","","",""
+"Feature12","711","Text","","","","","","","","","","","","","","","","","","","","",""
+"Feature13","712","Text","","","","","","","","","","","","","","","","","","","","",""
+"Feature14","713","Text","","","","","","","","","","","","","","","","","","","","",""
+"Feature15","714","Text","","","","","","","","","","","","","","","","","","","","",""
+"Feature16","715","Text","","","","","","","","","","","","","","","","","","","","",""
+"Feature17","716","Text","","","","","","","","","","","","","","","","","","","","",""
+"Feature18","717","Text","","","","","","","","","","","","","","","","","","","","",""
+"Feature19","718","Text","","","","","","","","","","","","","","","","","","","","",""
+"Feature20","719","Text","","","","","","","","","","","","","","","","","","","","",""
+"MinimumHardwareReq1","800","Text","","","","","","","","","","","","","","","","","","","","",""
+"MinimumHardwareReq2","801","Text","","","","","","","","","","","","","","","","","","","","",""
+"MinimumHardwareReq3","802","Text","","","","","","","","","","","","","","","","","","","","",""
+"MinimumHardwareReq4","803","Text","","","","","","","","","","","","","","","","","","","","",""
+"MinimumHardwareReq5","804","Text","","","","","","","","","","","","","","","","","","","","",""
+"MinimumHardwareReq6","805","Text","","","","","","","","","","","","","","","","","","","","",""
+"MinimumHardwareReq7","806","Text","","","","","","","","","","","","","","","","","","","","",""
+"MinimumHardwareReq8","807","Text","","","","","","","","","","","","","","","","","","","","",""
+"MinimumHardwareReq9","808","Text","","","","","","","","","","","","","","","","","","","","",""
+"MinimumHardwareReq10","809","Text","","","","","","","","","","","","","","","","","","","","",""
+"MinimumHardwareReq11","810","Text","","","","","","","","","","","","","","","","","","","","",""
+"RecommendedHardwareReq1","850","Text","","","","","","","","","","","","","","","","","","","","",""
+"RecommendedHardwareReq2","851","Text","","","","","","","","","","","","","","","","","","","","",""
+"RecommendedHardwareReq3","852","Text","","","","","","","","","","","","","","","","","","","","",""
+"RecommendedHardwareReq4","853","Text","","","","","","","","","","","","","","","","","","","","",""
+"RecommendedHardwareReq5","854","Text","","","","","","","","","","","","","","","","","","","","",""
+"RecommendedHardwareReq6","855","Text","","","","","","","","","","","","","","","","","","","","",""
+"RecommendedHardwareReq7","856","Text","","","","","","","","","","","","","","","","","","","","",""
+"RecommendedHardwareReq8","857","Text","","","","","","","","","","","","","","","","","","","","",""
+"RecommendedHardwareReq9","858","Text","","","","","","","","","","","","","","","","","","","","",""
+"RecommendedHardwareReq10","859","Text","","","","","","","","","","","","","","","","","","","","",""
+"RecommendedHardwareReq11","860","Text","","","","","","","","","","","","","","","","","","","","",""
+"SearchTerm1","900","Text","","music player","reproductor musica","player de musica","音乐播放器","音樂播放器","lecteur musique","musikplayer","lettore musicale","音楽プレーヤー","음악 플레이어","музыкальный плеер","مشغل موسيقى","music player","müzik çalar","odtwarzacz muzyki","muziekspeler","pemutar musik","trình phát nhạc","เครื่องเล่นเพลง","музичний плеєр"
+"SearchTerm2","901","Text","","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music","youtube music"
+"SearchTerm3","902","Text","","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11","windows 11"
+"SearchTerm4","903","Text","","synced lyrics","letras sincronizadas","letras sincronizadas","同步歌词","同步歌詞","paroles synchronisees","songtexte","testi sincronizzati","同期歌詞","동기화 가사","тексты песен","كلمات الاغاني","synced lyrics","şarkı sözleri","teksty piosenek","songteksten","lirik lagu","lời bài hát","เนื้อเพลง","тексти пісень"
+"SearchTerm5","904","Text","","winui 3","codigo abierto","open source","开源","開源","open source","open source","open source","オープンソース","오픈소스","open source","مفتوح المصدر","open source","açık kaynak","open source","open source","open source","mã nguồn mở","โอเพนซอร์ส","open source"
+"SearchTerm6","905","Text","","open source","mini reproductor","mini player","迷你播放器","迷你播放器","mini lecteur","mini player","mini player","ミニプレーヤー","미니 플레이어","мини плеер","مشغل مصغر","mini player","mini oynatıcı","mini odtwarzacz","minispeler","mini player","mini player","มินิเพลเยอร์","міні плеєр"
+"SearchTerm7","906","Text","","mini player","audio","musica","桌面音乐","桌面音樂","audio","audio","musica","オーディオ","오디오","аудио","موسيقى","hindi music","ses","muzyka","audio","audio","âm nhạc","เพลง","музика"
+"TrailerToPlayAtTopOfListing","999","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer1","1000","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer2","1001","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer3","1002","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer4","1003","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer5","1004","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer6","1005","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer7","1006","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer8","1007","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer9","1008","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer10","1009","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer11","1010","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer12","1011","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer13","1012","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer14","1013","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"Trailer15","1014","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle1","1020","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle2","1021","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle3","1022","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle4","1023","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle5","1024","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle6","1025","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle7","1026","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle8","1027","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle9","1028","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle10","1029","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle11","1030","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle12","1031","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle13","1032","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle14","1033","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerTitle15","1034","Text","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail1","1040","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail2","1041","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail3","1042","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail4","1043","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail5","1044","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail6","1045","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail7","1046","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail8","1047","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail9","1048","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail10","1049","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail11","1050","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail12","1051","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail13","1052","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail14","1053","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerThumbnail15","1054","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption1","1055","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption2","1056","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption3","1057","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption4","1058","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption5","1059","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption6","1060","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption7","1061","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption8","1062","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption9","1063","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption10","1064","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption11","1065","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption12","1066","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption13","1067","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption14","1068","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerClosedCaption15","1069","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription1","1070","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription2","1071","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription3","1072","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription4","1073","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription5","1074","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription6","1075","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription7","1076","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription8","1077","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription9","1078","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription10","1079","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription11","1080","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription12","1081","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription13","1082","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription14","1083","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"TrailerAudioDescription15","1084","Relative path (or URL to file in Partner Center)","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""
+"","","","","","","","","","","","","","","","","","","","","","","",""

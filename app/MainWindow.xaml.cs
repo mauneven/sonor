@@ -43,6 +43,7 @@ public sealed partial class MainWindow : Window
     private bool _isDraggingSeek;
     private bool _initialized;
     private string _playbackStatus = "stopped";
+    private bool _nativePlayInFlight;
     private double _durationSecs;
     private double _restoredPendingSeekSecs;
     private double _premiumResumeTargetSecs;
@@ -478,11 +479,10 @@ public sealed partial class MainWindow : Window
             {
                 CoreBridge.Init();
 
-                var settingsFile = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Sonor",
-                    "settings.json");
-                bool isFirstLaunch = !File.Exists(settingsFile);
+                var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                var settingsFile = Path.Combine(localAppData, "Sonor", "Sonor", "data", "settings.json");
+                var legacySettingsFile = Path.Combine(localAppData, "Sonor", "settings.json");
+                bool isFirstLaunch = !File.Exists(settingsFile) && !File.Exists(legacySettingsFile);
                 var loadedSettings = CoreBridge.GetSettings();
                 if (isFirstLaunch)
                 {
@@ -1838,6 +1838,11 @@ public sealed partial class MainWindow : Window
         }
 
         var snap = CoreBridge.GetPlaybackState();
+
+        // While CoreBridge.PlayAsync is starting on the thread pool (before Rust begin_loading runs),
+        // ignore stale "stopped"/"paused" snapshots so we never prematurely stop _pollTimer!
+        if (_nativePlayInFlight && snap.Status is "stopped" or "paused")
+            return;
 
         if (snap.Status != _playbackStatus)
         {
@@ -11472,12 +11477,7 @@ public sealed partial class MainWindow : Window
                                 _usePremiumWebAudio = false;
                                 await StopPremiumWebAudioAsync();
                                 if (playGen != _playGeneration) return;
-                                var (_, fbErr) = await CoreBridge.PlayAsync(watchVid, watchDur);
-                                if (!string.IsNullOrEmpty(fbErr) && playGen == _playGeneration)
-                                {
-                                    PlaybackErrorBar.Message = fbErr;
-                                    PlaybackErrorBar.IsOpen = true;
-                                }
+                                await StartNativeRustPlaybackAsync(watchVid, watchDur, 0, playGen);
                             }
                         }
                         catch (Exception ex)
@@ -11491,14 +11491,7 @@ public sealed partial class MainWindow : Window
             {
                 AudioQualityHelper.LogDiagnostic($"PremiumAudioWindow not ready for {track.VideoId} -> Rust WASAPI");
                 _usePremiumWebAudio = false;
-                var (_, playErr) = await CoreBridge.PlayAsync(track.VideoId, track.DurationSecs);
-                if (playGen == _playGeneration && string.IsNullOrEmpty(playErr) && clampedStart > 1.0)
-                    CoreBridge.Seek(clampedStart);
-                if (!string.IsNullOrEmpty(playErr) && playGen == _playGeneration)
-                {
-                    PlaybackErrorBar.Message = playErr;
-                    PlaybackErrorBar.IsOpen = true;
-                }
+                await StartNativeRustPlaybackAsync(track.VideoId, track.DurationSecs, clampedStart, playGen);
             }
         }
         else
@@ -11506,14 +11499,7 @@ public sealed partial class MainWindow : Window
             _usePremiumWebAudio = false;
             await StopPremiumWebAudioAsync();
             if (playGen != _playGeneration) return;
-            var (_, playErr) = await CoreBridge.PlayAsync(track.VideoId, track.DurationSecs);
-            if (playGen == _playGeneration && string.IsNullOrEmpty(playErr) && clampedStart > 1.0)
-                CoreBridge.Seek(clampedStart);
-            if (!string.IsNullOrEmpty(playErr) && playGen == _playGeneration)
-            {
-                PlaybackErrorBar.Message = playErr;
-                PlaybackErrorBar.IsOpen = true;
-            }
+            await StartNativeRustPlaybackAsync(track.VideoId, track.DurationSecs, clampedStart, playGen);
         }
 
         SavePlaybackSession();
@@ -11547,6 +11533,42 @@ public sealed partial class MainWindow : Window
         if (playGen == _playGeneration && _currentTrack?.VideoId == track.VideoId)
         {
             ScheduleNextTrackPreload();
+        }
+    }
+
+    private async Task StartNativeRustPlaybackAsync(string videoId, double durationSecs, double clampedStart, long playGen)
+    {
+        _playbackStatus = "loading";
+        _nativePlayInFlight = true;
+        UpdateTransportUi("loading", "", null);
+        UpdateSmtcStatus("loading");
+        try
+        {
+            var (streamInfo, playErr) = await CoreBridge.PlayAsync(videoId, durationSecs);
+            if (playGen != _playGeneration) return;
+
+            if (!string.IsNullOrEmpty(playErr))
+            {
+                _playbackStatus = "error";
+                UpdateTransportUi("error", "", playErr);
+                UpdateSmtcStatus("stopped");
+                return;
+            }
+
+            if (streamInfo is not null && streamInfo.DurationSecs > 0.5)
+                _durationSecs = streamInfo.DurationSecs;
+
+            if (clampedStart > 1.0)
+                CoreBridge.Seek(clampedStart);
+
+            if (_playbackStatus is not ("playing" or "loading"))
+                _playbackStatus = "loading";
+            SyncPollTimerState();
+        }
+        finally
+        {
+            if (playGen == _playGeneration)
+                _nativePlayInFlight = false;
         }
     }
 

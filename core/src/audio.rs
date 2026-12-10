@@ -109,10 +109,31 @@ impl AudioEngine {
         Ok(sample_rate)
     }
 
-    fn start_stream_static(stream_slot: &Arc<Mutex<Option<SendStream>>>) {
-        if let Ok(guard) = stream_slot.lock() {
-            if let Some(ref s) = *guard {
-                let _ = s.0.play();
+    fn start_stream_static(
+        stream_slot: &Arc<Mutex<Option<SendStream>>>,
+        output_sample_rate: &Arc<AtomicU32>,
+        pcm: &Arc<Mutex<PcmBuffer>>,
+        is_playing: &Arc<AtomicBool>,
+        track_ended: &Arc<AtomicBool>,
+        volume_bits: &Arc<AtomicU32>,
+    ) {
+        if let Ok(mut guard) = stream_slot.lock() {
+            let needs_rebuild = match guard.as_ref() {
+                Some(s) => s.0.play().is_err(),
+                None => true,
+            };
+            if needs_rebuild {
+                *guard = None;
+                if let Ok((stream, sample_rate)) = init_cpal_stream(
+                    pcm.clone(),
+                    is_playing.clone(),
+                    track_ended.clone(),
+                    volume_bits.clone(),
+                ) {
+                    output_sample_rate.store(sample_rate, Ordering::Relaxed);
+                    let _ = stream.play();
+                    *guard = Some(SendStream(stream));
+                }
             }
         }
     }
@@ -245,8 +266,11 @@ impl AudioEngine {
                 let pcm_c = pcm.clone();
                 let meta_c = meta.clone();
                 let is_playing_c = is_playing.clone();
+                let track_ended_c = track_ended.clone();
+                let volume_bits_c = volume_bits.clone();
                 let gen_c = generation.clone();
                 let dur_c = duration_ms.clone();
+                let rate_c = output_sample_rate.clone();
                 let stream_c = stream_slot.clone();
 
                 let decode_res = tokio::task::spawn_blocking(move || {
@@ -258,7 +282,10 @@ impl AudioEngine {
                         pcm_c,
                         meta_c,
                         is_playing_c,
+                        track_ended_c,
+                        volume_bits_c,
                         dur_c,
+                        rate_c,
                         stream_c,
                     )
                 })
@@ -430,6 +457,9 @@ impl AudioEngine {
             let gen_c = generation.clone();
             let meta_c = meta.clone();
             let is_playing_c = is_playing.clone();
+            let track_ended_c = track_ended.clone();
+            let volume_bits_c = volume_bits.clone();
+            let rate_c = output_sample_rate.clone();
             let stream_c = stream_slot.clone();
             let res = tokio::task::spawn_blocking(move || {
                 decode_mp4_audio_track(
@@ -440,7 +470,10 @@ impl AudioEngine {
                     pcm,
                     meta_c,
                     is_playing_c,
+                    track_ended_c,
+                    volume_bits_c,
                     duration_ms,
+                    rate_c,
                     stream_c,
                 )
             })
@@ -478,7 +511,14 @@ impl AudioEngine {
             &self.volume_bits,
         );
         self.is_playing.store(true, Ordering::SeqCst);
-        Self::start_stream_static(&self.stream);
+        Self::start_stream_static(
+            &self.stream,
+            &self.output_sample_rate,
+            &self.pcm,
+            &self.is_playing,
+            &self.track_ended,
+            &self.volume_bits,
+        );
         if let Ok(mut m) = self.meta.lock() {
             if m.status == "paused" || m.status == "stopped" {
                 m.status = "playing".into();
@@ -751,7 +791,10 @@ fn decode_mp4_audio_track(
     pcm: Arc<Mutex<PcmBuffer>>,
     meta: Arc<Mutex<MetaStatus>>,
     is_playing: Arc<AtomicBool>,
+    track_ended: Arc<AtomicBool>,
+    volume_bits: Arc<AtomicU32>,
     duration_ms: Arc<AtomicU64>,
+    output_sample_rate: Arc<AtomicU32>,
     stream_slot: Arc<Mutex<Option<SendStream>>>,
 ) -> Result<(), String> {
     let cursor = Cursor::new(data);
@@ -841,7 +884,14 @@ fn decode_mp4_audio_track(
             if !started_playback {
                 started_playback = true;
                 is_playing.store(true, Ordering::SeqCst);
-                AudioEngine::start_stream_static(&stream_slot);
+                AudioEngine::start_stream_static(
+                    &stream_slot,
+                    &output_sample_rate,
+                    &pcm,
+                    &is_playing,
+                    &track_ended,
+                    &volume_bits,
+                );
                 if let Ok(mut m) = meta.lock() {
                     m.status = "playing".into();
                 }
@@ -862,7 +912,14 @@ fn decode_mp4_audio_track(
 
     if !started_playback && total_stereo_frames > 0 {
         is_playing.store(true, Ordering::SeqCst);
-        AudioEngine::start_stream_static(&stream_slot);
+        AudioEngine::start_stream_static(
+            &stream_slot,
+            &output_sample_rate,
+            &pcm,
+            &is_playing,
+            &track_ended,
+            &volume_bits,
+        );
         if let Ok(mut m) = meta.lock() {
             m.status = "playing".into();
         }
