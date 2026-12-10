@@ -112,14 +112,28 @@
                             SuggestionChosen="SearchBox_SuggestionChosen"
                             QuerySubmitted="SearchBox_QuerySubmitted">
                 <AutoSuggestBox.Resources>
-                    <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
-                    <CornerRadius x:Key="OverlayCornerRadius">12</CornerRadius>
-                    <AcrylicBrush x:Key="AutoSuggestBoxSuggestionsListBackground"
-                                  TintColor="#202026"
-                                  TintOpacity="0.42"
-                                  TintLuminosityOpacity="0.62"
-                                  AlwaysUseFallback="False"
-                                  FallbackColor="#CC202026" />
+                    <ResourceDictionary>
+                        <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Light">
+                                <AcrylicBrush x:Key="AutoSuggestBoxSuggestionsListBackground"
+                                              TintColor="#F9FAFD"
+                                              TintOpacity="0.72"
+                                              TintLuminosityOpacity="0.86"
+                                              AlwaysUseFallback="False"
+                                              FallbackColor="#F0F9FAFD" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="Dark">
+                                <AcrylicBrush x:Key="AutoSuggestBoxSuggestionsListBackground"
+                                              TintColor="#202026"
+                                              TintOpacity="0.42"
+                                              TintLuminosityOpacity="0.62"
+                                              AlwaysUseFallback="False"
+                                              FallbackColor="#CC202026" />
+                            </ResourceDictionary>
+                        </ResourceDictionary.ThemeDictionaries>
+                        <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
+                        <CornerRadius x:Key="OverlayCornerRadius">12</CornerRadius>
+                    </ResourceDictionary>
                 </AutoSuggestBox.Resources>
                 <AutoSuggestBox.ItemTemplate>
                     <DataTemplate>
@@ -143,7 +157,7 @@
                                   PointerExited="SuggestCover_PointerExited"
                                   Tapped="SuggestCover_Tapped"
                                   Tag="{Binding}">
-                                <Image Source="{Binding ThumbnailUrl}" Stretch="UniformToFill" />
+                                <Image Source="{Binding ThumbnailSource}" Stretch="UniformToFill" />
                                 <Grid x:Name="SuggestPlayOverlay"
                                       Visibility="{Binding PlayOverlayVisibility}"
                                       Opacity="0"
@@ -894,7 +908,7 @@
                                         BorderThickness="0"
                                         VerticalAlignment="Center"
                                         Click="ToastCloseButton_Click">
-                                    <FontIcon Glyph="&#xE711;" FontSize="10" Foreground="#CCFFFFFF" />
+                                    <FontIcon x:Name="ToastCloseIcon" Glyph="&#xE711;" FontSize="10" Foreground="#CCFFFFFF" />
                                 </Button>
                             </Grid>
                         </Border>
@@ -1039,6 +1053,7 @@
             <!-- Ambient album glow & OLED/glass veil for Mini Player -->
             <Image x:Name="MiniAmbientGlowImage"
                    Stretch="UniformToFill"
+                   Visibility="Collapsed"
                    Opacity="0"
                    IsHitTestVisible="False" />
             <Border x:Name="MiniGlassVeil"
@@ -1046,7 +1061,7 @@
                     Opacity="0.38"
                     IsHitTestVisible="False" />
 
-            <Grid Padding="14,10,14,12" RowSpacing="10">
+            <Grid Padding="14,12,14,12" RowSpacing="8">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -1081,6 +1096,7 @@
                                       Padding="8,0"
                                       CornerRadius="7"
                                       BorderThickness="0"
+                                      Visibility="Collapsed"
                                       Click="MiniTabLyricsBtn_Click">
                             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                 <FontIcon Glyph="&#xE8D2;" FontSize="12" />
@@ -1141,21 +1157,38 @@
                 <!-- Row 1: Unified Simple Content Area (same fixed frame across Player / Lyrics / Queue!) -->
                 <Grid Grid.Row="1">
                     <!-- STAGE A: Simple Centered Now Playing View -->
-                    <Grid x:Name="MiniPlayerStage" VerticalAlignment="Center">
-                        <StackPanel x:Name="MiniPlayerVerticalLayout"
-                                    HorizontalAlignment="Stretch"
-                                    VerticalAlignment="Center"
-                                    Spacing="10">
-                            <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <Image x:Name="MiniCoverGlowImage"
-                                       Margin="-36"
-                                       Stretch="Fill"
-                                       IsHitTestVisible="False"
-                                       Opacity="0" />
+                    <Grid x:Name="MiniPlayerStage" VerticalAlignment="Center" HorizontalAlignment="Stretch">
+                        <Grid x:Name="MiniPlayerVerticalLayout"
+                              HorizontalAlignment="Stretch"
+                              VerticalAlignment="Center"
+                              RowSpacing="10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Grid x:Name="MiniCoverHost"
+                                  Grid.Row="0"
+                                  Width="148" Height="148"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center">
+                                <Canvas x:Name="MiniCoverGlowCanvas"
+                                        Width="148" Height="148"
+                                        IsHitTestVisible="False">
+                                    <Image x:Name="MiniCoverGlowImage"
+                                           Canvas.Left="-26"
+                                           Canvas.Top="-26"
+                                           Width="200" Height="200"
+                                           Stretch="Fill"
+                                           IsHitTestVisible="False"
+                                           Visibility="Collapsed"
+                                           Opacity="0" />
+                                </Canvas>
                                 <Border x:Name="MiniCoverBorder"
                                         Width="148" Height="148"
                                         CornerRadius="12"
                                         HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
                                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                         BorderThickness="1">
@@ -1189,10 +1222,16 @@
                                 </Border>
                             </Grid>
 
-                            <StackPanel Spacing="2" HorizontalAlignment="Stretch" Padding="6,0">
+                            <StackPanel x:Name="MiniTrackMetaPanel"
+                                        Grid.Row="1"
+                                        Spacing="2"
+                                        HorizontalAlignment="Stretch"
+                                        Padding="8,0">
                                 <TextBlock x:Name="MiniTitleText"
                                            Text="Nothing playing"
                                            Style="{StaticResource BodyStrongTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                           HorizontalAlignment="Stretch"
                                            TextAlignment="Center"
                                            MaxLines="1"
                                            TextTrimming="CharacterEllipsis" />
@@ -1200,11 +1239,12 @@
                                            Text="Pick a song to start listening"
                                            Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           HorizontalAlignment="Stretch"
                                            TextAlignment="Center"
                                            MaxLines="1"
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                        </StackPanel>
+                        </Grid>
 
                         <!-- Compact horizontal fallback when user resizes height very short (< 290 DIPs) -->
                         <Grid x:Name="MiniPlayerCompactLayout"
@@ -1398,10 +1438,12 @@
                 <!-- Top Bar: Brand + Lyrics Toggle + Queue Toggle + Exit Full Screen -->
                 <Grid Grid.Row="0">
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xEC4F;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <Image Source="ms-appx:///Assets/Store/Square44x44Logo.png"
+                               Width="20" Height="20"
+                               VerticalAlignment="Center" />
                         <TextBlock Text="Sonor"
                                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Foreground="#CCFFFFFF"
                                    VerticalAlignment="Center" />
                     </StackPanel>
 
@@ -1430,6 +1472,7 @@
                                       Height="36"
                                       Padding="12,0"
                                       CornerRadius="8"
+                                      Visibility="Collapsed"
                                       Click="FsLyricsToggleButton_Click">
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <FontIcon Glyph="&#xE8D2;" FontSize="14" />
@@ -1477,12 +1520,22 @@
                                 HorizontalAlignment="Center"
                                 Spacing="20"
                                 MaxWidth="640">
-                        <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Image x:Name="FsCoverGlowImage"
-                                   Margin="-84"
-                                   Stretch="Fill"
-                                   IsHitTestVisible="False"
-                                   Opacity="0" />
+                        <Grid x:Name="FsCoverHost"
+                              Width="480" Height="480"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center">
+                            <Canvas x:Name="FsCoverGlowCanvas"
+                                    Width="480" Height="480"
+                                    IsHitTestVisible="False">
+                                <Image x:Name="FsCoverGlowImage"
+                                       Canvas.Left="-76"
+                                       Canvas.Top="-76"
+                                       Width="632" Height="632"
+                                       Stretch="Fill"
+                                       IsHitTestVisible="False"
+                                       Visibility="Collapsed"
+                                       Opacity="0" />
+                            </Canvas>
                             <Border x:Name="FsCoverBorder"
                                     Width="480" Height="480"
                                     CornerRadius="16"
@@ -1523,6 +1576,7 @@
                             <TextBlock x:Name="FsTitleText"
                                        Text="Nothing playing"
                                        Style="{StaticResource TitleTextBlockStyle}"
+                                       Foreground="White"
                                        TextAlignment="Center"
                                        HorizontalAlignment="Center"
                                        MaxLines="2"
@@ -1547,7 +1601,7 @@
                                     <FontIcon x:Name="FsLikeIcon"
                                               Glyph="&#xEB51;"
                                               FontSize="16"
-                                              Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                              Foreground="White" />
                                 </Button>
                                 <Button x:Name="FsAddPlaylistButton"
                                         Width="38" Height="38"
@@ -1558,7 +1612,7 @@
                                         Click="AddCurrentToPlaylistButton_Click">
                                     <FontIcon Glyph="&#xE8F1;"
                                               FontSize="16"
-                                              Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                              Foreground="White" />
                                 </Button>
                                 <Button x:Name="FsStartRadioButton"
                                         Width="38" Height="38"
@@ -1569,7 +1623,7 @@
                                         Click="StartCurrentRadioButton_Click">
                                     <FontIcon Glyph="&#xE93E;"
                                               FontSize="16"
-                                              Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                              Foreground="White" />
                                 </Button>
                                 <Button x:Name="FsShareButton"
                                         Width="38" Height="38"
@@ -1580,7 +1634,7 @@
                                         Click="ShareButton_Click">
                                     <FontIcon Glyph="&#xE72D;"
                                               FontSize="16"
-                                              Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                              Foreground="White" />
                                 </Button>
                             </StackPanel>
                         </StackPanel>
@@ -1596,7 +1650,7 @@
                             <TextBlock x:Name="FsLyricsEmptyText"
                                        Text="No lyrics available for this track."
                                        Style="{StaticResource SubtitleTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Foreground="#CCFFFFFF"
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center"
                                        TextAlignment="Center"
@@ -1625,6 +1679,7 @@
                                        Grid.Row="0"
                                        Text="Up next"
                                        Style="{StaticResource SubtitleTextBlockStyle}"
+                                       Foreground="White"
                                        Margin="6,0" />
                             <ScrollView x:Name="FsQueueScrollView"
                                         Grid.Row="1"
@@ -1659,12 +1714,12 @@
                             <TextBlock x:Name="FsCurrentTimeText"
                                        Text="0:00"
                                        Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                       Foreground="#CCFFFFFF" />
                             <TextBlock x:Name="FsTotalTimeText"
                                        Text="0:00"
                                        HorizontalAlignment="Right"
                                        Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                       Foreground="#CCFFFFFF" />
                         </Grid>
                     </StackPanel>
 

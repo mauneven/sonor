@@ -14,23 +14,33 @@ public sealed class AlwaysActiveAcrylicBackdrop : SystemBackdrop
     private DesktopAcrylicController? _controller;
     private SystemBackdropConfiguration? _ownConfig;
     private readonly DesktopAcrylicKind _kind;
+    private bool _isDisconnected;
 
     public AlwaysActiveAcrylicBackdrop(DesktopAcrylicKind kind = DesktopAcrylicKind.Base)
     {
         _kind = kind;
     }
 
-    private void SyncConfigFromDefault(ICompositionSupportsSystemBackdrop target, XamlRoot xamlRoot)
+    private void SyncConfigFromDefault(ICompositionSupportsSystemBackdrop? target, XamlRoot? xamlRoot)
     {
-        if (_controller is null || _ownConfig is null) return;
+        if (_isDisconnected || _controller is null || _ownConfig is null || target is null || xamlRoot is null)
+            return;
 
-        var def = GetDefaultSystemBackdropConfiguration(target, xamlRoot);
-        _ownConfig.Theme = def.Theme;
-        _ownConfig.IsHighContrast = def.IsHighContrast;
-        _ownConfig.HighContrastBackgroundColor = def.HighContrastBackgroundColor;
-        // CRITICAL: keep IsInputActive permanently true on our private config instance
-        _ownConfig.IsInputActive = true;
-        _controller.SetSystemBackdropConfiguration(_ownConfig);
+        try
+        {
+            var def = GetDefaultSystemBackdropConfiguration(target, xamlRoot);
+            if (def is null) return;
+            _ownConfig.Theme = def.Theme;
+            _ownConfig.IsHighContrast = def.IsHighContrast;
+            _ownConfig.HighContrastBackgroundColor = def.HighContrastBackgroundColor;
+            // CRITICAL: keep IsInputActive permanently true on our private config instance
+            _ownConfig.IsInputActive = true;
+            _controller.SetSystemBackdropConfiguration(_ownConfig);
+        }
+        catch
+        {
+            // Target or Composition controller may be tearing down during theme/backdrop switch
+        }
     }
 
     protected override void OnTargetConnected(ICompositionSupportsSystemBackdrop connectedTarget, XamlRoot xamlRoot)
@@ -40,11 +50,21 @@ public sealed class AlwaysActiveAcrylicBackdrop : SystemBackdrop
         if (_controller is not null || !DesktopAcrylicController.IsSupported())
             return;
 
-        _controller = new DesktopAcrylicController { Kind = _kind };
-        _ownConfig = new SystemBackdropConfiguration { IsInputActive = true };
+        try
+        {
+            _isDisconnected = false;
+            _controller = new DesktopAcrylicController { Kind = _kind };
+            _ownConfig = new SystemBackdropConfiguration { IsInputActive = true };
 
-        SyncConfigFromDefault(connectedTarget, xamlRoot);
-        _controller.AddSystemBackdropTarget(connectedTarget);
+            SyncConfigFromDefault(connectedTarget, xamlRoot);
+            _controller.AddSystemBackdropTarget(connectedTarget);
+        }
+        catch
+        {
+            try { _controller?.Dispose(); } catch { }
+            _controller = null;
+            _ownConfig = null;
+        }
     }
 
     protected override void OnDefaultSystemBackdropConfigurationChanged(
@@ -52,19 +72,23 @@ public sealed class AlwaysActiveAcrylicBackdrop : SystemBackdrop
         XamlRoot xamlRoot)
     {
         // Do NOT call base (which would bind the mutable default config whose IsInputActive flips to false on deactivate)
+        if (_isDisconnected) return;
         SyncConfigFromDefault(target, xamlRoot);
     }
 
     protected override void OnTargetDisconnected(ICompositionSupportsSystemBackdrop disconnectedTarget)
     {
+        _isDisconnected = true;
         base.OnTargetDisconnected(disconnectedTarget);
 
-        if (_controller is not null)
-        {
-            _controller.RemoveSystemBackdropTarget(disconnectedTarget);
-            _controller.Dispose();
-            _controller = null;
-        }
+        var ctrl = _controller;
+        _controller = null;
         _ownConfig = null;
+
+        if (ctrl is not null)
+        {
+            try { ctrl.RemoveSystemBackdropTarget(disconnectedTarget); } catch { }
+            try { ctrl.Dispose(); } catch { }
+        }
     }
 }

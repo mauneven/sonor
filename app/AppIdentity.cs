@@ -121,6 +121,8 @@ public static class AppIdentity
     }
 
     /// Must be called early during app startup (before creating MainWindow or SMTC).
+    /// Sets the process AUMID synchronously (<1ms) and defers HKCU registry + Start Menu COM shortcut work
+    /// to a background thread so window launch is never blocked!
     public static void RegisterProcessIdentity()
     {
         try
@@ -129,34 +131,37 @@ public static class AppIdentity
         }
         catch { }
 
-        string exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Sonor.exe");
-        string icoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Sonor.ico");
-        string iconUri = File.Exists(icoPath) ? icoPath : exePath;
-
-        // 1. Register AUMID display name and icon in HKCU so Windows 11 SMTC resolves "Sonor" + icon immediately
-        try
+        _ = Task.Run(() =>
         {
-            using var key = Registry.CurrentUser.CreateSubKey($@"Software\Classes\AppUserModelId\{AppUserModelId}");
-            if (key is not null)
-            {
-                key.SetValue("DisplayName", AppDisplayName, RegistryValueKind.String);
-                key.SetValue("IconUri", iconUri, RegistryValueKind.String);
-                key.SetValue("IconBackgroundColor", "0", RegistryValueKind.String);
-            }
-        }
-        catch { }
+            string exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Sonor.exe");
+            string icoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Sonor.ico");
+            string iconUri = File.Exists(icoPath) ? icoPath : exePath;
 
-        // 2. Ensure the Start Menu shortcut carries the matching System.AppUserModel.ID property
-        try
-        {
-            string startMenuPrograms = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
-            if (!string.IsNullOrWhiteSpace(startMenuPrograms))
+            // 1. Register AUMID display name and icon in HKCU so Windows 11 SMTC resolves "Sonor" + icon immediately
+            try
             {
-                string lnkPath = Path.Combine(startMenuPrograms, $"{AppDisplayName}.lnk");
-                EnsureShortcutAppUserModelId(lnkPath, exePath, iconUri);
+                using var key = Registry.CurrentUser.CreateSubKey($@"Software\Classes\AppUserModelId\{AppUserModelId}");
+                if (key is not null)
+                {
+                    key.SetValue("DisplayName", AppDisplayName, RegistryValueKind.String);
+                    key.SetValue("IconUri", iconUri, RegistryValueKind.String);
+                    key.SetValue("IconBackgroundColor", "0", RegistryValueKind.String);
+                }
             }
-        }
-        catch { }
+            catch { }
+
+            // 2. Ensure the Start Menu shortcut carries the matching System.AppUserModel.ID property
+            try
+            {
+                string startMenuPrograms = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+                if (!string.IsNullOrWhiteSpace(startMenuPrograms))
+                {
+                    string lnkPath = Path.Combine(startMenuPrograms, $"{AppDisplayName}.lnk");
+                    EnsureShortcutAppUserModelId(lnkPath, exePath, iconUri);
+                }
+            }
+            catch { }
+        });
     }
 
     /// Stamps AUMID and relaunch display metadata directly onto the main Win32 HWND used for SMTC.

@@ -217,9 +217,11 @@ public sealed class DiscordRpcClient : IDisposable
         double durationSecs)
     {
         if (_disposed || !_enabled) return;
-        await _ioLock.WaitAsync().ConfigureAwait(false);
+        try { await _ioLock.WaitAsync().ConfigureAwait(false); }
+        catch (ObjectDisposedException) { return; }
         try
         {
+            if (_disposed || !_enabled) return;
             if (!await EnsureConnectedLockedAsync().ConfigureAwait(false))
                 return;
 
@@ -246,17 +248,18 @@ public sealed class DiscordRpcClient : IDisposable
         }
         finally
         {
-            _ioLock.Release();
+            try { _ioLock.Release(); } catch (ObjectDisposedException) { }
         }
     }
 
     private async Task SendClearAsync()
     {
         if (_disposed) return;
-        await _ioLock.WaitAsync().ConfigureAwait(false);
+        try { await _ioLock.WaitAsync().ConfigureAwait(false); }
+        catch (ObjectDisposedException) { return; }
         try
         {
-            if (!IsConnected) return;
+            if (_disposed || !IsConnected) return;
             var json = DiscordRpcHelper.BuildClearActivityJson(Environment.ProcessId, Guid.NewGuid().ToString("N"));
             await WriteFrameLockedAsync(OpFrame, json).ConfigureAwait(false);
             await DrainOneResponseLockedAsync().ConfigureAwait(false);
@@ -267,17 +270,18 @@ public sealed class DiscordRpcClient : IDisposable
         }
         finally
         {
-            _ioLock.Release();
+            try { _ioLock.Release(); } catch (ObjectDisposedException) { }
         }
     }
 
     public async Task ClearAndDisconnectAsync()
     {
         if (_disposed) return;
-        await _ioLock.WaitAsync().ConfigureAwait(false);
+        try { await _ioLock.WaitAsync().ConfigureAwait(false); }
+        catch (ObjectDisposedException) { return; }
         try
         {
-            if (IsConnected)
+            if (!_disposed && IsConnected)
             {
                 try
                 {
@@ -291,7 +295,7 @@ public sealed class DiscordRpcClient : IDisposable
         }
         finally
         {
-            _ioLock.Release();
+            try { _ioLock.Release(); } catch (ObjectDisposedException) { }
         }
     }
 

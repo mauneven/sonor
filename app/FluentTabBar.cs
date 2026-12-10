@@ -197,23 +197,32 @@ public sealed class FluentTabItem
     {
         if (Container is null || TextControl is null || IconControl is null) return;
 
-        var res = Application.Current.Resources;
-        if (_isPressed && res.TryGetValue("SubtleFillColorTertiaryBrush", out var pressBrush) && pressBrush is Brush pb)
-            Container.Background = pb;
-        else if (_isPointerOver && res.TryGetValue("SubtleFillColorSecondaryBrush", out var hoverBrush) && hoverBrush is Brush hb)
-            Container.Background = hb;
-        else
-            Container.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        bool isDark = Owner?.IsDarkTheme ?? (Container.ActualTheme == ElementTheme.Dark);
 
-        string fgKey = (_isSelected || _isPointerOver)
-            ? "TextFillColorPrimaryBrush"
-            : "TextFillColorSecondaryBrush";
-
-        if (res.TryGetValue(fgKey, out var fgObj) && fgObj is Brush fgBrush)
+        if (_isPressed)
         {
-            TextControl.Foreground = fgBrush;
-            IconControl.Foreground = fgBrush;
+            Container.Background = new SolidColorBrush(isDark
+                ? Windows.UI.Color.FromArgb(14, 255, 255, 255)
+                : Windows.UI.Color.FromArgb(22, 0, 0, 0));
         }
+        else if (_isPointerOver)
+        {
+            Container.Background = new SolidColorBrush(isDark
+                ? Windows.UI.Color.FromArgb(20, 255, 255, 255)
+                : Windows.UI.Color.FromArgb(13, 0, 0, 0));
+        }
+        else
+        {
+            Container.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        }
+
+        var fgColor = (_isSelected || _isPointerOver)
+            ? (isDark ? Windows.UI.Color.FromArgb(255, 255, 255, 255) : Windows.UI.Color.FromArgb(228, 0, 0, 0))
+            : (isDark ? Windows.UI.Color.FromArgb(196, 255, 255, 255) : Windows.UI.Color.FromArgb(158, 0, 0, 0));
+
+        var fgBrush = new SolidColorBrush(fgColor);
+        TextControl.Foreground = fgBrush;
+        IconControl.Foreground = fgBrush;
     }
 }
 
@@ -245,8 +254,24 @@ public sealed class FluentTabBar : Grid
     private FluentTabItem? _selectedItem;
     private Storyboard? _indicatorStoryboard;
     private Brush? _customIndicatorBrush;
+    private bool? _themeOverrideDark;
     private bool _hasPositionedIndicator;
     private bool _snapQueued;
+
+    public bool IsDarkTheme => _themeOverrideDark ?? (ActualTheme == ElementTheme.Dark);
+
+    public void SetThemeOverride(bool? isDark)
+    {
+        _themeOverrideDark = isDark;
+        RefreshTheme();
+    }
+
+    public void RefreshTheme()
+    {
+        ApplyIndicatorBrush();
+        foreach (var item in _items)
+            item.UpdateVisualState();
+    }
 
     public void SetIndicatorBrush(Brush? customBrush)
     {
@@ -304,14 +329,13 @@ public sealed class FluentTabBar : Grid
         Children.Add(_tabsPanel);
         Children.Add(_indicatorCanvas);
 
-        Loaded += (_, _) => RequestIndicatorSnap();
-        SizeChanged += (_, _) => RequestIndicatorSnap();
-        ActualThemeChanged += (_, _) =>
+        Loaded += (_, _) =>
         {
-            ApplyIndicatorBrush();
-            foreach (var item in _items)
-                item.UpdateVisualState();
+            RefreshTheme();
+            RequestIndicatorSnap();
         };
+        SizeChanged += (_, _) => RequestIndicatorSnap();
+        ActualThemeChanged += (_, _) => RefreshTheme();
     }
 
     public FluentTabItem AddTab(string text, string? glyph = null, object? tag = null, bool isSelected = false)
@@ -385,10 +409,18 @@ public sealed class FluentTabBar : Grid
             _indicatorPill.Background = _customIndicatorBrush;
             return;
         }
-        if (Application.Current.Resources.TryGetValue("AccentFillColorDefaultBrush", out var accent) && accent is Brush brush)
+
+        bool isDark = IsDarkTheme;
+        string colorKey = isDark ? "SystemAccentColorLight2" : "SystemAccentColorDark1";
+        if (Application.Current.Resources.TryGetValue(colorKey, out var raw) && raw is Windows.UI.Color accentColor)
         {
-            _indicatorPill.Background = brush;
+            _indicatorPill.Background = new SolidColorBrush(accentColor);
+            return;
         }
+
+        _indicatorPill.Background = new SolidColorBrush(isDark
+            ? Windows.UI.Color.FromArgb(255, 96, 205, 255)
+            : Windows.UI.Color.FromArgb(255, 0, 103, 192));
     }
 
     private bool TryMeasureTarget(FluentTabItem item, out double targetX, out double targetWidth)

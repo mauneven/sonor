@@ -13,16 +13,16 @@ public sealed partial class MainWindow
     private UIElement? _activeSkeletonRoot;
     private Storyboard? _activeSkeletonStoryboard;
 
-    private static Brush SkeletonFillBrush =>
-        (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
+    private Brush SkeletonFillBrush =>
+        GetThemeBrush(ThemeBrushKind.SkeletonFill);
 
-    private static Brush SkeletonCardBrush =>
-        (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
+    private Brush SkeletonCardBrush =>
+        GetThemeBrush(ThemeBrushKind.SkeletonCard);
 
-    private static Brush SkeletonStrokeBrush =>
-        (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+    private Brush SkeletonStrokeBrush =>
+        GetThemeBrush(ThemeBrushKind.CardStroke);
 
-    private static Border MakeSkeletonBox(double width, double height, double radius = 6, HorizontalAlignment hAlign = HorizontalAlignment.Left)
+    private Border MakeSkeletonBox(double width, double height, double radius = 6, HorizontalAlignment hAlign = HorizontalAlignment.Left)
     {
         var b = new Border
         {

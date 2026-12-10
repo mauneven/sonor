@@ -13,7 +13,7 @@ namespace Sonor;
 /// and trims inactive working-set pages when navigating or hiding to the system tray.
 public static class MemoryHelper
 {
-    private const int MaxCachedBitmaps = 180;
+    private const int MaxCachedBitmaps = 96;
     private static readonly Dictionary<string, LinkedListNode<(string Key, BitmapImage Image)>> _bitmapCache = new(StringComparer.Ordinal);
     private static readonly LinkedList<(string Key, BitmapImage Image)> _bitmapLru = new();
     private static DateTime _lastSoftTrimUtc = DateTime.MinValue;

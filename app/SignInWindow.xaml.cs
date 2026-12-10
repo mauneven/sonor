@@ -1,9 +1,11 @@
+using Microsoft.UI;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Web.WebView2.Core;
 using Windows.Graphics;
+using Windows.UI;
 
 namespace Sonor;
 
@@ -12,13 +14,17 @@ public sealed partial class SignInWindow : Window
     public event Action<string>? CookiesCaptured;
     private bool _captured;
 
-    public SignInWindow()
+    public SignInWindow(ElementTheme requestedTheme = ElementTheme.Default)
     {
         this.InitializeComponent();
+
+        if (Content is FrameworkElement root)
+            root.RequestedTheme = requestedTheme;
 
         SystemBackdrop = new MicaBackdrop { Kind = MicaKind.Base };
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
+        SyncTitleBarButtons(requestedTheme);
         AppWindow.Resize(new SizeInt32(520, 720));
         var iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Sonor.ico");
         if (System.IO.File.Exists(iconPath))
@@ -32,6 +38,38 @@ public sealed partial class SignInWindow : Window
         };
 
         _ = InitializeWebViewAsync();
+    }
+
+    private void SyncTitleBarButtons(ElementTheme requestedTheme)
+    {
+        try
+        {
+            if (AppWindow is null || !AppWindowTitleBar.IsCustomizationSupported()) return;
+            bool isDark = requestedTheme == ElementTheme.Dark
+                || (requestedTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark);
+            var tb = AppWindow.TitleBar;
+            tb.ButtonBackgroundColor = Colors.Transparent;
+            tb.ButtonInactiveBackgroundColor = Colors.Transparent;
+            if (isDark)
+            {
+                tb.ButtonForegroundColor = Color.FromArgb(255, 244, 244, 246);
+                tb.ButtonHoverForegroundColor = Colors.White;
+                tb.ButtonHoverBackgroundColor = Color.FromArgb(24, 255, 255, 255);
+                tb.ButtonPressedForegroundColor = Color.FromArgb(220, 255, 255, 255);
+                tb.ButtonPressedBackgroundColor = Color.FromArgb(16, 255, 255, 255);
+                tb.ButtonInactiveForegroundColor = Color.FromArgb(140, 255, 255, 255);
+            }
+            else
+            {
+                tb.ButtonForegroundColor = Color.FromArgb(228, 0, 0, 0);
+                tb.ButtonHoverForegroundColor = Colors.Black;
+                tb.ButtonHoverBackgroundColor = Color.FromArgb(16, 0, 0, 0);
+                tb.ButtonPressedForegroundColor = Color.FromArgb(180, 0, 0, 0);
+                tb.ButtonPressedBackgroundColor = Color.FromArgb(26, 0, 0, 0);
+                tb.ButtonInactiveForegroundColor = Color.FromArgb(110, 0, 0, 0);
+            }
+        }
+        catch { }
     }
 
     private async Task InitializeWebViewAsync()

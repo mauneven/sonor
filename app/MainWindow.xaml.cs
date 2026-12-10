@@ -88,6 +88,7 @@ public sealed partial class MainWindow : Window
     // Always-on-top resizable Windows 11 soft Acrylic Mini Player state
     private bool _isMiniPlayer;
     private string _miniMode = "player"; // "player" | "lyrics" | "queue"
+    private bool _hasCurrentTrackLyrics;
     private bool _isDraggingMiniSeek;
     private bool _syncingMiniSlider;
     private bool _isDraggingMiniWindow;
@@ -246,8 +247,14 @@ public sealed partial class MainWindow : Window
     private WheelScrollRouter? _wheelRouter;
     private SystemTrayIcon? _trayIcon;
     private IntPtr _mainHwnd;
+    private IntPtr _hIconBig;
+    private IntPtr _hIconSmall;
     private bool _isExplicitExit;
     private bool _shuttingDown;
+    private bool _isWindowHiddenOrMinimized;
+    private bool _postFrameInitStarted;
+    private const int MaxPreservedPages = 3;
+    private readonly LinkedList<string> _preservedPageOrder = new();
 
     private const int SW_HIDE = 0;
     private const int SW_SHOW = 5;
@@ -267,6 +274,9 @@ public sealed partial class MainWindow : Window
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr LoadImage(IntPtr hInst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT
@@ -288,7 +298,7 @@ public sealed partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
-    private static void ApplyNativeWindowIcon(IntPtr hwnd, string iconPath)
+    private void ApplyNativeWindowIcon(IntPtr hwnd, string iconPath)
     {
         const uint IMAGE_ICON = 1;
         const uint LR_LOADFROMFILE = 0x0010;
@@ -297,8 +307,16 @@ public sealed partial class MainWindow : Window
         {
             var hBig = LoadImage(IntPtr.Zero, iconPath, IMAGE_ICON, 256, 256, LR_LOADFROMFILE);
             var hSmall = LoadImage(IntPtr.Zero, iconPath, IMAGE_ICON, 32, 32, LR_LOADFROMFILE);
-            if (hBig != IntPtr.Zero) SendMessage(hwnd, WM_SETICON, (IntPtr)1, hBig);
-            if (hSmall != IntPtr.Zero) SendMessage(hwnd, WM_SETICON, IntPtr.Zero, hSmall);
+            if (hBig != IntPtr.Zero)
+            {
+                _hIconBig = hBig;
+                SendMessage(hwnd, WM_SETICON, (IntPtr)1, hBig);
+            }
+            if (hSmall != IntPtr.Zero)
+            {
+                _hIconSmall = hSmall;
+                SendMessage(hwnd, WM_SETICON, IntPtr.Zero, hSmall);
+            }
         }
         catch { }
     }
@@ -362,26 +380,10 @@ public sealed partial class MainWindow : Window
             ApplyNativeWindowIcon(mainHwnd, iconPath);
         }
 
-        // 2. Initialize Rust Core Engine + Settings (auto-detect Windows language on first launch)
-        CoreBridge.Init();
-        var settingsFile = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Sonor",
-            "settings.json");
-        bool isFirstLaunch = !File.Exists(settingsFile);
-        _settings = CoreBridge.GetSettings();
-        if (isFirstLaunch)
-        {
-            var detected = L10n.DetectSystemLanguage();
-            _settings = CoreBridge.SaveSettings(_settings with { Language = detected });
-        }
-        L10n.Lang = _settings.Language;
-        _discordRpc.Configure(_settings.DiscordRpc, _settings.DiscordClientId);
-
-        // Apply saved sidebar width cleanly
-        var initW = Math.Clamp(_settings.SidebarWidth > 100 ? _settings.SidebarWidth : 392.0, 320.0, 660.0);
-        SidebarColumn.Width = new GridLength(initW);
-        UpdateResponsiveCoverSize(initW);
+        // 2. Ultra-fast minimal shell setup so Activate() paints frame 1 immediately (<100ms)!
+        //    Rust core init, disk I/O, SMTC, SystemTrayIcon, Discord RPC & StoreContext all run post-first-frame.
+        SidebarColumn.Width = new GridLength(392.0);
+        UpdateResponsiveCoverSize(392.0);
         InitPersonalization();
         RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(RootGrid_GlobalPointerPressed), handledEventsToo: true);
 
@@ -406,15 +408,31 @@ public sealed partial class MainWindow : Window
         // Automatic, DPI-invariant Win32 + WinUI 3 mouse-wheel & touchpad scroll router
         _wheelRouter = new WheelScrollRouter(mainHwnd, () => Content);
 
-        Activated += (_, _) => _wheelRouter?.AttachToWindowTree();
+        // On-demand playback/lyrics timer: stays STOPPED (0.0% CPU) while idle/paused!
+        _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        _pollTimer.Tick += PollTimer_Tick;
+
+        Activated += (_, _) =>
+        {
+            if (_isWindowHiddenOrMinimized)
+                OnWindowVisibilityChanged(isHiddenOrMinimized: false);
+            _wheelRouter?.AttachToWindowTree();
+        };
         if (Content is FrameworkElement rootFe)
         {
             rootFe.Loaded += (_, _) =>
             {
-                DispatcherQueue.TryEnqueue(ApplyPersonalizationAccent);
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (_isWindowClosed) return;
+                    SyncTitleBarTheme();
+                    ApplyPersonalizationAccent();
+                    RefreshAllLiveVisualsForTheme(rebuildActivePage: false);
+                });
                 _wheelRouter?.AttachToWindowTree();
                 UpdateTitleBarPassthroughRegions();
                 MainContentScroll.Focus(FocusState.Programmatic);
+                StartDeferredPostFrameInit(mainHwnd, iconPath);
             };
         }
 
@@ -429,53 +447,230 @@ public sealed partial class MainWindow : Window
 
         _initialized = true;
 
-        ApplyLocalization();
-        AppIdentity.ApplyWindowIdentity(mainHwnd, iconPath);
-        InitializeSmtc();
-
-        _account = CoreBridge.GetAccount();
-        UpdateAccountUi();
-
-        // Restore last saved queue, recent tracks, active song, exact playback second, volume, shuffle & repeat
-        // BEFORE loading Home so local listening history immediately personalizes the Home feed!
-        RestoreSavedPlaybackState();
-        _ = LoadHomeAsync();
-
-        // Native Windows 11 system tray icon (stays in notification area, supports close-to-tray + min window size)
-        _trayIcon = new SystemTrayIcon(
-            mainHwnd,
-            iconPath,
-            getMenuState: () => new TrayMenuState(_currentTrack is not null, _playbackStatus == "playing"),
-            onOpen: () => DispatcherQueue.TryEnqueue(RestoreFromTray),
-            onPlayPause: () => DispatcherQueue.TryEnqueue(TogglePlayPauseFromTray),
-            onPrev: () => DispatcherQueue.TryEnqueue(PlayPrevTrack),
-            onNext: () => DispatcherQueue.TryEnqueue(PlayNextTrack),
-            onExit: () => DispatcherQueue.TryEnqueue(ExitApplication),
-            minWidthDip: 420,
-            minHeightDip: 580);
-
-        // Lightweight 10 Hz timer (local Stopwatch interpolation for Premium push audio; Rust poll only when active)
-        _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        _pollTimer.Tick += PollTimer_Tick;
-        _pollTimer.Start();
+        // Paint crisp Home skeleton immediately on frame 1 while background Rust core initializes
+        ShowPageSkeleton();
 
         AppWindow.Closing += MainWindow_Closing;
         AppWindow.Changed += (_, args) =>
         {
-            if (args.DidPresenterChange
-                && AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized })
+            if (args.DidPresenterChange && AppWindow.Presenter is OverlappedPresenter p)
             {
-                MemoryHelper.TrimMemory(aggressive: true);
+                bool minimized = p.State == OverlappedPresenterState.Minimized;
+                OnWindowVisibilityChanged(minimized);
+                if (minimized)
+                    MemoryHelper.TrimMemory(aggressive: true);
             }
         };
         Closed += (_, _) => ShutdownApplication();
+    }
 
-        // Schedule a one-shot non-blocking memory trim after initial Home load settles
+    /// Runs ALL heavy startup work (Rust core FFI, settings/account/session disk I/O, SMTC, Tray icon,
+    /// AUMID window property store, Discord RPC) strictly AFTER the first frame is painted on screen!
+    private void StartDeferredPostFrameInit(IntPtr mainHwnd, string iconPath)
+    {
+        if (_postFrameInitStarted || _isWindowClosed) return;
+        _postFrameInitStarted = true;
+
+        // 1. Background thread: Rust core init + settings + account + saved playback state (ZERO UI thread block!)
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                CoreBridge.Init();
+
+                var settingsFile = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Sonor",
+                    "settings.json");
+                bool isFirstLaunch = !File.Exists(settingsFile);
+                var loadedSettings = CoreBridge.GetSettings();
+                if (isFirstLaunch)
+                {
+                    var detected = L10n.DetectSystemLanguage();
+                    loadedSettings = CoreBridge.SaveSettings(loadedSettings with { Language = detected });
+                }
+
+                var loadedAccount = CoreBridge.GetAccount();
+                var savedPlayback = PlaybackStateStore.Load();
+
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (_isWindowClosed) return;
+                    try
+                    {
+                        _settings = loadedSettings;
+                        L10n.Lang = _settings.Language;
+
+                        var initW = Math.Clamp(_settings.SidebarWidth > 100 ? _settings.SidebarWidth : 392.0, 320.0, 660.0);
+                        if (Math.Abs(SidebarColumn.Width.Value - initW) > 1.0 && !_isCompactMode && !_isMiniPlayer)
+                        {
+                            SidebarColumn.Width = new GridLength(initW);
+                            UpdateResponsiveCoverSize(initW);
+                        }
+
+                        ApplyLocalization();
+                        _account = loadedAccount;
+                        UpdateAccountUi();
+
+                        // Restore queue, active track & listening history BEFORE loading Home so taste signals apply immediately!
+                        RestoreSavedPlaybackState(savedPlayback);
+                        _ = LoadHomeAsync();
+
+                        // Configure Discord RPC lazily after playback state & UI are ready
+                        _discordRpc.Configure(_settings.DiscordRpc, _settings.DiscordClientId);
+                    }
+                    catch (Exception ex)
+                    {
+                        AudioQualityHelper.LogDiagnostic($"Post-frame UI hydrate error: {ex.Message}");
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                AudioQualityHelper.LogDiagnostic($"Background core startup error: {ex}");
+            }
+        });
+
+        // 2. Low-priority UI thread: native SMTC, System Tray Icon, and Window AUMID after first paint settles
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_isWindowClosed) return;
+            try
+            {
+                AppIdentity.ApplyWindowIdentity(mainHwnd, iconPath);
+                InitializeSmtc();
+                if (_currentTrack is not null)
+                {
+                    UpdateSmtcMetadata(_currentTrack);
+                    UpdateSmtcStatus(_playbackStatus == "playing" ? "playing" : "paused");
+                }
+
+                _trayIcon = new SystemTrayIcon(
+                    mainHwnd,
+                    iconPath,
+                    getMenuState: () => new TrayMenuState(_currentTrack is not null, _playbackStatus == "playing"),
+                    onOpen: () => DispatcherQueue.TryEnqueue(RestoreFromTray),
+                    onPlayPause: () => DispatcherQueue.TryEnqueue(TogglePlayPauseFromTray),
+                    onPrev: () => DispatcherQueue.TryEnqueue(PlayPrevTrack),
+                    onNext: () => DispatcherQueue.TryEnqueue(PlayNextTrack),
+                    onExit: () => DispatcherQueue.TryEnqueue(ExitApplication),
+                    minWidthDip: 420,
+                    minHeightDip: 580);
+
+                if (_currentTrack is not null)
+                {
+                    var artistLinks = GetArtistLinks(_currentTrack);
+                    string artistDisplay = artistLinks.Count > 0
+                        ? string.Join(", ", artistLinks.Select(a => a.Name))
+                        : (_currentTrack.Artist ?? string.Empty);
+                    _trayIcon.UpdateTooltip(_currentTrack.Title, artistDisplay);
+                }
+            }
+            catch (Exception ex)
+            {
+                AudioQualityHelper.LogDiagnostic($"Deferred tray/SMTC init error: {ex.Message}");
+            }
+        });
+
+        // 3. One-shot non-blocking working-set trim after startup settles
         _ = Task.Run(async () =>
         {
             await Task.Delay(5000);
-            MemoryHelper.TrimMemory(aggressive: false);
+            if (!_isWindowClosed)
+                MemoryHelper.TrimMemory(aggressive: false);
         });
+    }
+
+    private void OnWindowVisibilityChanged(bool isHiddenOrMinimized)
+    {
+        if (_isWindowHiddenOrMinimized == isHiddenOrMinimized) return;
+        _isWindowHiddenOrMinimized = isHiddenOrMinimized;
+
+        if (isHiddenOrMinimized)
+        {
+            // Pause purely cosmetic UI animations (equalizer bars & skeleton pulse) while hidden/minimized!
+            foreach (var row in _renderedTrackRows)
+            {
+                try { row.EqualizerStoryboard.Stop(); } catch { }
+            }
+            try { _activeSkeletonStoryboard?.Pause(); } catch { }
+        }
+        else
+        {
+            try { _activeSkeletonStoryboard?.Resume(); } catch { }
+            UpdateRenderedTrackRowsNowPlaying();
+
+            // Immediately sync visual progress/lyrics on restore
+            if (_playbackStatus == "playing")
+                SyncVisiblePlaybackPositionOnce();
+        }
+
+        SyncPollTimerState();
+    }
+
+    /// Adaptive timer controller:
+    /// - Idle / paused / stopped with no sleep timer -> STOPPED (0.0% CPU, 0 FFI calls!)
+    /// - Hidden or minimized while playing (Premium push, no sleep timer) -> STOPPED (push ended event works with 0 timer!)
+    /// - Hidden or minimized while playing (Rust WASAPI or sleep timer) -> 1 Hz (only checks track_ended & sleep timer; 0 XAML churn!)
+    /// - Visible while playing / loading / sleep timer -> 10 Hz smooth slider & synced lyrics!
+    private void SyncPollTimerState()
+    {
+        if (_pollTimer is null || _isWindowClosed) return;
+
+        bool activePlayback = _playbackStatus is "playing" or "loading";
+        bool sleepActive = _sleepTimer.IsActive;
+
+        if (!activePlayback && !sleepActive)
+        {
+            if (_pollTimer.IsEnabled)
+                _pollTimer.Stop();
+            return;
+        }
+
+        if (_isWindowHiddenOrMinimized)
+        {
+            if (_usePremiumWebAudio && !sleepActive)
+            {
+                if (_pollTimer.IsEnabled)
+                    _pollTimer.Stop();
+                return;
+            }
+            var slowInterval = TimeSpan.FromMilliseconds(1000);
+            if (_pollTimer.Interval != slowInterval)
+                _pollTimer.Interval = slowInterval;
+            if (!_pollTimer.IsEnabled)
+                _pollTimer.Start();
+            return;
+        }
+
+        var fastInterval = TimeSpan.FromMilliseconds(100);
+        if (_pollTimer.Interval != fastInterval)
+            _pollTimer.Interval = fastInterval;
+        if (!_pollTimer.IsEnabled)
+            _pollTimer.Start();
+    }
+
+    private void SyncVisiblePlaybackPositionOnce()
+    {
+        try
+        {
+            double pos = GetCurrentLyricPositionSecs();
+            if (!_usePremiumWebAudio && _currentTrack is not null)
+            {
+                var snap = CoreBridge.GetPlaybackState();
+                pos = snap.PositionSecs;
+            }
+            double clamped = Math.Clamp(pos, 0, Math.Max(1, _durationSecs));
+            if (!_isDraggingSeek)
+            {
+                SeekSlider.Value = clamped;
+                CurrentTimeText.Text = FormatTime(clamped);
+                CompactProgressBar.Value = _durationSecs > 0 ? (clamped / _durationSecs) * 100.0 : 0;
+            }
+            if (_syncedLines.Count > 0 && !_isDraggingSeek)
+                UpdateActiveLyricLine(clamped, forceScroll: true);
+        }
+        catch { }
     }
 
     // ==================== WINDOWS 11 SYSTEM TRAY & CLOSE LIFECYCLE ====================
@@ -498,6 +693,8 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            OnWindowVisibilityChanged(isHiddenOrMinimized: true);
+            InvalidateAllPreservedVisualTrees();
             if (_mainHwnd != IntPtr.Zero)
                 ShowWindow(_mainHwnd, SW_HIDE);
             AppWindow.Hide();
@@ -520,6 +717,7 @@ public sealed partial class MainWindow : Window
                 SetForegroundWindow(_mainHwnd);
             }
             Activate();
+            OnWindowVisibilityChanged(isHiddenOrMinimized: false);
             _wheelRouter?.AttachToWindowTree();
         }
         catch (Exception ex)
@@ -615,11 +813,11 @@ public sealed partial class MainWindow : Window
         return 0;
     }
 
-    private void RestoreSavedPlaybackState()
+    private void RestoreSavedPlaybackState(SavedPlaybackStateDto? preloaded = null)
     {
         try
         {
-            var saved = PlaybackStateStore.Load();
+            var saved = preloaded ?? PlaybackStateStore.Load();
             if (saved is null) return;
 
             if (saved.RecentlyPlayed is not null)
@@ -739,6 +937,7 @@ public sealed partial class MainWindow : Window
     {
         if (_shuttingDown) return;
         _shuttingDown = true;
+        _isWindowClosed = true;
         _isExplicitExit = true;
 
         // Persist queue, active song, exact second, and volume synchronously before hiding/exiting!
@@ -757,6 +956,8 @@ public sealed partial class MainWindow : Window
         _pollTimer.Stop();
         try { _trayIcon?.Dispose(); } catch { }
         _trayIcon = null;
+        if (_hIconBig != IntPtr.Zero) { try { DestroyIcon(_hIconBig); } catch { } _hIconBig = IntPtr.Zero; }
+        if (_hIconSmall != IntPtr.Zero) { try { DestroyIcon(_hIconSmall); } catch { } _hIconSmall = IntPtr.Zero; }
         try { _discordRpc.Dispose(); } catch { }
         try { _smtcMediaPlayer?.Dispose(); } catch { }
         _smtcMediaPlayer = null;
@@ -1152,6 +1353,10 @@ public sealed partial class MainWindow : Window
             PopulateTrackArtistsPanel(null);
             CompactTitleText.Text = L10n.Get("not_playing");
             CompactArtistText.Text = L10n.Get("select_song");
+            MiniTitleText.Text = L10n.Get("not_playing");
+            MiniArtistText.Text = L10n.Get("select_song");
+            MiniCompactTitleText.Text = L10n.Get("not_playing");
+            MiniCompactArtistText.Text = L10n.Get("select_song");
             LyricsMiniTitle.Text = L10n.Get("lyrics");
             LyricsEmptyText.Text = L10n.Get("lyrics_empty");
             QueueHeaderText.Text = L10n.Get("up_next");
@@ -1591,6 +1796,7 @@ public sealed partial class MainWindow : Window
         // 1. Premium push mode: ZERO WebView2 IPC calls! Just interpolate smoothly between 4 Hz push updates.
         if (_usePremiumWebAudio)
         {
+            if (_isWindowHiddenOrMinimized) return;
             if (_playbackStatus == "playing" && !_isDraggingSeek && _premiumLastTick > 0)
             {
                 double elapsed = (Stopwatch.GetTimestamp() - _premiumLastTick) / (double)Stopwatch.Frequency;
@@ -1624,8 +1830,12 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // 2. Native Rust WASAPI mode: do NOTHING when stopped/idle (0 FFI overhead!)
-        if (_currentTrack is null && _playbackStatus == "stopped") return;
+        // 2. Native Rust WASAPI mode: do NOTHING when stopped/paused/idle (0 FFI overhead!)
+        if (_playbackStatus is not ("playing" or "loading"))
+        {
+            SyncPollTimerState();
+            return;
+        }
 
         var snap = CoreBridge.GetPlaybackState();
 
@@ -1640,28 +1850,31 @@ public sealed partial class MainWindow : Window
         if (snap.DurationSecs > 0.5)
         {
             _durationSecs = snap.DurationSecs;
-            if (!_isDraggingSeek)
+            if (!_isWindowHiddenOrMinimized)
             {
-                SeekSlider.Maximum = _durationSecs;
-                TotalTimeText.Text = FormatTime(_durationSecs);
-            }
-            if (_isFullScreen && !_isDraggingFsSeek)
-            {
-                _syncingFsSliders = true;
-                FsSeekSlider.Maximum = _durationSecs;
-                FsTotalTimeText.Text = FormatTime(_durationSecs);
-                _syncingFsSliders = false;
-            }
-            if (_isMiniPlayer && !_isDraggingMiniSeek)
-            {
-                _syncingMiniSlider = true;
-                MiniSeekSlider.Maximum = _durationSecs;
-                MiniTotalTimeText.Text = FormatTime(_durationSecs);
-                _syncingMiniSlider = false;
+                if (!_isDraggingSeek)
+                {
+                    SeekSlider.Maximum = _durationSecs;
+                    TotalTimeText.Text = FormatTime(_durationSecs);
+                }
+                if (_isFullScreen && !_isDraggingFsSeek)
+                {
+                    _syncingFsSliders = true;
+                    FsSeekSlider.Maximum = _durationSecs;
+                    FsTotalTimeText.Text = FormatTime(_durationSecs);
+                    _syncingFsSliders = false;
+                }
+                if (_isMiniPlayer && !_isDraggingMiniSeek)
+                {
+                    _syncingMiniSlider = true;
+                    MiniSeekSlider.Maximum = _durationSecs;
+                    MiniTotalTimeText.Text = FormatTime(_durationSecs);
+                    _syncingMiniSlider = false;
+                }
             }
         }
 
-        if (!_isDraggingSeek && (_playbackStatus == "playing" || _playbackStatus == "paused"))
+        if (!_isWindowHiddenOrMinimized && !_isDraggingSeek && (_playbackStatus == "playing" || _playbackStatus == "paused"))
         {
             var clamped = Math.Clamp(snap.PositionSecs, 0, Math.Max(1, _durationSecs));
             SeekSlider.Value = clamped;
@@ -1683,7 +1896,7 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        if (_syncedLines.Count > 0 && !_isDraggingSeek && (_playbackStatus == "playing" || _playbackStatus == "paused"))
+        if (!_isWindowHiddenOrMinimized && _syncedLines.Count > 0 && !_isDraggingSeek && (_playbackStatus == "playing" || _playbackStatus == "paused"))
         {
             UpdateActiveLyricLine(snap.PositionSecs);
         }
@@ -1746,6 +1959,7 @@ public sealed partial class MainWindow : Window
         {
             _currentQualityLabel = qualityLabel;
         }
+        SyncPollTimerState();
 
         if (status == "error" && !string.IsNullOrEmpty(error))
         {
@@ -1849,7 +2063,7 @@ public sealed partial class MainWindow : Window
             catch { _signInWindow = null; }
         }
 
-        var signInWin = new SignInWindow();
+        var signInWin = new SignInWindow(EffectiveElementTheme);
         _signInWindow = signInWin;
         signInWin.Closed += (_, _) =>
         {
@@ -1898,6 +2112,10 @@ public sealed partial class MainWindow : Window
         public string KindSubtitle => Track.SuggestSubtitle;
         public string DurationText => Track.IsSong ? Track.DurationText : string.Empty;
         public string ThumbnailUrl => Track.ThumbnailUrl;
+        public BitmapImage? ThumbnailSource =>
+            Uri.TryCreate(Track.ThumbnailUrl, UriKind.Absolute, out var uri)
+                ? MemoryHelper.CreateBoundedBitmap(uri, 64)
+                : null;
         public CornerRadius ThumbnailCornerRadius => Track.IsArtist ? new CornerRadius(24) : new CornerRadius(6);
         public Visibility PlayOverlayVisibility => Track.IsSong ? Visibility.Visible : Visibility.Collapsed;
 
@@ -1980,11 +2198,7 @@ public sealed partial class MainWindow : Window
         {
             _activeContextHighlightTarget = target;
             _activeContextSavedBrush = GetElementBackground(target);
-            if (Application.Current.Resources.TryGetValue("SubtleFillColorSecondaryBrush", out var hoverObj)
-                && hoverObj is Brush hoverBrush)
-            {
-                SetElementBackground(target, hoverBrush);
-            }
+            SetElementBackground(target, GetThemeBrush(ThemeBrushKind.SubtleFillSecondary));
         }
         catch { }
     }
@@ -2048,8 +2262,10 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            var theme = RootGrid.ActualTheme;
-            bool isLight = theme == ElementTheme.Light;
+            bool isDark = IsDarkTheme;
+            bool isOled = IsOledTheme;
+            bool isLight = !isDark;
+            var theme = EffectiveElementTheme;
 
             // Reuse a single persistent AcrylicBrush instance so WinUI DComp keeps the Gaussian blur shader
             // warm instead of flashing the solid FallbackColor when reopening the popup!
@@ -2059,14 +2275,14 @@ public sealed partial class MainWindow : Window
                 _searchPopupAcrylicBrush = new AcrylicBrush
                 {
                     TintColor = isLight
-                        ? ColorHelper.FromArgb(255, 248, 248, 252)
-                        : ColorHelper.FromArgb(255, 32, 32, 38),
-                    TintOpacity = isLight ? 0.50 : 0.42,
-                    TintLuminosityOpacity = isLight ? 0.68 : 0.62,
+                        ? ColorHelper.FromArgb(255, 249, 250, 253)
+                        : (isOled ? ColorHelper.FromArgb(255, 18, 18, 22) : ColorHelper.FromArgb(255, 32, 32, 38)),
+                    TintOpacity = isLight ? 0.74 : 0.48,
+                    TintLuminosityOpacity = isLight ? 0.86 : 0.66,
                     AlwaysUseFallback = false,
                     FallbackColor = isLight
-                        ? ColorHelper.FromArgb(220, 248, 248, 252)
-                        : ColorHelper.FromArgb(204, 32, 32, 38)
+                        ? ColorHelper.FromArgb(242, 249, 250, 253)
+                        : (isOled ? ColorHelper.FromArgb(236, 16, 16, 20) : ColorHelper.FromArgb(216, 32, 32, 38))
                 };
             }
 
@@ -2075,6 +2291,8 @@ public sealed partial class MainWindow : Window
                 // Constrain popup inside the root visual tree so WinUI 3 AcrylicBrush performs real
                 // live in-app Gaussian blur over the window content (just like Microsoft Store!).
                 _searchSuggestionsPopup.ShouldConstrainToRootBounds = true;
+                if (_searchSuggestionsPopup.Child is FrameworkElement popupFe)
+                    popupFe.RequestedTheme = theme;
             }
 
             Border? container = null;
@@ -2102,12 +2320,13 @@ public sealed partial class MainWindow : Window
 
             if (container is not null)
             {
+                container.RequestedTheme = theme;
                 if (!ReferenceEquals(container.Background, _searchPopupAcrylicBrush))
                     container.Background = _searchPopupAcrylicBrush;
                 container.CornerRadius = new CornerRadius(12);
                 container.BorderBrush = new SolidColorBrush(isLight
-                    ? ColorHelper.FromArgb(36, 0, 0, 0)
-                    : ColorHelper.FromArgb(52, 255, 255, 255));
+                    ? ColorHelper.FromArgb(28, 0, 0, 0)
+                    : ColorHelper.FromArgb(46, 255, 255, 255));
                 container.BorderThickness = new Thickness(1);
                 container.Padding = new Thickness(6);
                 container.Translation = new System.Numerics.Vector3(0, 0, 32);
@@ -2218,7 +2437,6 @@ public sealed partial class MainWindow : Window
                 };
             }
 
-            RootGrid.ActualThemeChanged += (_, _) => StyleSearchSuggestionsPopup();
             StyleSearchSuggestionsPopup();
         }
         catch { }
@@ -2660,10 +2878,11 @@ public sealed partial class MainWindow : Window
     // ==================== NAVIGATION ====================
     private void ApplyMainNavBarPillStyle(bool overArtistBanner = false)
     {
-        bool isLight = RootGrid.ActualTheme == ElementTheme.Light;
-        bool isOled = _personalization.ThemeMode == "oled";
+        bool isDark = IsDarkTheme;
+        bool isLight = !isDark;
+        bool isOled = IsOledTheme;
 
-        // Pure translucent neutral fill (no in-app AcrylicBrush sampling stale backdrop colors, no harsh border):
+        // Pure translucent neutral fill (no in-app AcrylicBrush sampling stale backdrop colors):
         // lets the real Windows 11 Mica/Acrylic window shine straight through on Home/Explore/Library,
         // and gently deepens over Artist photos so the tabs + Back button stay crisp and legible!
         Windows.UI.Color bg;
@@ -2672,7 +2891,7 @@ public sealed partial class MainWindow : Window
             bg = isOled
                 ? ColorHelper.FromArgb(190, 12, 12, 16)
                 : isLight
-                    ? ColorHelper.FromArgb(205, 248, 248, 252)
+                    ? ColorHelper.FromArgb(228, 252, 252, 255)
                     : ColorHelper.FromArgb(165, 22, 22, 28);
         }
         else
@@ -2680,48 +2899,59 @@ public sealed partial class MainWindow : Window
             bg = isOled
                 ? ColorHelper.FromArgb(22, 255, 255, 255)
                 : isLight
-                    ? ColorHelper.FromArgb(115, 255, 255, 255)
+                    ? ColorHelper.FromArgb(196, 255, 255, 255)
                     : ColorHelper.FromArgb(18, 255, 255, 255);
         }
 
         var pillBrush = new SolidColorBrush(bg);
         MainNavBarPill.Background = pillBrush;
-        MainNavBarPill.BorderBrush = null;
-        MainNavBarPill.BorderThickness = new Thickness(0);
+        if (isLight)
+        {
+            MainNavBarPill.BorderBrush = new SolidColorBrush(overArtistBanner
+                ? ColorHelper.FromArgb(24, 0, 0, 0)
+                : ColorHelper.FromArgb(18, 0, 0, 0));
+            MainNavBarPill.BorderThickness = new Thickness(1);
+        }
+        else
+        {
+            MainNavBarPill.BorderBrush = null;
+            MainNavBarPill.BorderThickness = new Thickness(0);
+        }
 
         if (overArtistBanner)
         {
             var hoverColor = isOled
                 ? ColorHelper.FromArgb(218, 30, 30, 38)
                 : isLight
-                    ? ColorHelper.FromArgb(232, 255, 255, 255)
+                    ? ColorHelper.FromArgb(245, 255, 255, 255)
                     : ColorHelper.FromArgb(198, 42, 42, 52);
             var pressedColor = isOled
                 ? ColorHelper.FromArgb(204, 22, 22, 28)
                 : isLight
-                    ? ColorHelper.FromArgb(214, 236, 236, 244)
+                    ? ColorHelper.FromArgb(220, 236, 238, 245)
                     : ColorHelper.FromArgb(180, 30, 30, 38);
 
             var hoverBrush = new SolidColorBrush(hoverColor);
             var pressedBrush = new SolidColorBrush(pressedColor);
-            var transparent = new SolidColorBrush(Colors.Transparent);
-            var primaryFg = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+            var borderBrush = isLight
+                ? new SolidColorBrush(ColorHelper.FromArgb(24, 0, 0, 0))
+                : new SolidColorBrush(Colors.Transparent);
+            var primaryFg = GetThemeBrush(ThemeBrushKind.TextPrimary);
 
             BackButton.Background = pillBrush;
-            BackButton.BorderBrush = null;
-            BackButton.BorderThickness = new Thickness(0);
+            BackButton.BorderBrush = isLight ? borderBrush : null;
+            BackButton.BorderThickness = new Thickness(isLight ? 1 : 0);
             BackButton.Foreground = primaryFg;
             BackButton.Resources["ButtonBackground"] = pillBrush;
             BackButton.Resources["ButtonBackgroundPointerOver"] = hoverBrush;
             BackButton.Resources["ButtonBackgroundPressed"] = pressedBrush;
-            BackButton.Resources["ButtonBorderBrush"] = transparent;
-            BackButton.Resources["ButtonBorderBrushPointerOver"] = transparent;
-            BackButton.Resources["ButtonBorderBrushPressed"] = transparent;
+            BackButton.Resources["ButtonBorderBrush"] = borderBrush;
+            BackButton.Resources["ButtonBorderBrushPointerOver"] = borderBrush;
+            BackButton.Resources["ButtonBorderBrushPressed"] = borderBrush;
             BackButton.Resources["ButtonForeground"] = primaryFg;
             BackButton.Resources["ButtonForegroundPointerOver"] = primaryFg;
             BackButton.Resources["ButtonForegroundPressed"] = primaryFg;
             _backButtonOverArtistStyle = true;
-            NudgeControlTheme(BackButton);
         }
         else if (_backButtonOverArtistStyle)
         {
@@ -2739,7 +2969,6 @@ public sealed partial class MainWindow : Window
             BackButton.ClearValue(Control.BorderBrushProperty);
             BackButton.ClearValue(Control.BorderThicknessProperty);
             BackButton.ClearValue(Control.ForegroundProperty);
-            NudgeControlTheme(BackButton);
         }
     }
 
@@ -2814,6 +3043,17 @@ public sealed partial class MainWindow : Window
         // Detach cleanly WITHOUT clearing Image.Source so decoded GPU textures stay ready on frame 0!
         MainContentStack.Children.Clear();
         _preservedPages[key] = elements;
+        _preservedPageOrder.Remove(key);
+        _preservedPageOrder.AddFirst(key);
+
+        // Cap preserved visual trees to MaxPreservedPages (3) so GPU/XAML RAM stays strictly bounded!
+        while (_preservedPageOrder.Count > MaxPreservedPages && _preservedPageOrder.Last is { } oldest)
+        {
+            var evictKey = oldest.Value;
+            _preservedPageOrder.RemoveLast();
+            if (evictKey != key)
+                InvalidatePreservedPage(evictKey);
+        }
 
         if (_renderedTrackRows.Count > 0)
         {
@@ -2844,6 +3084,7 @@ public sealed partial class MainWindow : Window
 
     private void InvalidatePreservedPage(string pageKey)
     {
+        _preservedPageOrder.Remove(pageKey);
         if (_preservedPages.Remove(pageKey, out var elements))
         {
             foreach (var el in elements)
@@ -2870,6 +3111,12 @@ public sealed partial class MainWindow : Window
         foreach (var k in toRemove)
             _collectionCache.Remove(k);
         _homeTasteDirty = true;
+    }
+
+    private void InvalidateAllPreservedVisualTrees()
+    {
+        foreach (var key in _preservedPages.Keys.ToList())
+            InvalidatePreservedPage(key);
     }
 
     private void InvalidateAllPageCaches(bool clearBitmaps = false)
@@ -3004,8 +3251,6 @@ public sealed partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(bannerUrl) || !Uri.TryCreate(bannerUrl, UriKind.Absolute, out var uri))
             return;
 
-        bool isLight = RootGrid.ActualTheme == ElementTheme.Light;
-
         ArtistHeroBackdropLayer.Height = compactHero ? 380.0 : 510.0;
         ArtistHeroBackdropLayer.Opacity = 1.0;
         ArtistHeroBackdropTransform.Y = 0;
@@ -3060,25 +3305,36 @@ public sealed partial class MainWindow : Window
         ElementCompositionPreview.SetElementChildVisual(ArtistHeroPhotoSurface, photoVisual);
 
         // 2. Soft radial readability vignette strictly inside y <= 0.86 (reaches Alpha=0 WELL before bottom edge -> zero seam!)
-        var radialVignette = compositor.CreateRadialGradientBrush();
-        radialVignette.MappingMode = CompositionMappingMode.Relative;
-        radialVignette.EllipseCenter = new Vector2(0.16f, 0.42f);
-        radialVignette.EllipseRadius = new Vector2(0.54f, 0.44f);
-        var scrimRgb = isLight ? (byte)250 : (byte)10;
-        radialVignette.ColorStops.Add(compositor.CreateColorGradientStop(0.00f, ColorHelper.FromArgb(isLight ? (byte)210 : (byte)160, scrimRgb, scrimRgb, scrimRgb)));
-        radialVignette.ColorStops.Add(compositor.CreateColorGradientStop(0.52f, ColorHelper.FromArgb(isLight ? (byte)105 : (byte)68, scrimRgb, scrimRgb, scrimRgb)));
-        radialVignette.ColorStops.Add(compositor.CreateColorGradientStop(1.00f, ColorHelper.FromArgb(0, scrimRgb, scrimRgb, scrimRgb)));
-
         var vignetteVisual = compositor.CreateSpriteVisual();
-        vignetteVisual.Brush = radialVignette;
         vignetteVisual.RelativeSizeAdjustment = Vector2.One;
         _artistHeroVignetteVisual = vignetteVisual;
+        RefreshArtistHeroVignetteForTheme();
         ElementCompositionPreview.SetElementChildVisual(ArtistHeroTextVignette, vignetteVisual);
 
         // 3. Matching translucent borderless pill on BOTH Home/Explore/Library AND BackButton (including opaque hover!)
         ApplyMainNavBarPillStyle(overArtistBanner: true);
 
         ArtistHeroBackdropLayer.Visibility = Visibility.Visible;
+    }
+
+    private void RefreshArtistHeroVignetteForTheme()
+    {
+        if (_artistHeroVignetteVisual is null) return;
+        try
+        {
+            bool isLight = !IsDarkTheme;
+            var compositor = _artistHeroVignetteVisual.Compositor;
+            var radialVignette = compositor.CreateRadialGradientBrush();
+            radialVignette.MappingMode = CompositionMappingMode.Relative;
+            radialVignette.EllipseCenter = new Vector2(0.16f, 0.42f);
+            radialVignette.EllipseRadius = new Vector2(0.54f, 0.44f);
+            var scrimRgb = isLight ? (byte)250 : (byte)10;
+            radialVignette.ColorStops.Add(compositor.CreateColorGradientStop(0.00f, ColorHelper.FromArgb(isLight ? (byte)220 : (byte)160, scrimRgb, scrimRgb, scrimRgb)));
+            radialVignette.ColorStops.Add(compositor.CreateColorGradientStop(0.52f, ColorHelper.FromArgb(isLight ? (byte)115 : (byte)68, scrimRgb, scrimRgb, scrimRgb)));
+            radialVignette.ColorStops.Add(compositor.CreateColorGradientStop(1.00f, ColorHelper.FromArgb(0, scrimRgb, scrimRgb, scrimRgb)));
+            _artistHeroVignetteVisual.Brush = radialVignette;
+        }
+        catch { }
     }
 
     private void ClearMainContent()
@@ -3983,8 +4239,8 @@ public sealed partial class MainWindow : Window
         LibraryNewPlaylistButton.Visibility = Visibility.Collapsed;
             var card = new Border
             {
-                Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-                BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+                Background = GetThemeBrush(ThemeBrushKind.CardBgDefault),
+                BorderBrush = GetThemeBrush(ThemeBrushKind.CardStroke),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(22)
@@ -3999,7 +4255,7 @@ public sealed partial class MainWindow : Window
             {
                 Text = L10n.Get("library_signin_desc"),
                 Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary)
             });
             var btn = new Button
             {
@@ -4031,6 +4287,13 @@ public sealed partial class MainWindow : Window
         var (lib, err) = await CoreBridge.GetLibraryAsync();
         if (lib is not null)
         {
+            if (_savedAlbumOverrides.Count > 0)
+            {
+                lib.Albums.RemoveAll(a =>
+                    !string.IsNullOrWhiteSpace(a.BrowseId)
+                    && _savedAlbumOverrides.TryGetValue(a.BrowseId, out var kept)
+                    && !kept);
+            }
             _libraryCache = lib;
             IngestLikedIdsFromLibrary(lib);
         }
@@ -4367,8 +4630,8 @@ public sealed partial class MainWindow : Window
             Width = coverDim,
             Height = coverDim,
             CornerRadius = new CornerRadius(10),
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            Background = GetThemeBrush(ThemeBrushKind.CardBgSecondary),
+            BorderBrush = GetThemeBrush(ThemeBrushKind.CardStroke),
             BorderThickness = new Thickness(1)
         };
         string coverSource = detail.ThumbnailUrl;
@@ -4398,7 +4661,7 @@ public sealed partial class MainWindow : Window
         {
             Text = sub,
             Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
             TextWrapping = TextWrapping.Wrap
         };
         infoStack.Children.Add(subTextBlock);
@@ -4408,8 +4671,12 @@ public sealed partial class MainWindow : Window
         {
             bool isSaved = _savedAlbumOverrides.TryGetValue(detail.PlaylistId, out var ovSaved)
                 ? ovSaved
-                : (detail.IsSavedToLibrary
-                   || (_libraryCache?.Albums?.Any(a => string.Equals(a.BrowseId, detail.PlaylistId, StringComparison.OrdinalIgnoreCase)) ?? false));
+                : (!string.IsNullOrWhiteSpace(_activeCollectionBrowseId) && _savedAlbumOverrides.TryGetValue(_activeCollectionBrowseId, out var ovBrowse)
+                    ? ovBrowse
+                    : (detail.IsSavedToLibrary
+                       || (_libraryCache?.Albums?.Any(a =>
+                           string.Equals(a.BrowseId, detail.PlaylistId, StringComparison.OrdinalIgnoreCase)
+                           || (!string.IsNullOrWhiteSpace(_activeCollectionBrowseId) && string.Equals(a.BrowseId, _activeCollectionBrowseId, StringComparison.OrdinalIgnoreCase))) ?? false)));
 
             var saveAlbumIcon = new FontIcon { FontSize = 14 };
             var saveAlbumText = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
@@ -4431,7 +4698,7 @@ public sealed partial class MainWindow : Window
                 saveAlbumText.Text = L10n.Get(saved ? "album_saved" : "save_album");
                 saveAlbumIcon.Foreground = saved
                     ? GetActiveAccentBrush(textVariant: true)
-                    : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+                    : GetThemeBrush(ThemeBrushKind.TextPrimary);
                 ToolTipService.SetToolTip(saveAlbumBtn, L10n.Get(saved ? "remove_saved_album" : "save_album"));
             }
 
@@ -4457,22 +4724,40 @@ public sealed partial class MainWindow : Window
                     if (ok)
                     {
                         isSaved = targetSave;
+                        var openedBrowseId = _activeCollectionBrowseId;
                         _savedAlbumOverrides[detail.PlaylistId] = isSaved;
+                        if (!string.IsNullOrWhiteSpace(openedBrowseId))
+                            _savedAlbumOverrides[openedBrowseId] = isSaved;
+                        if (!string.IsNullOrWhiteSpace(detail.AudioPlaylistId))
+                            _savedAlbumOverrides[detail.AudioPlaylistId] = isSaved;
+
                         SyncSaveAlbumVisual(isSaved);
                         InvalidateCollectionCache(detail.PlaylistId);
-                        InvalidatePreservedPage("library");
+                        if (!string.IsNullOrWhiteSpace(openedBrowseId))
+                            InvalidateCollectionCache(openedBrowseId);
+                        InvalidatePreservedPagesByPrefix("library:");
 
                         if (_libraryCache is not null)
                         {
+                            bool MatchesThisAlbum(MediaItemDto a)
+                            {
+                                if (string.IsNullOrWhiteSpace(a.BrowseId)) return false;
+                                if (string.Equals(a.BrowseId, detail.PlaylistId, StringComparison.OrdinalIgnoreCase)) return true;
+                                if (!string.IsNullOrWhiteSpace(openedBrowseId) && string.Equals(a.BrowseId, openedBrowseId, StringComparison.OrdinalIgnoreCase)) return true;
+                                if (!string.IsNullOrWhiteSpace(detail.AudioPlaylistId) && string.Equals(a.BrowseId, detail.AudioPlaylistId, StringComparison.OrdinalIgnoreCase)) return true;
+                                return false;
+                            }
+
                             if (isSaved)
                             {
-                                if (!_libraryCache.Albums.Any(a => string.Equals(a.BrowseId, detail.PlaylistId, StringComparison.OrdinalIgnoreCase)))
+                                if (!_libraryCache.Albums.Any(MatchesThisAlbum))
                                 {
                                     string artistName = detail.Tracks.FirstOrDefault()?.Artist ?? detail.Subtitle;
+                                    string targetBrowseId = !string.IsNullOrWhiteSpace(openedBrowseId) ? openedBrowseId : detail.PlaylistId;
                                     _libraryCache.Albums.Insert(0, new MediaItemDto(
                                         Kind: "album",
                                         VideoId: "",
-                                        BrowseId: detail.PlaylistId,
+                                        BrowseId: targetBrowseId,
                                         Title: detail.Title,
                                         Subtitle: detail.Subtitle,
                                         Artist: artistName,
@@ -4485,7 +4770,7 @@ public sealed partial class MainWindow : Window
                             }
                             else
                             {
-                                _libraryCache.Albums.RemoveAll(a => string.Equals(a.BrowseId, detail.PlaylistId, StringComparison.OrdinalIgnoreCase));
+                                _libraryCache.Albums.RemoveAll(MatchesThisAlbum);
                             }
                         }
 
@@ -4680,7 +4965,7 @@ public sealed partial class MainWindow : Window
         {
             Text = L10n.Get("recommended_subtitle"),
             Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+            Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary)
         });
 
         var refreshBtn = new Button
@@ -4887,7 +5172,7 @@ public sealed partial class MainWindow : Window
                 {
                     Text = L10n.Get("recommended_empty"),
                     Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                     Margin = new Thickness(4, 8, 4, 8)
                 });
                 return;
@@ -4947,7 +5232,7 @@ public sealed partial class MainWindow : Window
                     {
                         Text = L10n.Get("recommended_empty"),
                         Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                        Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                        Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                         Margin = new Thickness(4, 8, 4, 8)
                     });
                 }
@@ -5095,7 +5380,7 @@ public sealed partial class MainWindow : Window
                 {
                     Text = L10n.Get("recommended_empty"),
                     Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                     Margin = new Thickness(4, 8, 4, 8)
                 });
             }
@@ -5214,7 +5499,7 @@ public sealed partial class MainWindow : Window
                 Text = artist.Subscribers,
                 Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
                 FontWeight = FontWeights.SemiBold,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary)
             });
         }
         if (!string.IsNullOrWhiteSpace(artist.Description))
@@ -5223,7 +5508,7 @@ public sealed partial class MainWindow : Window
             {
                 Text = artist.Description,
                 Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                 MaxLines = 2,
                 TextWrapping = TextWrapping.Wrap,
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -5238,7 +5523,7 @@ public sealed partial class MainWindow : Window
                 {
                     Content = L10n.Get("read_more"),
                     FontWeight = FontWeights.SemiBold,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"],
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextPrimary),
                     Padding = new Thickness(0, 2, 0, 2)
                 };
                 moreBtn.Click += async (_, _) =>
@@ -5263,6 +5548,7 @@ public sealed partial class MainWindow : Window
                             Content = bioScroll,
                             CloseButtonText = L10n.Get("close"),
                             DefaultButton = ContentDialogButton.Close,
+                            RequestedTheme = EffectiveElementTheme,
                             XamlRoot = Content.XamlRoot
                         };
                         await dlg.ShowAsync();
@@ -5855,7 +6141,7 @@ public sealed partial class MainWindow : Window
                     _libraryCache = null;
                     InvalidateAllPageCaches(clearBitmaps: true);
                     UpdateAccountUi();
-                    OpenSettingsPage(PageTransitionKind.None);
+                    ScheduleSettingsRebuildIfActive();
                 }
                 catch (Exception ex)
                 {
@@ -6015,7 +6301,7 @@ public sealed partial class MainWindow : Window
                 TextWrapping = TextWrapping.Wrap,
                 IsTextSelectionEnabled = true,
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary)
             });
 
             var dialog = new ContentDialog
@@ -6030,6 +6316,7 @@ public sealed partial class MainWindow : Window
                 PrimaryButtonText = L10n.Get("view_on_github"),
                 CloseButtonText = L10n.Get("close"),
                 DefaultButton = ContentDialogButton.Close,
+                RequestedTheme = EffectiveElementTheme,
                 XamlRoot = Content.XamlRoot
             };
 
@@ -6057,7 +6344,7 @@ public sealed partial class MainWindow : Window
         {
             Text = description,
             Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
             TextWrapping = TextWrapping.Wrap
         });
 
@@ -6097,8 +6384,8 @@ public sealed partial class MainWindow : Window
 
         return new Border
         {
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            Background = GetThemeBrush(ThemeBrushKind.CardBgDefault),
+            BorderBrush = GetThemeBrush(ThemeBrushKind.CardStroke),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(16, 14, 16, 14),
@@ -6156,24 +6443,29 @@ public sealed partial class MainWindow : Window
                 Margin = new Thickness(0, 0, 0, 2)
             });
 
-            // Clean borderless translucent Windows 11 pills matching MainNavBarPill (zero in-app AcrylicBrush artifacts!)
-            bool isLightTheme = RootGrid.ActualTheme == ElementTheme.Light;
-            bool isOled = _personalization.ThemeMode == "oled";
+            // Clean translucent Windows 11 pills matching MainNavBarPill (with crisp hairline border in Light Mode!)
+            bool isLightTheme = !IsDarkTheme;
+            bool isOled = IsOledTheme;
             var restBg = new SolidColorBrush(isOled
                 ? ColorHelper.FromArgb(20, 255, 255, 255)
                 : isLightTheme
-                    ? ColorHelper.FromArgb(135, 255, 255, 255)
+                    ? ColorHelper.FromArgb(220, 255, 255, 255)
                     : ColorHelper.FromArgb(18, 255, 255, 255));
             var hoverBg = new SolidColorBrush(isOled
                 ? ColorHelper.FromArgb(34, 255, 255, 255)
                 : isLightTheme
-                    ? ColorHelper.FromArgb(190, 255, 255, 255)
+                    ? ColorHelper.FromArgb(246, 255, 255, 255)
                     : ColorHelper.FromArgb(30, 255, 255, 255));
             var pressedBg = new SolidColorBrush(isOled
                 ? ColorHelper.FromArgb(14, 255, 255, 255)
                 : isLightTheme
-                    ? ColorHelper.FromArgb(110, 255, 255, 255)
+                    ? ColorHelper.FromArgb(188, 240, 242, 248)
                     : ColorHelper.FromArgb(14, 255, 255, 255));
+            var pillBorder = isLightTheme
+                ? new SolidColorBrush(ColorHelper.FromArgb(20, 0, 0, 0))
+                : new SolidColorBrush(Colors.Transparent);
+            var pillPrimaryFg = GetThemeBrush(ThemeBrushKind.TextPrimary);
+            var pillSecondaryFg = GetThemeBrush(ThemeBrushKind.TextSecondary);
 
             var moodButtons = new List<UIElement>(data.Moods.Count);
             foreach (var mood in data.Moods)
@@ -6223,6 +6515,7 @@ public sealed partial class MainWindow : Window
                     Text = mood.Title,
                     FontSize = 13.5,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = pillPrimaryFg,
                     VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Left,
                     TextTrimming = TextTrimming.CharacterEllipsis,
@@ -6235,7 +6528,7 @@ public sealed partial class MainWindow : Window
                     FontSize = 11,
                     Opacity = 0.0,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                    Foreground = pillSecondaryFg
                 };
 
                 var contentGrid = new Grid
@@ -6269,13 +6562,13 @@ public sealed partial class MainWindow : Window
                     VerticalContentAlignment = VerticalAlignment.Stretch,
                     CornerRadius = new CornerRadius(10),
                     Background = restBg,
-                    BorderBrush = null,
-                    BorderThickness = new Thickness(0)
+                    BorderBrush = isLightTheme ? pillBorder : null,
+                    BorderThickness = new Thickness(isLightTheme ? 1 : 0)
                 };
                 btn.Resources["ButtonBackgroundPointerOver"] = hoverBg;
-                btn.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Colors.Transparent);
+                btn.Resources["ButtonBorderBrushPointerOver"] = pillBorder;
                 btn.Resources["ButtonBackgroundPressed"] = pressedBg;
-                btn.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Colors.Transparent);
+                btn.Resources["ButtonBorderBrushPressed"] = pillBorder;
 
                 btn.PointerEntered += (_, _) =>
                 {
@@ -6442,7 +6735,7 @@ public sealed partial class MainWindow : Window
             Width = imgSize,
             Height = imgSize,
             CornerRadius = new CornerRadius(6),
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"]
+            Background = GetThemeBrush(ThemeBrushKind.CardBgSecondary)
         };
         if (Uri.TryCreate(imgUrl, UriKind.Absolute, out var uri))
         {
@@ -6470,7 +6763,7 @@ public sealed partial class MainWindow : Window
         {
             Text = sub,
             Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
             MaxLines = 1,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
@@ -6481,8 +6774,8 @@ public sealed partial class MainWindow : Window
             Padding = new Thickness(9),
             CornerRadius = new CornerRadius(8),
             IsTabStop = false,
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            Background = GetThemeBrush(ThemeBrushKind.CardBgDefault),
+            BorderBrush = GetThemeBrush(ThemeBrushKind.CardStroke),
             BorderThickness = new Thickness(1)
         };
         if (item.Kind == "track" && !string.IsNullOrEmpty(item.VideoId))
@@ -6504,32 +6797,33 @@ public sealed partial class MainWindow : Window
         return btn;
     }
 
-    private static Button BuildCarouselNavButton(string glyph, HorizontalAlignment align, Thickness margin)
+    private Button BuildCarouselNavButton(string glyph, HorizontalAlignment align, Thickness margin)
     {
-        var darkRest = new AcrylicBrush
+        bool isDark = IsDarkTheme;
+        var restBg = new AcrylicBrush
         {
-            TintColor = ColorHelper.FromArgb(255, 28, 28, 30),
-            TintOpacity = 0.84,
-            TintLuminosityOpacity = 0.86,
-            FallbackColor = ColorHelper.FromArgb(232, 28, 28, 30)
+            TintColor = isDark ? ColorHelper.FromArgb(255, 28, 28, 30) : ColorHelper.FromArgb(255, 255, 255, 255),
+            TintOpacity = isDark ? 0.84 : 0.88,
+            TintLuminosityOpacity = isDark ? 0.86 : 0.92,
+            FallbackColor = isDark ? ColorHelper.FromArgb(232, 28, 28, 30) : ColorHelper.FromArgb(242, 255, 255, 255)
         };
-        var darkHover = new AcrylicBrush
+        var hoverBg = new AcrylicBrush
         {
-            TintColor = ColorHelper.FromArgb(255, 42, 42, 46),
-            TintOpacity = 0.90,
-            TintLuminosityOpacity = 0.90,
-            FallbackColor = ColorHelper.FromArgb(242, 42, 42, 46)
+            TintColor = isDark ? ColorHelper.FromArgb(255, 42, 42, 46) : ColorHelper.FromArgb(255, 245, 246, 250),
+            TintOpacity = isDark ? 0.90 : 0.94,
+            TintLuminosityOpacity = isDark ? 0.90 : 0.96,
+            FallbackColor = isDark ? ColorHelper.FromArgb(242, 42, 42, 46) : ColorHelper.FromArgb(250, 245, 246, 250)
         };
-        var darkPressed = new AcrylicBrush
+        var pressedBg = new AcrylicBrush
         {
-            TintColor = ColorHelper.FromArgb(255, 20, 20, 22),
+            TintColor = isDark ? ColorHelper.FromArgb(255, 20, 20, 22) : ColorHelper.FromArgb(255, 232, 234, 240),
             TintOpacity = 0.94,
-            TintLuminosityOpacity = 0.92,
-            FallbackColor = ColorHelper.FromArgb(246, 20, 20, 22)
+            TintLuminosityOpacity = 0.94,
+            FallbackColor = isDark ? ColorHelper.FromArgb(246, 20, 20, 22) : ColorHelper.FromArgb(246, 232, 234, 240)
         };
-        var whiteFg = new SolidColorBrush(Colors.White);
-        var borderRest = new SolidColorBrush(ColorHelper.FromArgb(56, 255, 255, 255));
-        var borderHover = new SolidColorBrush(ColorHelper.FromArgb(92, 255, 255, 255));
+        var fg = new SolidColorBrush(isDark ? Colors.White : ColorHelper.FromArgb(228, 0, 0, 0));
+        var borderRest = new SolidColorBrush(isDark ? ColorHelper.FromArgb(56, 255, 255, 255) : ColorHelper.FromArgb(32, 0, 0, 0));
+        var borderHover = new SolidColorBrush(isDark ? ColorHelper.FromArgb(92, 255, 255, 255) : ColorHelper.FromArgb(54, 0, 0, 0));
 
         var btn = new Button
         {
@@ -6540,22 +6834,22 @@ public sealed partial class MainWindow : Window
             HorizontalAlignment = align,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = margin,
-            Background = darkRest,
-            Foreground = whiteFg,
+            Background = restBg,
+            Foreground = fg,
             BorderBrush = borderRest,
             BorderThickness = new Thickness(1),
             IsTabStop = false,
             Visibility = Visibility.Collapsed,
-            Content = new FontIcon { Glyph = glyph, FontSize = 14, Foreground = whiteFg }
+            Content = new FontIcon { Glyph = glyph, FontSize = 14, Foreground = fg }
         };
 
-        // Keep dark acrylic solid across Rest / PointerOver / Pressed (never turns transparent on hover!)
-        btn.Resources["ButtonBackground"] = darkRest;
-        btn.Resources["ButtonBackgroundPointerOver"] = darkHover;
-        btn.Resources["ButtonBackgroundPressed"] = darkPressed;
-        btn.Resources["ButtonForeground"] = whiteFg;
-        btn.Resources["ButtonForegroundPointerOver"] = whiteFg;
-        btn.Resources["ButtonForegroundPressed"] = whiteFg;
+        // Keep frosted acrylic solid across Rest / PointerOver / Pressed (never turns transparent on hover!)
+        btn.Resources["ButtonBackground"] = restBg;
+        btn.Resources["ButtonBackgroundPointerOver"] = hoverBg;
+        btn.Resources["ButtonBackgroundPressed"] = pressedBg;
+        btn.Resources["ButtonForeground"] = fg;
+        btn.Resources["ButtonForegroundPointerOver"] = fg;
+        btn.Resources["ButtonForegroundPressed"] = fg;
         btn.Resources["ButtonBorderBrush"] = borderRest;
         btn.Resources["ButtonBorderBrushPointerOver"] = borderHover;
         btn.Resources["ButtonBorderBrushPressed"] = borderRest;
@@ -6658,8 +6952,8 @@ public sealed partial class MainWindow : Window
         Brush? restForeground = null,
         Brush? hoverForeground = null)
     {
-        var secondaryBrush = restForeground ?? (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-        var primaryBrush = hoverForeground ?? (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+        var secondaryBrush = restForeground ?? GetThemeBrush(ThemeBrushKind.TextSecondary);
+        var primaryBrush = hoverForeground ?? GetThemeBrush(ThemeBrushKind.TextPrimary);
 
         var tb = new TextBlock
         {
@@ -6766,7 +7060,7 @@ public sealed partial class MainWindow : Window
 
         string? activeVid = _currentTrack?.VideoId;
         bool isPlaying = _playbackStatus == "playing";
-        var primaryBrush = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+        var primaryBrush = GetThemeBrush(ThemeBrushKind.TextPrimary);
         var accentTextBrush = GetActiveAccentBrush(textVariant: true);
         var accentFillBrush = GetActiveAccentBrush();
 
@@ -6782,7 +7076,7 @@ public sealed partial class MainWindow : Window
             }
             try
             {
-                if (isCurrent && isPlaying)
+                if (isCurrent && isPlaying && !_isWindowHiddenOrMinimized)
                     row.EqualizerStoryboard.Begin();
                 else
                     row.EqualizerStoryboard.Stop();
@@ -6892,7 +7186,7 @@ public sealed partial class MainWindow : Window
             Width = 46,
             Height = 46,
             CornerRadius = new CornerRadius(track.IsArtist ? 23 : 6),
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"]
+            Background = GetThemeBrush(ThemeBrushKind.CardBgSecondary)
         };
         if (Uri.TryCreate(track.ThumbnailUrl, UriKind.Absolute, out var uri))
         {
@@ -6957,7 +7251,7 @@ public sealed partial class MainWindow : Window
             Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
             Foreground = isCurrent
                 ? GetActiveAccentBrush(textVariant: true)
-                : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"],
+                : GetThemeBrush(ThemeBrushKind.TextPrimary),
             MaxLines = 1,
             TextTrimming = TextTrimming.CharacterEllipsis
         };
@@ -6966,11 +7260,17 @@ public sealed partial class MainWindow : Window
         {
             titleRow.Children.Add(new Border
             {
-                Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
+                Background = GetThemeBrush(ThemeBrushKind.SubtleFillSecondary),
                 CornerRadius = new CornerRadius(3),
                 Padding = new Thickness(4, 0, 4, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock { Text = "E", FontSize = 10, FontWeight = FontWeights.SemiBold }
+                Child = new TextBlock
+                {
+                    Text = "E",
+                    FontSize = 10,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary)
+                }
             });
         }
         textStack.Children.Add(titleRow);
@@ -6992,7 +7292,7 @@ public sealed partial class MainWindow : Window
             {
                 Text = track.KindLabel,
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                 FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center
             });
@@ -7003,7 +7303,7 @@ public sealed partial class MainWindow : Window
                     Text = "·",
                     Margin = new Thickness(5, 0, 5, 0),
                     Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextTertiary),
                     VerticalAlignment = VerticalAlignment.Center
                 });
             }
@@ -7018,7 +7318,7 @@ public sealed partial class MainWindow : Window
                     Text = ",",
                     Margin = new Thickness(0, 0, 4, 0),
                     Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                     VerticalAlignment = VerticalAlignment.Center
                 });
             }
@@ -7036,7 +7336,7 @@ public sealed partial class MainWindow : Window
                 {
                     Text = aName,
                     Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                     MaxLines = 1,
                     TextTrimming = TextTrimming.CharacterEllipsis
                 });
@@ -7049,7 +7349,7 @@ public sealed partial class MainWindow : Window
                 Text = "•",
                 Margin = new Thickness(5, 0, 5, 0),
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                Foreground = GetThemeBrush(ThemeBrushKind.TextTertiary),
                 VerticalAlignment = VerticalAlignment.Center
             });
         }
@@ -7068,7 +7368,7 @@ public sealed partial class MainWindow : Window
             {
                 Glyph = "\uE76C",
                 FontSize = 12,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                 VerticalAlignment = VerticalAlignment.Center
             };
         }
@@ -7093,7 +7393,7 @@ public sealed partial class MainWindow : Window
             {
                 Text = track.DurationText,
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                 VerticalAlignment = VerticalAlignment.Center
             });
             if (trailingAction is not null)
@@ -7155,9 +7455,9 @@ public sealed partial class MainWindow : Window
         // Two-action row (search cover-play or trailing Add button): Border wrapper avoids nesting Button inside Button
         if (onCoverPlayClick is not null || trailingAction is not null)
         {
-            var restBg = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
-            var hoverBg = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
-            var pressBg = (Brush)Application.Current.Resources["SubtleFillColorTertiaryBrush"];
+            var restBg = GetThemeBrush(ThemeBrushKind.CardBgDefault);
+            var hoverBg = GetThemeBrush(ThemeBrushKind.SubtleFillSecondary);
+            var pressBg = GetThemeBrush(ThemeBrushKind.SubtleFillTertiary);
 
             var rowCard = new Border
             {
@@ -7167,7 +7467,7 @@ public sealed partial class MainWindow : Window
                 Padding = new Thickness(10, 8, 14, 8),
                 CornerRadius = new CornerRadius(6),
                 Background = restBg,
-                BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+                BorderBrush = GetThemeBrush(ThemeBrushKind.CardStroke),
                 BorderThickness = new Thickness(1)
             };
 
@@ -7193,6 +7493,8 @@ public sealed partial class MainWindow : Window
             return rowCard;
         }
 
+        var rowBtnRestBg = GetThemeBrush(ThemeBrushKind.CardBgDefault);
+        var rowBtnBorder = GetThemeBrush(ThemeBrushKind.CardStroke);
         var rowBtn = new Button
         {
             Content = outerGrid,
@@ -7202,10 +7504,14 @@ public sealed partial class MainWindow : Window
             Padding = new Thickness(10, 8, 14, 8),
             CornerRadius = new CornerRadius(6),
             IsTabStop = false,
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            Background = rowBtnRestBg,
+            BorderBrush = rowBtnBorder,
             BorderThickness = new Thickness(1)
         };
+        rowBtn.Resources["ButtonBackgroundPointerOver"] = GetThemeBrush(ThemeBrushKind.SubtleFillSecondary);
+        rowBtn.Resources["ButtonBackgroundPressed"] = GetThemeBrush(ThemeBrushKind.SubtleFillTertiary);
+        rowBtn.Resources["ButtonBorderBrushPointerOver"] = rowBtnBorder;
+        rowBtn.Resources["ButtonBorderBrushPressed"] = rowBtnBorder;
         if (isPlayableSong)
         {
             rowBtn.ContextRequested += (s, args) =>
@@ -7279,7 +7585,7 @@ public sealed partial class MainWindow : Window
             {
                 Text = L10n.Get("select_song"),
                 Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                 TextAlignment = TextAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 MaxLines = 1,
@@ -7295,7 +7601,7 @@ public sealed partial class MainWindow : Window
             {
                 Text = track.Artist ?? "",
                 Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                 MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -7303,7 +7609,7 @@ public sealed partial class MainWindow : Window
         }
 
         var bodyStyle = (Style)Application.Current.Resources["BodyTextBlockStyle"];
-        var secondaryBrush = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var secondaryBrush = GetThemeBrush(ThemeBrushKind.TextSecondary);
 
         for (int i = 0; i < artists.Count; i++)
         {
@@ -7514,7 +7820,7 @@ public sealed partial class MainWindow : Window
         string glyph = isLiked ? "\uEB52" : "\uEB51";
         Brush brush = isLiked
             ? GetActiveAccentBrush(textVariant: true)
-            : (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+            : GetThemeBrush(ThemeBrushKind.TextSecondary);
         Brush fsBrush = isLiked
             ? GetFsAccentBrush()
             : FsPrimaryBrush;
@@ -7706,25 +8012,78 @@ public sealed partial class MainWindow : Window
     private void UpdateMiniPlayerResponsiveLayout(double widthDip, double heightDip)
     {
         if (!_isMiniPlayer) return;
-        bool compactHeight = heightDip < 290.0;
+        bool compactHeight = heightDip < 305.0;
         MiniPlayerVerticalLayout.Visibility = compactHeight ? Visibility.Collapsed : Visibility.Visible;
         MiniPlayerCompactLayout.Visibility = compactHeight ? Visibility.Visible : Visibility.Collapsed;
 
         if (!compactHeight)
         {
-            double maxByH = Math.Max(96.0, heightDip - 210.0);
-            double maxByW = Math.Max(96.0, widthDip - 110.0);
-            double coverDim = Math.Clamp(Math.Min(maxByH, maxByW), 96.0, 188.0);
+            double maxByH = Math.Max(92.0, heightDip - 220.0);
+            double maxByW = Math.Max(92.0, widthDip - 96.0);
+            double coverDim = Math.Clamp(Math.Min(maxByH, maxByW), 92.0, 184.0);
+            MiniCoverHost.Width = coverDim;
+            MiniCoverHost.Height = coverDim;
+            MiniCoverGlowCanvas.Width = coverDim;
+            MiniCoverGlowCanvas.Height = coverDim;
+            const double glowPad = 26.0;
+            Canvas.SetLeft(MiniCoverGlowImage, -glowPad);
+            Canvas.SetTop(MiniCoverGlowImage, -glowPad);
+            MiniCoverGlowImage.Width = coverDim + glowPad * 2.0;
+            MiniCoverGlowImage.Height = coverDim + glowPad * 2.0;
             MiniCoverBorder.Width = coverDim;
             MiniCoverBorder.Height = coverDim;
             ApplyCoverStyleVisuals();
         }
     }
 
+    private void SetLyricsAvailability(bool hasLyrics, bool isLoading = false)
+    {
+        _hasCurrentTrackLyrics = hasLyrics;
+
+        if (hasLyrics)
+        {
+            ModeLyricsItem.IsVisible = true;
+            MiniTabLyricsBtn.Visibility = Visibility.Visible;
+            FsLyricsToggleButton.Visibility = Visibility.Visible;
+            return;
+        }
+
+        if (isLoading)
+        {
+            if (PlayerModeBar.SelectedItem != ModeLyricsItem)
+                ModeLyricsItem.IsVisible = false;
+            if (!_isMiniPlayer || _miniMode != "lyrics")
+                MiniTabLyricsBtn.Visibility = Visibility.Collapsed;
+            if (!_isFullScreen || _fsSideMode != "lyrics")
+                FsLyricsToggleButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        // Confirmed instrumental or no lyrics available -> hide Lyrics tab across Normal, Mini-Player, and Fullscreen!
+        ModeLyricsItem.IsVisible = false;
+        if (PlayerModeBar.SelectedItem == ModeLyricsItem)
+            PlayerModeBar.SelectedItem = ModeCoverItem;
+
+        MiniTabLyricsBtn.Visibility = Visibility.Collapsed;
+        if (_isMiniPlayer && _miniMode == "lyrics")
+            ApplyMiniPlayerMode("player");
+
+        FsLyricsToggleButton.Visibility = Visibility.Collapsed;
+        if (_isFullScreen && _fsSideMode == "lyrics")
+        {
+            _fsSideMode = "none";
+            ApplyFullScreenSidePanel();
+        }
+    }
+
     private void ApplyMiniPlayerMode(string mode)
     {
+        if (mode == "lyrics" && !_hasCurrentTrackLyrics)
+            mode = "player";
+
         _miniMode = mode is "lyrics" or "queue" ? mode : "player";
 
+        MiniTabLyricsBtn.Visibility = _hasCurrentTrackLyrics ? Visibility.Visible : Visibility.Collapsed;
         MiniTabPlayerBtn.IsChecked = _miniMode == "player";
         MiniTabLyricsBtn.IsChecked = _miniMode == "lyrics";
         MiniTabQueueBtn.IsChecked = _miniMode == "queue";
@@ -7923,13 +8282,20 @@ public sealed partial class MainWindow : Window
     private void SyncMiniPlayerState()
     {
         var track = _currentTrack;
-        string title = track?.Title ?? L10n.Get("not_playing");
-        string artist = track?.Artist ?? L10n.Get("select_song");
+        string title = !string.IsNullOrWhiteSpace(track?.Title) ? track!.Title : L10n.Get("not_playing");
+        string artist = !string.IsNullOrWhiteSpace(track?.Artist)
+            ? track!.Artist
+            : (track is null ? L10n.Get("select_song") : "");
 
         MiniTitleText.Text = title;
         MiniArtistText.Text = artist;
+        MiniArtistText.Visibility = string.IsNullOrWhiteSpace(artist) ? Visibility.Collapsed : Visibility.Visible;
         MiniCompactTitleText.Text = title;
         MiniCompactArtistText.Text = artist;
+        MiniCompactArtistText.Visibility = string.IsNullOrWhiteSpace(artist) ? Visibility.Collapsed : Visibility.Visible;
+        MiniTabLyricsBtn.Visibility = _hasCurrentTrackLyrics ? Visibility.Visible : Visibility.Collapsed;
+        if (!_hasCurrentTrackLyrics && _miniMode == "lyrics")
+            ApplyMiniPlayerMode("player");
 
         var coverUrl = track is not null
             ? (!string.IsNullOrEmpty(track.HighResThumbnailUrl) ? track.HighResThumbnailUrl : track.ThumbnailUrl)
@@ -7996,6 +8362,7 @@ public sealed partial class MainWindow : Window
                     Text = line.Text,
                     FontSize = GetPersonalizedLyricFontSize("mini"),
                     FontWeight = FontWeights.SemiBold,
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextPrimary),
                     TextWrapping = TextWrapping.WrapWholeWords,
                     LineHeight = GetPersonalizedLyricLineHeight("mini"),
                     Opacity = 0.45,
@@ -8062,7 +8429,7 @@ public sealed partial class MainWindow : Window
                         TextWrapping = TextWrapping.WrapWholeWords,
                         TextAlignment = GetPersonalizedLyricTextAlignment(),
                         HorizontalAlignment = GetPersonalizedLyricTextAlignment() == TextAlignment.Center ? HorizontalAlignment.Stretch : HorizontalAlignment.Left,
-                        Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                        Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                         Margin = new Thickness(6, 2, 10, 2)
                     });
                 }
@@ -8092,7 +8459,7 @@ public sealed partial class MainWindow : Window
             {
                 Text = L10n.Get("queue_empty"),
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 TextAlignment = TextAlignment.Center,
                 Margin = new Thickness(12, 24, 12, 12)
@@ -8136,7 +8503,7 @@ public sealed partial class MainWindow : Window
                 Width = 36,
                 Height = 36,
                 CornerRadius = new CornerRadius(6),
-                Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"]
+                Background = GetThemeBrush(ThemeBrushKind.CardBgSecondary)
             };
             if (Uri.TryCreate(track.ThumbnailUrl, UriKind.Absolute, out var uri))
             {
@@ -8155,7 +8522,7 @@ public sealed partial class MainWindow : Window
                 FontWeight = FontWeights.SemiBold,
                 Foreground = isCurrent
                     ? GetActiveAccentBrush(textVariant: true)
-                    : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"],
+                    : GetThemeBrush(ThemeBrushKind.TextPrimary),
                 MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -8163,7 +8530,7 @@ public sealed partial class MainWindow : Window
             {
                 Text = track.Artist ?? "",
                 FontSize = 11,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                 MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -8182,7 +8549,7 @@ public sealed partial class MainWindow : Window
                 {
                     Glyph = "\uE711",
                     FontSize = 10,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary)
                 }
             };
             ToolTipService.SetToolTip(removeBtn, L10n.Get("ctx_remove_queue"));
@@ -8530,7 +8897,7 @@ public sealed partial class MainWindow : Window
         };
 
         var accentBrush = GetActiveAccentBrush(textVariant: true);
-        var secondaryBrush = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var secondaryBrush = GetThemeBrush(ThemeBrushKind.TextSecondary);
 
         SleepTimerIcon.Foreground = active ? accentBrush : secondaryBrush;
         SleepTimerBadgeText.Text = badge;
@@ -8546,6 +8913,7 @@ public sealed partial class MainWindow : Window
             : L10n.Get("sleep_timer");
         ToolTipService.SetToolTip(SleepTimerButton, tip);
         ToolTipService.SetToolTip(FsSleepTimerButton, tip);
+        SyncPollTimerState();
     }
 
     private void SyncDiscordPresence(bool force = false)
@@ -8760,6 +9128,11 @@ public sealed partial class MainWindow : Window
 
     private void FsLyricsToggleButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!_hasCurrentTrackLyrics)
+        {
+            FsLyricsToggleButton.IsChecked = false;
+            return;
+        }
         _fsSideMode = FsLyricsToggleButton.IsChecked == true ? "lyrics" : "none";
         FsQueueToggleButton.IsChecked = false;
         ApplyFullScreenSidePanel();
@@ -8782,13 +9155,26 @@ public sealed partial class MainWindow : Window
             ? Math.Clamp(Math.Min(availH * 0.50, availW * 0.36), 360.0, 480.0)
             : Math.Clamp(Math.Min(availH * 0.56, availW * 0.44), 420.0, 560.0);
 
+        FsCoverHost.Width = coverDim;
+        FsCoverHost.Height = coverDim;
+        FsCoverGlowCanvas.Width = coverDim;
+        FsCoverGlowCanvas.Height = coverDim;
+        const double fsGlowPad = 76.0;
+        Canvas.SetLeft(FsCoverGlowImage, -fsGlowPad);
+        Canvas.SetTop(FsCoverGlowImage, -fsGlowPad);
+        FsCoverGlowImage.Width = coverDim + fsGlowPad * 2.0;
+        FsCoverGlowImage.Height = coverDim + fsGlowPad * 2.0;
         FsCoverBorder.Width = coverDim;
         FsCoverBorder.Height = coverDim;
     }
 
     private void ApplyFullScreenSidePanel()
     {
-        bool showLyrics = _fsSideMode == "lyrics";
+        if (!_hasCurrentTrackLyrics && _fsSideMode == "lyrics")
+            _fsSideMode = "none";
+
+        FsLyricsToggleButton.Visibility = _hasCurrentTrackLyrics ? Visibility.Visible : Visibility.Collapsed;
+        bool showLyrics = _fsSideMode == "lyrics" && _hasCurrentTrackLyrics;
         bool showQueue = _fsSideMode == "queue";
         bool hasSide = showLyrics || showQueue;
 
@@ -8821,6 +9207,7 @@ public sealed partial class MainWindow : Window
     private void SyncFullScreenState()
     {
         var track = _currentTrack;
+        FsLyricsToggleButton.Visibility = _hasCurrentTrackLyrics ? Visibility.Visible : Visibility.Collapsed;
         FsTitleText.Text = track?.Title ?? L10n.Get("not_playing");
         PopulateTrackAlbumHost(FsAlbumHost, track, isFullScreen: true);
 
@@ -9191,6 +9578,7 @@ public sealed partial class MainWindow : Window
                 Title = L10n.Get("track_info_title"),
                 CloseButtonText = L10n.Get("close"),
                 DefaultButton = ContentDialogButton.Close,
+                RequestedTheme = EffectiveElementTheme,
                 XamlRoot = Content.XamlRoot
             };
             dialog.Resources["ContentDialogMaxWidth"] = 660.0;
@@ -9205,8 +9593,8 @@ public sealed partial class MainWindow : Window
                 CornerRadius = new CornerRadius(12),
                 VerticalAlignment = VerticalAlignment.Top,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"],
-                BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+                Background = GetThemeBrush(ThemeBrushKind.CardBgSecondary),
+                BorderBrush = GetThemeBrush(ThemeBrushKind.CardStroke),
                 BorderThickness = new Thickness(1)
             };
             var artUrl = !string.IsNullOrEmpty(track.HighResThumbnailUrl)
@@ -9222,7 +9610,7 @@ public sealed partial class MainWindow : Window
                 {
                     Glyph = "\uEC4F",
                     FontSize = 56,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextTertiary),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -9244,14 +9632,14 @@ public sealed partial class MainWindow : Window
                 titleStack.Children.Add(new Border
                 {
                     HorizontalAlignment = HorizontalAlignment.Left,
-                    Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
+                    Background = GetThemeBrush(ThemeBrushKind.SubtleFillSecondary),
                     CornerRadius = new CornerRadius(4),
                     Padding = new Thickness(6, 2, 6, 2),
                     Child = new TextBlock
                     {
                         Text = L10n.Get("explicit_label"),
                         Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                        Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                        Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary)
                     }
                 });
             }
@@ -9269,14 +9657,14 @@ public sealed partial class MainWindow : Window
                     FontSize = 14,
                     VerticalAlignment = VerticalAlignment.Top,
                     Margin = new Thickness(0, 2, 0, 0),
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary)
                 };
                 var textCol = new StackPanel { Spacing = 2 };
                 textCol.Children.Add(new TextBlock
                 {
                     Text = label,
                     Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextTertiary)
                 });
                 textCol.Children.Add(valueElement);
 
@@ -9288,7 +9676,7 @@ public sealed partial class MainWindow : Window
             }
 
             var bodyStyle = (Style)Application.Current.Resources["BodyTextBlockStyle"];
-            var secondaryBrush = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+            var secondaryBrush = GetThemeBrush(ThemeBrushKind.TextSecondary);
 
             // Individual clickable Artist links (supports 1, 2, 3+ collaborating artists with clean line wrapping)
             var modalArtists = GetArtistLinks(track);
@@ -9716,7 +10104,7 @@ public sealed partial class MainWindow : Window
                 Width = 44,
                 Height = 44,
                 CornerRadius = new CornerRadius(6),
-                Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"]
+                Background = GetThemeBrush(ThemeBrushKind.CardBgSecondary)
             };
             if (Uri.TryCreate(track.ThumbnailUrl, UriKind.Absolute, out var tUri))
             {
@@ -9738,7 +10126,7 @@ public sealed partial class MainWindow : Window
             {
                 Text = track.Artist,
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                 MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -9757,6 +10145,7 @@ public sealed partial class MainWindow : Window
                 CloseButtonText = L10n.Get("cancel"),
                 DefaultButton = ContentDialogButton.Primary,
                 IsPrimaryButtonEnabled = false,
+                RequestedTheme = EffectiveElementTheme,
                 XamlRoot = Content.XamlRoot,
                 Content = root
             };
@@ -9825,7 +10214,7 @@ public sealed partial class MainWindow : Window
                     {
                         Text = L10n.Get("library_empty"),
                         Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                        Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                        Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                         Margin = new Thickness(4, 8, 4, 4)
                     });
                     return;
@@ -9863,7 +10252,7 @@ public sealed partial class MainWindow : Window
                         Width = 36,
                         Height = 36,
                         CornerRadius = new CornerRadius(6),
-                        Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"]
+                        Background = GetThemeBrush(ThemeBrushKind.CardBgSecondary)
                     };
                     if (Uri.TryCreate(pl.ThumbnailUrl, UriKind.Absolute, out var pUri))
                     {
@@ -9879,7 +10268,7 @@ public sealed partial class MainWindow : Window
                         {
                             Glyph = "\uE8F1",
                             FontSize = 15,
-                            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                            Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                             HorizontalAlignment = HorizontalAlignment.Center,
                             VerticalAlignment = VerticalAlignment.Center
                         };
@@ -9901,7 +10290,7 @@ public sealed partial class MainWindow : Window
                     plGrid.Children.Add(plTitle);
 
                     var restBg = new SolidColorBrush(Colors.Transparent);
-                    var hoverBg = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
+                    var hoverBg = GetThemeBrush(ThemeBrushKind.SubtleFillSecondary);
                     var rowBorder = new Border
                     {
                         HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -10049,15 +10438,11 @@ public sealed partial class MainWindow : Window
 
     private static Brush GetTransparentBrush() => new SolidColorBrush(Colors.Transparent);
 
-    private static Brush GetQueueHoverBrush() =>
-        (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
+    private Brush GetQueueHoverBrush() =>
+        GetThemeBrush(ThemeBrushKind.SubtleFillSecondary);
 
-    private static Brush GetQueueDragBrush()
-    {
-        if (Application.Current.Resources.TryGetValue("AcrylicInAppFillColorDefaultBrush", out var acrylic) && acrylic is Brush ab)
-            return ab;
-        return (Brush)Application.Current.Resources["SubtleFillColorTertiaryBrush"];
-    }
+    private Brush GetQueueDragBrush() =>
+        GetThemeBrush(ThemeBrushKind.QueueDragFill);
 
     private void UpdateQueueActiveHighlight()
     {
@@ -10068,7 +10453,7 @@ public sealed partial class MainWindow : Window
         }
         var activeFill = GetActiveAccentBrush();
         var activeText = GetActiveAccentBrush(textVariant: true);
-        var primaryText = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+        var primaryText = GetThemeBrush(ThemeBrushKind.TextPrimary);
         for (int i = 0; i < _queueRows.Count; i++)
         {
             var row = _queueRows[i];
@@ -10135,7 +10520,7 @@ public sealed partial class MainWindow : Window
                 Width = 40,
                 Height = 40,
                 CornerRadius = new CornerRadius(6),
-                Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"]
+                Background = GetThemeBrush(ThemeBrushKind.CardBgSecondary)
             };
             if (Uri.TryCreate(track.ThumbnailUrl, UriKind.Absolute, out var uri))
             {
@@ -10152,7 +10537,7 @@ public sealed partial class MainWindow : Window
                 Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
                 Foreground = isCurrent
                     ? GetActiveAccentBrush(textVariant: true)
-                    : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"],
+                    : GetThemeBrush(ThemeBrushKind.TextPrimary),
                 MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
@@ -10163,7 +10548,7 @@ public sealed partial class MainWindow : Window
             {
                 Text = track.Artist,
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                 MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -10172,7 +10557,7 @@ public sealed partial class MainWindow : Window
             {
                 Text = track.DurationText,
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                Foreground = GetThemeBrush(ThemeBrushKind.TextTertiary),
                 VerticalAlignment = VerticalAlignment.Center
             };
 
@@ -10374,6 +10759,7 @@ public sealed partial class MainWindow : Window
                 CloseButtonText = L10n.Get("cancel"),
                 IsPrimaryButtonEnabled = false,
                 DefaultButton = ContentDialogButton.Primary,
+                RequestedTheme = EffectiveElementTheme,
                 XamlRoot = Content.XamlRoot
             };
             nameBox.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(nameBox.Text);
@@ -10422,8 +10808,8 @@ public sealed partial class MainWindow : Window
                 Width = 104,
                 Height = 104,
                 CornerRadius = new CornerRadius(10),
-                Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"],
-                BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+                Background = GetThemeBrush(ThemeBrushKind.CardBgSecondary),
+                BorderBrush = GetThemeBrush(ThemeBrushKind.CardStroke),
                 BorderThickness = new Thickness(1)
             };
             var coverPreviewImg = new Image { Stretch = Stretch.UniformToFill };
@@ -10438,7 +10824,7 @@ public sealed partial class MainWindow : Window
                 {
                     Glyph = "\uE8F1",
                     FontSize = 32,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextTertiary),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -10448,7 +10834,7 @@ public sealed partial class MainWindow : Window
             {
                 Text = "",
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                 MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Visibility = Visibility.Collapsed
@@ -10538,6 +10924,7 @@ public sealed partial class MainWindow : Window
                 CloseButtonText = L10n.Get("cancel"),
                 IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(initialTitle),
                 DefaultButton = ContentDialogButton.Primary,
+                RequestedTheme = EffectiveElementTheme,
                 XamlRoot = Content.XamlRoot
             };
             nameBox.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(nameBox.Text);
@@ -10618,6 +11005,7 @@ public sealed partial class MainWindow : Window
                 PrimaryButtonText = L10n.Get("delete"),
                 CloseButtonText = L10n.Get("cancel"),
                 DefaultButton = ContentDialogButton.Close,
+                RequestedTheme = EffectiveElementTheme,
                 XamlRoot = Content.XamlRoot
             };
 
@@ -10664,19 +11052,54 @@ public sealed partial class MainWindow : Window
         {
             long gen = ++_toastGen;
 
+            bool isDarkToast = IsDarkTheme;
+            bool isOledToast = IsOledTheme;
+            ToastHost.Background = new AcrylicBrush
+            {
+                TintColor = isDarkToast
+                    ? (isOledToast ? ColorHelper.FromArgb(255, 16, 16, 20) : ColorHelper.FromArgb(255, 28, 28, 32))
+                    : ColorHelper.FromArgb(255, 252, 252, 255),
+                TintOpacity = isDarkToast ? 0.86 : 0.90,
+                TintLuminosityOpacity = isDarkToast ? 0.88 : 0.94,
+                FallbackColor = isDarkToast
+                    ? (isOledToast ? ColorHelper.FromArgb(242, 16, 16, 20) : ColorHelper.FromArgb(238, 28, 28, 32))
+                    : ColorHelper.FromArgb(246, 252, 252, 255)
+            };
+            ToastTitleText.Foreground = isDarkToast
+                ? new SolidColorBrush(ColorHelper.FromArgb(255, 229, 231, 235))
+                : new SolidColorBrush(ColorHelper.FromArgb(180, 0, 0, 0));
+            ToastMessageText.Foreground = isDarkToast
+                ? new SolidColorBrush(Colors.White)
+                : new SolidColorBrush(ColorHelper.FromArgb(228, 0, 0, 0));
+            ToastCloseIcon.Foreground = isDarkToast
+                ? new SolidColorBrush(ColorHelper.FromArgb(204, 255, 255, 255))
+                : new SolidColorBrush(ColorHelper.FromArgb(158, 0, 0, 0));
+
             if (isError)
             {
-                ToastIconBadge.Background = new SolidColorBrush(ColorHelper.FromArgb(48, 248, 113, 113));
+                ToastIconBadge.Background = new SolidColorBrush(isDarkToast
+                    ? ColorHelper.FromArgb(48, 248, 113, 113)
+                    : ColorHelper.FromArgb(30, 220, 38, 38));
                 ToastIcon.Glyph = "\uEA39";
-                ToastIcon.Foreground = new SolidColorBrush(ColorHelper.FromArgb(255, 252, 165, 165));
-                ToastHost.BorderBrush = new SolidColorBrush(ColorHelper.FromArgb(90, 248, 113, 113));
+                ToastIcon.Foreground = new SolidColorBrush(isDarkToast
+                    ? ColorHelper.FromArgb(255, 252, 165, 165)
+                    : ColorHelper.FromArgb(255, 185, 28, 28));
+                ToastHost.BorderBrush = new SolidColorBrush(isDarkToast
+                    ? ColorHelper.FromArgb(90, 248, 113, 113)
+                    : ColorHelper.FromArgb(90, 220, 38, 38));
             }
             else
             {
-                ToastIconBadge.Background = new SolidColorBrush(ColorHelper.FromArgb(44, 52, 211, 153));
+                ToastIconBadge.Background = new SolidColorBrush(isDarkToast
+                    ? ColorHelper.FromArgb(44, 52, 211, 153)
+                    : ColorHelper.FromArgb(28, 5, 150, 105));
                 ToastIcon.Glyph = "\uE73E";
-                ToastIcon.Foreground = new SolidColorBrush(ColorHelper.FromArgb(255, 110, 231, 183));
-                ToastHost.BorderBrush = new SolidColorBrush(ColorHelper.FromArgb(54, 255, 255, 255));
+                ToastIcon.Foreground = new SolidColorBrush(isDarkToast
+                    ? ColorHelper.FromArgb(255, 110, 231, 183)
+                    : ColorHelper.FromArgb(255, 4, 120, 87));
+                ToastHost.BorderBrush = new SolidColorBrush(isDarkToast
+                    ? ColorHelper.FromArgb(54, 255, 255, 255)
+                    : ColorHelper.FromArgb(28, 0, 0, 0));
             }
 
             if (!string.IsNullOrWhiteSpace(title))
@@ -10789,7 +11212,7 @@ public sealed partial class MainWindow : Window
         {
             Text = msg,
             Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
             Margin = new Thickness(0, 12, 0, 0)
         });
     }
@@ -11211,11 +11634,11 @@ public sealed partial class MainWindow : Window
         LyricsScrollView.Visibility = Visibility.Collapsed;
         LyricsEmptyText.Visibility = Visibility.Collapsed;
 
-        // If user is not currently on the Lyrics tab and lyrics aren't preloaded yet,
-        // keep the Lyrics tab hidden until we confirm this track actually has lyrics.
-        if (preloaded is null && PlayerModeBar.SelectedItem != ModeLyricsItem)
+        // If lyrics aren't preloaded yet, hide Lyrics tabs across Normal, Mini-Player, and Fullscreen
+        // until we confirm this track actually has lyrics.
+        if (preloaded is null)
         {
-            ModeLyricsItem.IsVisible = false;
+            SetLyricsAvailability(hasLyrics: false, isLoading: true);
         }
 
         LyricsPayloadDto payload;
@@ -11245,7 +11668,7 @@ public sealed partial class MainWindow : Window
                 BuildSyncedLyricsUi(lines);
                 LyricsScrollView.Visibility = Visibility.Visible;
                 ApplyPlainLyricsPersonalization(LyricsLinesPanel, "sidebar");
-                ModeLyricsItem.IsVisible = true;
+                SetLyricsAvailability(hasLyrics: true);
                 _wheelRouter?.ResetTarget(LyricsScrollView);
                 LyricsScrollView.ScrollTo(0, 0, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled));
                 if (_isFullScreen && _fsSideMode == "lyrics")
@@ -11270,13 +11693,13 @@ public sealed partial class MainWindow : Window
                         FontSize = 22,
                         FontWeight = FontWeights.SemiBold,
                         TextWrapping = TextWrapping.Wrap,
-                        Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                        Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
                         Margin = new Thickness(6, 4, 6, 4)
                     });
                 }
                 LyricsScrollView.Visibility = Visibility.Visible;
                 ApplyPlainLyricsPersonalization(LyricsLinesPanel, "sidebar");
-                ModeLyricsItem.IsVisible = true;
+                SetLyricsAvailability(hasLyrics: true);
                 _wheelRouter?.ResetTarget(LyricsScrollView);
                 LyricsScrollView.ScrollTo(0, 0, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled));
                 if (_isFullScreen && _fsSideMode == "lyrics")
@@ -11291,25 +11714,13 @@ public sealed partial class MainWindow : Window
         {
             LyricsEmptyText.Text = L10n.Get("lyrics_instrumental");
             LyricsEmptyText.Visibility = Visibility.Visible;
-            ModeLyricsItem.IsVisible = false;
-            if (PlayerModeBar.SelectedItem == ModeLyricsItem)
-                PlayerModeBar.SelectedItem = ModeCoverItem;
-            if (_isFullScreen && _fsSideMode == "lyrics")
-                RenderFullScreenLyrics();
-            if (_isMiniPlayer && _miniMode == "lyrics")
-                RenderMiniLyrics();
+            SetLyricsAvailability(hasLyrics: false);
             return;
         }
 
         LyricsEmptyText.Text = L10n.Get("lyrics_not_found");
         LyricsEmptyText.Visibility = Visibility.Visible;
-        ModeLyricsItem.IsVisible = false;
-        if (PlayerModeBar.SelectedItem == ModeLyricsItem)
-            PlayerModeBar.SelectedItem = ModeCoverItem;
-        if (_isFullScreen && _fsSideMode == "lyrics")
-            RenderFullScreenLyrics();
-        if (_isMiniPlayer && _miniMode == "lyrics")
-            RenderMiniLyrics();
+        SetLyricsAvailability(hasLyrics: false);
     }
 
     private void BuildSyncedLyricsUi(List<LyricLineDto> lines)
@@ -11344,6 +11755,7 @@ public sealed partial class MainWindow : Window
                 Text = line.Text,
                 FontSize = lyricFontSize,
                 FontWeight = FontWeights.Bold,
+                Foreground = GetThemeBrush(ThemeBrushKind.TextPrimary),
                 LineHeight = lyricLineHeight,
                 TextAlignment = lyricAlign,
                 HorizontalAlignment = lyricAlign == TextAlignment.Center ? HorizontalAlignment.Center : HorizontalAlignment.Left,
@@ -11508,7 +11920,7 @@ public sealed partial class MainWindow : Window
 
         ApplyListVisuals(
             _lyricControls,
-            (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
+            GetThemeBrush(ThemeBrushKind.SubtleFillSecondary),
             pastOp: 0.26, futureOp: 0.50, pastScale: 0.84, futureScale: 0.86);
 
         void ScrollRowToCenter(ScrollView sv, Panel hostPanel, Button activeBtn)
@@ -11605,7 +12017,7 @@ public sealed partial class MainWindow : Window
         {
             ApplyListVisuals(
                 _miniLyricControls,
-                (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
+                GetThemeBrush(ThemeBrushKind.SubtleFillSecondary),
                 pastOp: 0.28, futureOp: 0.52, pastScale: 0.90, futureScale: 0.92);
 
             if (active >= 0 && active < _miniLyricControls.Count)
@@ -11632,7 +12044,13 @@ public sealed partial class MainWindow : Window
             UpdateSmtcStatus("paused");
             _ = _premiumWindow.PauseAsync();
         }
-        else CoreBridge.Pause();
+        else
+        {
+            CoreBridge.Pause();
+            _playbackStatus = "paused";
+            UpdateTransportUi("paused", "", null);
+            UpdateSmtcStatus("paused");
+        }
         SavePlaybackSession();
     }
 
@@ -11654,7 +12072,13 @@ public sealed partial class MainWindow : Window
             UpdateSmtcStatus("playing");
             _ = _premiumWindow.ResumeAsync();
         }
-        else CoreBridge.Resume();
+        else
+        {
+            CoreBridge.Resume();
+            _playbackStatus = "playing";
+            UpdateTransportUi("playing", "", null);
+            UpdateSmtcStatus("playing");
+        }
     }
 
     private void SeekCurrent(double secs)

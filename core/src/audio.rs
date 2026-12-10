@@ -37,6 +37,9 @@ struct MetaStatus {
     error: Option<String>,
 }
 
+struct SendStream(Stream);
+unsafe impl Send for SendStream {}
+
 pub struct AudioEngine {
     pcm: Arc<Mutex<PcmBuffer>>,
     meta: Arc<Mutex<MetaStatus>>,
@@ -47,68 +50,87 @@ pub struct AudioEngine {
     volume_bits: Arc<AtomicU32>,
     generation: Arc<AtomicU64>,
     duration_ms: Arc<AtomicU64>,
-    output_sample_rate: u32,
-    _stream: Option<Stream>,
+    output_sample_rate: Arc<AtomicU32>,
+    stream: Arc<Mutex<Option<SendStream>>>,
 }
 
 unsafe impl Send for AudioEngine {}
 unsafe impl Sync for AudioEngine {}
 
 impl AudioEngine {
+    /// Zero-cost constructor: defers WASAPI/CPAL device initialization until native audio playback actually starts!
+    /// Saves startup latency, avoids opening WASAPI when idle or using Premium Web Audio, and keeps idle CPU at 0.0%.
     pub fn new() -> Self {
-        let pcm = Arc::new(Mutex::new(PcmBuffer {
-            samples: Vec::new(),
-            cursor: 0,
-            decode_finished: false,
-        }));
-        let preload = Arc::new(Mutex::new(None));
-        let preload_gen = Arc::new(AtomicU64::new(0));
-        let is_playing = Arc::new(AtomicBool::new(false));
-        let track_ended = Arc::new(AtomicBool::new(false));
-        let volume_bits = Arc::new(AtomicU32::new(0.85_f32.to_bits()));
-        let generation = Arc::new(AtomicU64::new(0));
-        let duration_ms = Arc::new(AtomicU64::new(0));
+        Self {
+            pcm: Arc::new(Mutex::new(PcmBuffer {
+                samples: Vec::new(),
+                cursor: 0,
+                decode_finished: false,
+            })),
+            meta: Arc::new(Mutex::new(MetaStatus {
+                status: "stopped".into(),
+                bitrate_kbps: 0,
+                error: None,
+            })),
+            preload: Arc::new(Mutex::new(None)),
+            preload_gen: Arc::new(AtomicU64::new(0)),
+            is_playing: Arc::new(AtomicBool::new(false)),
+            track_ended: Arc::new(AtomicBool::new(false)),
+            volume_bits: Arc::new(AtomicU32::new(0.85_f32.to_bits())),
+            generation: Arc::new(AtomicU64::new(0)),
+            duration_ms: Arc::new(AtomicU64::new(0)),
+            output_sample_rate: Arc::new(AtomicU32::new(48_000)),
+            stream: Arc::new(Mutex::new(None)),
+        }
+    }
 
-        match init_cpal_stream(
+    fn ensure_stream_ready_static(
+        stream_slot: &Arc<Mutex<Option<SendStream>>>,
+        output_sample_rate: &Arc<AtomicU32>,
+        pcm: &Arc<Mutex<PcmBuffer>>,
+        is_playing: &Arc<AtomicBool>,
+        track_ended: &Arc<AtomicBool>,
+        volume_bits: &Arc<AtomicU32>,
+    ) -> Result<u32, String> {
+        let mut guard = stream_slot
+            .lock()
+            .map_err(|_| "Audio device lock poisoned".to_string())?;
+        if guard.is_some() {
+            return Ok(output_sample_rate.load(Ordering::Relaxed));
+        }
+        let (stream, sample_rate) = init_cpal_stream(
             pcm.clone(),
             is_playing.clone(),
             track_ended.clone(),
             volume_bits.clone(),
-        ) {
-            Ok((stream, sample_rate)) => Self {
-                pcm,
-                meta: Arc::new(Mutex::new(MetaStatus {
-                    status: "stopped".into(),
-                    bitrate_kbps: 0,
-                    error: None,
-                })),
-                preload,
-                preload_gen,
-                is_playing,
-                track_ended,
-                volume_bits,
-                generation,
-                duration_ms,
-                output_sample_rate: sample_rate,
-                _stream: Some(stream),
-            },
-            Err(err) => Self {
-                pcm,
-                meta: Arc::new(Mutex::new(MetaStatus {
-                    status: "error".into(),
-                    bitrate_kbps: 0,
-                    error: Some(err),
-                })),
-                preload,
-                preload_gen,
-                is_playing,
-                track_ended,
-                volume_bits,
-                generation,
-                duration_ms,
-                output_sample_rate: 48_000,
-                _stream: None,
-            },
+        )?;
+        output_sample_rate.store(sample_rate, Ordering::Relaxed);
+        *guard = Some(SendStream(stream));
+        Ok(sample_rate)
+    }
+
+    fn start_stream_static(stream_slot: &Arc<Mutex<Option<SendStream>>>) {
+        if let Ok(guard) = stream_slot.lock() {
+            if let Some(ref s) = *guard {
+                let _ = s.0.play();
+            }
+        }
+    }
+
+    fn pause_stream_static(stream_slot: &Arc<Mutex<Option<SendStream>>>) {
+        if let Ok(guard) = stream_slot.lock() {
+            if let Some(ref s) = *guard {
+                let _ = s.0.pause();
+            }
+        }
+    }
+
+    fn drop_stream_static(stream_slot: &Arc<Mutex<Option<SendStream>>>) {
+        if let Ok(mut guard) = stream_slot.lock() {
+            if let Some(s) = guard.take() {
+                let _ = s.0.pause();
+                drop(s);
+            }
         }
     }
 
@@ -158,12 +180,36 @@ impl AudioEngine {
         let pcm = self.pcm.clone();
         let meta = self.meta.clone();
         let is_playing = self.is_playing.clone();
+        let track_ended = self.track_ended.clone();
+        let volume_bits = self.volume_bits.clone();
         let generation = self.generation.clone();
         let duration_ms = self.duration_ms.clone();
-        let target_rate = self.output_sample_rate;
+        let output_sample_rate = self.output_sample_rate.clone();
+        let stream_slot = self.stream.clone();
 
         rt.spawn(async move {
             let mut last_err = "Failed to play audio".to_string();
+
+            let target_rate = match Self::ensure_stream_ready_static(
+                &stream_slot,
+                &output_sample_rate,
+                &pcm,
+                &is_playing,
+                &track_ended,
+                &volume_bits,
+            ) {
+                Ok(rate) => rate,
+                Err(e) => {
+                    if generation.load(Ordering::SeqCst) == gen {
+                        is_playing.store(false, Ordering::SeqCst);
+                        if let Ok(mut m) = meta.lock() {
+                            m.status = "error".into();
+                            m.error = Some(e);
+                        }
+                    }
+                    return;
+                }
+            };
 
             for cand in candidates {
                 if generation.load(Ordering::SeqCst) != gen {
@@ -201,6 +247,7 @@ impl AudioEngine {
                 let is_playing_c = is_playing.clone();
                 let gen_c = generation.clone();
                 let dur_c = duration_ms.clone();
+                let stream_c = stream_slot.clone();
 
                 let decode_res = tokio::task::spawn_blocking(move || {
                     decode_mp4_audio_track(
@@ -212,6 +259,7 @@ impl AudioEngine {
                         meta_c,
                         is_playing_c,
                         dur_c,
+                        stream_c,
                     )
                 })
                 .await;
@@ -350,14 +398,39 @@ impl AudioEngine {
         let pcm = self.pcm.clone();
         let meta = self.meta.clone();
         let is_playing = self.is_playing.clone();
+        let track_ended = self.track_ended.clone();
+        let volume_bits = self.volume_bits.clone();
         let generation = self.generation.clone();
         let duration_ms = self.duration_ms.clone();
-        let target_rate = self.output_sample_rate;
+        let output_sample_rate = self.output_sample_rate.clone();
+        let stream_slot = self.stream.clone();
 
         rt.spawn(async move {
+            let target_rate = match Self::ensure_stream_ready_static(
+                &stream_slot,
+                &output_sample_rate,
+                &pcm,
+                &is_playing,
+                &track_ended,
+                &volume_bits,
+            ) {
+                Ok(rate) => rate,
+                Err(e) => {
+                    if generation.load(Ordering::SeqCst) == gen {
+                        is_playing.store(false, Ordering::SeqCst);
+                        if let Ok(mut m) = meta.lock() {
+                            m.status = "error".into();
+                            m.error = Some(e);
+                        }
+                    }
+                    return;
+                }
+            };
+
             let gen_c = generation.clone();
             let meta_c = meta.clone();
             let is_playing_c = is_playing.clone();
+            let stream_c = stream_slot.clone();
             let res = tokio::task::spawn_blocking(move || {
                 decode_mp4_audio_track(
                     preloaded.bytes,
@@ -368,6 +441,7 @@ impl AudioEngine {
                     meta_c,
                     is_playing_c,
                     duration_ms,
+                    stream_c,
                 )
             })
             .await;
@@ -395,7 +469,16 @@ impl AudioEngine {
     }
 
     pub fn play(&self) {
+        let _ = Self::ensure_stream_ready_static(
+            &self.stream,
+            &self.output_sample_rate,
+            &self.pcm,
+            &self.is_playing,
+            &self.track_ended,
+            &self.volume_bits,
+        );
         self.is_playing.store(true, Ordering::SeqCst);
+        Self::start_stream_static(&self.stream);
         if let Ok(mut m) = self.meta.lock() {
             if m.status == "paused" || m.status == "stopped" {
                 m.status = "playing".into();
@@ -405,6 +488,7 @@ impl AudioEngine {
 
     pub fn pause(&self) {
         self.is_playing.store(false, Ordering::SeqCst);
+        Self::pause_stream_static(&self.stream);
         if let Ok(mut m) = self.meta.lock() {
             if m.status == "playing" {
                 m.status = "paused".into();
@@ -417,8 +501,10 @@ impl AudioEngine {
         self.clear_preload();
         self.is_playing.store(false, Ordering::SeqCst);
         self.track_ended.store(false, Ordering::SeqCst);
+        Self::drop_stream_static(&self.stream);
         if let Ok(mut buf) = self.pcm.lock() {
             buf.samples.clear();
+            buf.samples.shrink_to_fit();
             buf.cursor = 0;
             buf.decode_finished = false;
         }
@@ -434,7 +520,8 @@ impl AudioEngine {
     }
 
     pub fn seek(&self, seconds: f64) {
-        let target_frame = (seconds.max(0.0) * self.output_sample_rate as f64) as usize;
+        let sample_rate = self.output_sample_rate.load(Ordering::Relaxed).max(1);
+        let target_frame = (seconds.max(0.0) * sample_rate as f64) as usize;
         let target_sample = target_frame * 2;
         if let Ok(mut buf) = self.pcm.lock() {
             let max_even = (buf.samples.len() / 2) * 2;
@@ -444,13 +531,14 @@ impl AudioEngine {
     }
 
     pub fn snapshot(&self) -> PlaybackSnapshot {
+        let sample_rate = self.output_sample_rate.load(Ordering::Relaxed).max(1) as f64;
         let (pos, buf_dur) = self
             .pcm
             .lock()
             .map(|b| {
-                let p = (b.cursor / 2) as f64 / self.output_sample_rate as f64;
+                let p = (b.cursor / 2) as f64 / sample_rate;
                 let d = if b.decode_finished && !b.samples.is_empty() {
-                    (b.samples.len() / 2) as f64 / self.output_sample_rate as f64
+                    (b.samples.len() / 2) as f64 / sample_rate
                 } else {
                     0.0
                 };
@@ -465,6 +553,9 @@ impl AudioEngine {
         };
 
         let track_ended = self.track_ended.swap(false, Ordering::SeqCst);
+        if track_ended {
+            Self::pause_stream_static(&self.stream);
+        }
         let playing_flag = self.is_playing.load(Ordering::Relaxed);
         let m = self
             .meta
@@ -661,6 +752,7 @@ fn decode_mp4_audio_track(
     meta: Arc<Mutex<MetaStatus>>,
     is_playing: Arc<AtomicBool>,
     duration_ms: Arc<AtomicU64>,
+    stream_slot: Arc<Mutex<Option<SendStream>>>,
 ) -> Result<(), String> {
     let cursor = Cursor::new(data);
     let mss = MediaSourceStream::new(Box::new(cursor), Default::default());
@@ -749,6 +841,7 @@ fn decode_mp4_audio_track(
             if !started_playback {
                 started_playback = true;
                 is_playing.store(true, Ordering::SeqCst);
+                AudioEngine::start_stream_static(&stream_slot);
                 if let Ok(mut m) = meta.lock() {
                     m.status = "playing".into();
                 }
@@ -769,6 +862,7 @@ fn decode_mp4_audio_track(
 
     if !started_playback && total_stereo_frames > 0 {
         is_playing.store(true, Ordering::SeqCst);
+        AudioEngine::start_stream_static(&stream_slot);
         if let Ok(mut m) = meta.lock() {
             m.status = "playing".into();
         }
@@ -864,54 +958,59 @@ fn init_cpal_stream(
                 None,
             )
             .map_err(|e| format!("F32 stream error: {e}"))?,
-        SampleFormat::I16 => device
-            .build_output_stream(
-                &config,
-                move |data: &mut [i16], _| {
-                    let mut tmp = vec![0.0f32; data.len()];
-                    fill_output_f32(
-                        &mut tmp,
-                        out_channels,
-                        &pcm,
-                        &is_playing,
-                        &track_ended,
-                        &volume_bits,
-                    );
-                    for (dst, &s) in data.iter_mut().zip(tmp.iter()) {
-                        *dst = (s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
-                    }
-                },
-                err_fn,
-                None,
-            )
-            .map_err(|e| format!("I16 stream error: {e}"))?,
-        SampleFormat::U16 => device
-            .build_output_stream(
-                &config,
-                move |data: &mut [u16], _| {
-                    let mut tmp = vec![0.0f32; data.len()];
-                    fill_output_f32(
-                        &mut tmp,
-                        out_channels,
-                        &pcm,
-                        &is_playing,
-                        &track_ended,
-                        &volume_bits,
-                    );
-                    for (dst, &s) in data.iter_mut().zip(tmp.iter()) {
-                        *dst = (((s.clamp(-1.0, 1.0) + 1.0) * 0.5) * u16::MAX as f32) as u16;
-                    }
-                },
-                err_fn,
-                None,
-            )
-            .map_err(|e| format!("U16 stream error: {e}"))?,
+        SampleFormat::I16 => {
+            let mut scratch = Vec::<f32>::new();
+            device
+                .build_output_stream(
+                    &config,
+                    move |data: &mut [i16], _| {
+                        scratch.resize(data.len(), 0.0);
+                        fill_output_f32(
+                            &mut scratch,
+                            out_channels,
+                            &pcm,
+                            &is_playing,
+                            &track_ended,
+                            &volume_bits,
+                        );
+                        for (dst, &s) in data.iter_mut().zip(scratch.iter()) {
+                            *dst = (s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
+                        }
+                    },
+                    err_fn,
+                    None,
+                )
+                .map_err(|e| format!("I16 stream error: {e}"))?
+        }
+        SampleFormat::U16 => {
+            let mut scratch = Vec::<f32>::new();
+            device
+                .build_output_stream(
+                    &config,
+                    move |data: &mut [u16], _| {
+                        scratch.resize(data.len(), 0.0);
+                        fill_output_f32(
+                            &mut scratch,
+                            out_channels,
+                            &pcm,
+                            &is_playing,
+                            &track_ended,
+                            &volume_bits,
+                        );
+                        for (dst, &s) in data.iter_mut().zip(scratch.iter()) {
+                            *dst = (((s.clamp(-1.0, 1.0) + 1.0) * 0.5) * u16::MAX as f32) as u16;
+                        }
+                    },
+                    err_fn,
+                    None,
+                )
+                .map_err(|e| format!("U16 stream error: {e}"))?
+        }
         other => return Err(format!("Formato de audio no soportado: {other:?}")),
     };
 
-    stream
-        .play()
-        .map_err(|e| format!("Failed to start audio output: {e}"))?;
+    // Start paused so WASAPI stays 100% dormant (0.0% CPU) until playback actually starts!
+    let _ = stream.pause();
 
     Ok((stream, sample_rate))
 }

@@ -54,9 +54,17 @@ fn save_settings(settings: &AppSettings) {
 
 fn ctx() -> &'static CoreContext {
     CORE.get_or_init(|| {
-        let rt = Runtime::new().expect("Failed to create Tokio runtime");
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .max_blocking_threads(4)
+            .thread_name("sonor-rt")
+            .enable_all()
+            .build()
+            .expect("Failed to create Tokio runtime");
         let client = Client::builder()
             .timeout(Duration::from_secs(25))
+            .pool_max_idle_per_host(2)
+            .pool_idle_timeout(Duration::from_secs(30))
             .build()
             .unwrap_or_else(|_| Client::new());
         let audio = AudioEngine::new();
