@@ -11,7 +11,7 @@
   <Identity
     Name="mauneven.Melode"
     Publisher="CN=4F8BC4C4-B921-4352-9066-F624ADB45F66"
-    Version="1.0.4.0" />
+    Version="1.0.5.0" />
 
   <mp:PhoneIdentity PhoneProductId="d8a7a7c8-9a51-4a76-9f64-4a3d91b5f801" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 

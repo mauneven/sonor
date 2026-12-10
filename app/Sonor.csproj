@@ -30,9 +30,9 @@
     <PublishReadyToRun>true</PublishReadyToRun>
     <ApplicationIcon>Assets\Sonor.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.4</Version>
-    <AssemblyVersion>1.0.4.0</AssemblyVersion>
-    <FileVersion>1.0.4.0</FileVersion>
+    <Version>1.0.5</Version>
+    <AssemblyVersion>1.0.5.0</AssemblyVersion>
+    <FileVersion>1.0.5.0</FileVersion>
     <Product>Sonor</Product>
     <Company>Sonor Open Source</Company>
     <Description>Fast, lightweight, native open-source Windows 11 music player built with WinUI 3 and Rust.</Description>
