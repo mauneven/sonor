@@ -25,6 +25,7 @@ public static class PlaybackStateStore
     public const int MaxPersistedQueueItems = 200;
     public const int MaxPersistedRecentTracks = 40;
 
+    private static readonly object _ioLock = new();
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = false
@@ -66,10 +67,20 @@ public static class PlaybackStateStore
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
 
-            var tmp = path + ".tmp";
-            var json = JsonSerializer.Serialize(sanitized, JsonOptions);
-            File.WriteAllText(tmp, json);
-            File.Move(tmp, path, overwrite: true);
+            lock (_ioLock)
+            {
+                var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
+                try
+                {
+                    var json = JsonSerializer.Serialize(sanitized, JsonOptions);
+                    File.WriteAllText(tmp, json);
+                    File.Move(tmp, path, overwrite: true);
+                }
+                catch
+                {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                }
+            }
         }
         catch { }
     }
@@ -78,15 +89,33 @@ public static class PlaybackStateStore
     {
         if (state is null) return null;
 
-        var cleanQueue = (state.Queue ?? new List<TrackDto>())
+        var validQueue = (state.Queue ?? new List<TrackDto>())
             .Where(t => t is not null && !string.IsNullOrWhiteSpace(t.VideoId))
-            .Take(MaxPersistedQueueItems)
             .ToList();
 
         int idx = state.QueueIndex;
         TrackDto? current = state.CurrentTrack is not null && !string.IsNullOrWhiteSpace(state.CurrentTrack.VideoId)
             ? state.CurrentTrack
             : null;
+
+        // If the queue exceeds MaxPersistedQueueItems, slice a window centered around the active track
+        // (up to 50 tracks before + 150 from active onward) so upcoming tracks after index 200 are preserved!
+        List<TrackDto> cleanQueue;
+        if (validQueue.Count > MaxPersistedQueueItems)
+        {
+            int anchor = (idx >= 0 && idx < validQueue.Count)
+                ? idx
+                : (current is not null ? validQueue.FindIndex(t => t.VideoId == current.VideoId) : 0);
+            if (anchor < 0) anchor = 0;
+            int winStart = Math.Clamp(anchor - 50, 0, Math.Max(0, validQueue.Count - MaxPersistedQueueItems));
+            cleanQueue = validQueue.GetRange(winStart, MaxPersistedQueueItems);
+            if (idx >= 0 && idx < validQueue.Count)
+                idx -= winStart;
+        }
+        else
+        {
+            cleanQueue = validQueue;
+        }
 
         if (current is not null)
         {
@@ -111,11 +140,11 @@ public static class PlaybackStateStore
             idx = -1;
         }
 
-        double dur = Math.Max(0, state.DurationSecs);
-        if (dur <= 0 && current is not null && current.DurationSecs > 0)
+        double dur = double.IsFinite(state.DurationSecs) ? Math.Max(0, state.DurationSecs) : 0;
+        if (dur <= 0 && current is not null && double.IsFinite(current.DurationSecs) && current.DurationSecs > 0)
             dur = current.DurationSecs;
 
-        double pos = Math.Max(0, state.PositionSecs);
+        double pos = double.IsFinite(state.PositionSecs) ? Math.Max(0, state.PositionSecs) : 0;
         if (dur > 5 && pos >= dur - 3.0)
             pos = 0;
         else if (dur > 1 && pos > dur - 1)

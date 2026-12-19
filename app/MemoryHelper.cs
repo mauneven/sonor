@@ -17,6 +17,7 @@ public static class MemoryHelper
     private static readonly Dictionary<string, LinkedListNode<(string Key, BitmapImage Image)>> _bitmapCache = new(StringComparer.Ordinal);
     private static readonly LinkedList<(string Key, BitmapImage Image)> _bitmapLru = new();
     private static DateTime _lastSoftTrimUtc = DateTime.MinValue;
+    private static DateTime _lastWorkingSetTrimUtc = DateTime.MinValue;
     private static int _trimInFlight;
 
     [DllImport("kernel32.dll")]
@@ -56,6 +57,18 @@ public static class MemoryHelper
             var node = new LinkedListNode<(string, BitmapImage)>((cacheKey, bmp));
             _bitmapLru.AddFirst(node);
             _bitmapCache[cacheKey] = node;
+
+            // Evict failed images from LRU so transient network errors never stay permanently blank
+            bmp.ImageFailed += (_, _) =>
+            {
+                if (_bitmapCache.TryGetValue(cacheKey, out var failedNode)
+                    && ReferenceEquals(failedNode.Value.Image, bmp))
+                {
+                    _bitmapCache.Remove(cacheKey);
+                    if (failedNode.List is not null)
+                        _bitmapLru.Remove(failedNode);
+                }
+            };
 
             while (_bitmapLru.Count > MaxCachedBitmaps && _bitmapLru.Last is { } oldest)
             {
@@ -109,6 +122,12 @@ public static class MemoryHelper
                     DetachImagesRecursive(contentDep);
                 return;
             }
+            else if (root is ScrollView sv)
+            {
+                if (sv.Content is DependencyObject svContent)
+                    DetachImagesRecursive(svContent);
+                return;
+            }
             else if (root is ItemsRepeater repeater)
             {
                 if (repeater.ItemsSource is System.Collections.IEnumerable seq)
@@ -140,14 +159,28 @@ public static class MemoryHelper
 
     /// Reclaims managed Gen2/LOH memory and asks Windows to trim inactive working-set pages.
     /// Soft trims are throttled so page transitions stay 100% smooth and jank-free.
-    public static void TrimMemory(bool aggressive)
+    /// When trimWorkingSet is true (e.g. post-startup settle or idle hygiene), performs a non-blocking
+    /// optimized GC followed by a lightweight OS working-set trim with zero UI hitch!
+    public static void TrimMemory(bool aggressive, bool trimWorkingSet = false)
     {
         var now = DateTime.UtcNow;
-        if (!aggressive && (now - _lastSoftTrimUtc).TotalSeconds < 15.0)
-            return;
+        if (!aggressive)
+        {
+            if (trimWorkingSet)
+            {
+                if ((now - _lastWorkingSetTrimUtc).TotalSeconds < 5.0)
+                    return;
+            }
+            else if ((now - _lastSoftTrimUtc).TotalSeconds < 15.0)
+            {
+                return;
+            }
+        }
         if (System.Threading.Interlocked.Exchange(ref _trimInFlight, 1) == 1)
             return;
         _lastSoftTrimUtc = now;
+        if (aggressive || trimWorkingSet)
+            _lastWorkingSetTrimUtc = now;
 
         _ = Task.Run(() =>
         {
@@ -159,13 +192,14 @@ public static class MemoryHelper
                     GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
                     GC.WaitForPendingFinalizers();
                     GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                    SetProcessWorkingSetSizeEx(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1), 0);
                 }
                 else
                 {
                     GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false);
+                    if (trimWorkingSet)
+                        SetProcessWorkingSetSizeEx(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1), 0);
                 }
-
-                SetProcessWorkingSetSizeEx(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1), 0);
             }
             catch { }
             finally

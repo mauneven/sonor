@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Windows.Foundation;
 
@@ -19,6 +20,7 @@ public sealed class WheelScrollRouter : IDisposable
     private const uint WM_MOUSEWHEEL = 0x020A;
     private const uint WM_POINTERWHEEL = 0x024E;
     private const uint WM_PARENTNOTIFY = 0x0210;
+    private const uint WM_CREATE = 0x0001;
     private const uint WM_NCDESTROY = 0x0082;
     private const int VK_CONTROL = 0x11;
     private const nint SubclassId = 0x4D454C53; // "MELS"
@@ -67,7 +69,7 @@ public sealed class WheelScrollRouter : IDisposable
 
     private readonly IntPtr _mainHwnd;
     private readonly Func<UIElement?> _getRoot;
-    private readonly Dictionary<DependencyObject, ScrollAnimState> _animStates = new();
+    private readonly ConditionalWeakTable<DependencyObject, ScrollAnimState> _animStates = new();
     private readonly HashSet<IntPtr> _hookedHwnds = new();
     private readonly SubclassProc _proc; // Pin delegate for lifetime of router!
     private readonly PointerEventHandler _xamlWheelHandler;
@@ -128,8 +130,10 @@ public sealed class WheelScrollRouter : IDisposable
 
         if (uMsg == WM_PARENTNOTIFY && !_disposed)
         {
-            // Automatically hook newly spawned child HWNDs (e.g. DesktopChildSiteBridge / InputSiteWindowClass)
-            AttachToWindowTree();
+            // Only hook newly created child HWNDs (WM_CREATE); ignore WM_LBUTTONDOWN/RBUTTONDOWN mouse clicks!
+            uint notifyEvent = (uint)(wParam.ToInt64() & 0xFFFF);
+            if (notifyEvent == WM_CREATE && lParam != IntPtr.Zero)
+                HookHwnd(lParam);
             return DefSubclassProc(hWnd, uMsg, wParam, lParam);
         }
 
@@ -277,7 +281,7 @@ public sealed class WheelScrollRouter : IDisposable
         if (!_animStates.TryGetValue(key, out var state))
         {
             state = new ScrollAnimState { TargetY = currentOffset, LastTick = 0 };
-            _animStates[key] = state;
+            _animStates.AddOrUpdate(key, state);
         }
 
         double elapsedMs = state.LastTick > 0
@@ -313,12 +317,14 @@ public sealed class WheelScrollRouter : IDisposable
             {
                 if (sv.ActualWidth > 0 && sv.ActualHeight > 0 && ContainsPoint(rootFe, sv, dipPt))
                 {
-                    if (depth >= bestDepth)
+                    if (sv.ScrollableHeight > 0.5 && depth >= bestDepth)
                     {
                         best = sv;
                         bestDepth = depth;
                     }
-                    // Continue descending in case a nested ScrollView exists, but skip internal ScrollPresenter
+                    // Continue descending into Content so nested ScrollView/ScrollViewer controls work!
+                    if (sv.Content is DependencyObject contentDo)
+                        stack.Push((contentDo, depth + 1));
                     continue;
                 }
                 else
@@ -332,11 +338,13 @@ public sealed class WheelScrollRouter : IDisposable
             {
                 if (svLegacy.ActualWidth > 0 && svLegacy.ActualHeight > 0 && ContainsPoint(rootFe, svLegacy, dipPt))
                 {
-                    if (depth >= bestDepth)
+                    if (svLegacy.ScrollableHeight > 0.5 && depth >= bestDepth)
                     {
                         best = svLegacy;
                         bestDepth = depth;
                     }
+                    if (svLegacy.Content is DependencyObject contentDo)
+                        stack.Push((contentDo, depth + 1));
                     continue;
                 }
                 else

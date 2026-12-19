@@ -80,6 +80,7 @@ public class AudioQualityHelperTests
     [InlineData("141 (mp4a.40.2)", "AAC 256 kbps", 256)]
     [InlineData("251 (opus)", "Opus 160 kbps", 160)]
     [InlineData("140 (mp4a.40.2)", "AAC 128 kbps", 128)]
+    [InlineData("mp4a.40.2 (140)", "AAC 128 kbps", 128)]
     [InlineData("250 (opus)", "Opus 70 kbps", 70)]
     [InlineData("139 (mp4a.40.5)", "AAC 48 kbps", 48)]
     [InlineData("18 (mp4)", "AAC 128 kbps", 128)]
@@ -545,15 +546,53 @@ public class CoreBridgeIntegrationTests
         Assert.True(r > g && r > b);
 
         // Verify Gaussian multi-color bloom has transparent outer edge (zero hard square clipping!)
+        // AND strictly satisfies WinUI/DXGI premultiplied BGRA8 invariant (B <= A, G <= A, R <= A)!
         var bloom = AlbumGlowGenerator.BuildCoverBloomBgra(pixels, 4, 4, outSize: 64, artSize: 32, blurRadius: 6, circular: false);
         Assert.Equal(64 * 64 * 4, bloom.Length);
         Assert.Equal(0, bloom[3]); // top-left corner alpha == 0
         int centerAlpha = bloom[(32 * 64 + 32) * 4 + 3];
         Assert.True(centerAlpha > 100, $"Expected glowing center alpha >100, got {centerAlpha}");
+        for (int p = 0; p < bloom.Length; p += 4)
+        {
+            byte pb = bloom[p], pg = bloom[p + 1], pr = bloom[p + 2], pa = bloom[p + 3];
+            Assert.True(pb <= pa && pg <= pa && pr <= pa,
+                $"Premultiplied BGRA invariant violated at pixel {p / 4}: B={pb} G={pg} R={pr} A={pa}");
+        }
+
+        // Also verify ComputeCoverBloomPad aligns cover-art canvas bounds with bloom ratio
+        double pad = AlbumGlowGenerator.ComputeCoverBloomPad(260.0);
+        Assert.InRange(pad, 60.0, 120.0);
+
+        // Verify Monochrome accent flips to high-contrast dark zinc in Light Mode
+        var monoState = new PersonalizationState(AccentPreset: "monochrome");
+        var monoLight = AccentPalettes.ResolveAccentRgbForTheme(monoState, isLight: true);
+        var monoDark = AccentPalettes.ResolveAccentRgbForTheme(monoState, isLight: false);
+        Assert.NotNull(monoLight);
+        Assert.NotNull(monoDark);
+        Assert.True(monoLight!.Value.R < 80 && monoLight.Value.G < 80 && monoLight.Value.B < 80);
+        Assert.True(monoDark!.Value.R > 200);
 
         var ambient = AlbumGlowGenerator.BuildAmbientCanvasBgra(pixels, 4, 4, outSize: 48, blurRadius: 8);
         Assert.Equal(48 * 48 * 4, ambient.Length);
         Assert.Equal(255, ambient[3]); // full-bleed opaque ambient canvas
+    }
+
+    [Fact]
+    public void QueueHelper_ShuffleDistribution_IsUniformAcrossNonCurrentIndices()
+    {
+        // With count=5 and currentIndex=1, calling ComputeNextIndex with nextInt(4) = 0,1,2,3
+        // must hit each non-current index {0,2,3,4} exactly once (no 2x bias on currentIndex+1).
+        var seen = new List<int>();
+        for (int pick = 0; pick < 4; pick++)
+        {
+            int captured = pick;
+            seen.Add(QueueHelper.ComputeNextIndex(5, 1, shuffle: true, repeatMode: 0, max =>
+            {
+                Assert.Equal(4, max);
+                return captured;
+            }));
+        }
+        Assert.Equal(new[] { 0, 2, 3, 4 }, seen);
     }
 
     [Fact]

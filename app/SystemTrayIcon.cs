@@ -447,13 +447,22 @@ public sealed class SystemTrayIcon : IDisposable
             _menuOpen = false;
         }
 
-        switch (selectedCmd)
+        if (_disposed || selectedCmd == 0) return;
+
+        try
         {
-            case CmdOpen: _onOpen(); break;
-            case CmdPlayPause: _onPlayPause(); break;
-            case CmdPrev: _onPrev(); break;
-            case CmdNext: _onNext(); break;
-            case CmdExit: _onExit(); break;
+            switch (selectedCmd)
+            {
+                case CmdOpen: _onOpen(); break;
+                case CmdPlayPause: _onPlayPause(); break;
+                case CmdPrev: _onPrev(); break;
+                case CmdNext: _onNext(); break;
+                case CmdExit: _onExit(); break;
+            }
+        }
+        catch (Exception ex)
+        {
+            AudioQualityHelper.LogDiagnostic($"SystemTrayIcon menu command error: {ex.Message}");
         }
     }
 

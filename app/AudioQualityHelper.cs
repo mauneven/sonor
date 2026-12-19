@@ -3,21 +3,39 @@ using System.Text.RegularExpressions;
 
 namespace Sonor;
 
-public static class AudioQualityHelper
+public static partial class AudioQualityHelper
 {
+    private static readonly object _logLock = new();
+    private static readonly Queue<string> _logQueue = new();
+    private static bool _logFlushScheduled;
+
+    [GeneratedRegex(@"\b(774|141|251|140|250|249|139|18)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex KnownItagRegex();
+
+    [GeneratedRegex(@"^\s*(\d{2,3})\b|\b(\d{2,3})\b", RegexOptions.CultureInvariant)]
+    private static partial Regex FallbackItagRegex();
+
     /// All playback (guest and signed-in, all quality tiers) runs 100% natively in the Rust
     /// Symphonia + WASAPI engine (0 WebView2 processes during playback -> ~75 MB total RAM).
     public static bool ShouldUsePremiumMaxAudio(bool signedIn, string audioQuality) => false;
 
+    private static string ExtractItagToken(string? afmtOrItag)
+    {
+        if (string.IsNullOrWhiteSpace(afmtOrItag)) return string.Empty;
+        var known = KnownItagRegex().Match(afmtOrItag);
+        if (known.Success) return known.Groups[1].Value;
+        var fallback = FallbackItagRegex().Match(afmtOrItag);
+        if (!fallback.Success) return string.Empty;
+        return fallback.Groups[1].Success ? fallback.Groups[1].Value : fallback.Groups[2].Value;
+    }
+
     /// Parses YouTube Music movie_player.getStatsForNerds().afmt or videoplayback itag into a human-readable badge.
     public static string ParseAudioFormatLabel(string? afmtOrItag)
     {
-        if (string.IsNullOrWhiteSpace(afmtOrItag)) return string.Empty;
+        var token = ExtractItagToken(afmtOrItag);
+        if (string.IsNullOrEmpty(token)) return string.Empty;
 
-        var m = Regex.Match(afmtOrItag, @"\b(\d{2,3})\b");
-        if (!m.Success) return string.Empty;
-
-        return m.Groups[1].Value switch
+        return token switch
         {
             "774" => "Opus 256 kbps",
             "141" => "AAC 256 kbps",
@@ -33,11 +51,10 @@ public static class AudioQualityHelper
 
     public static int ParseBitrateKbps(string? afmtOrItag)
     {
-        if (string.IsNullOrWhiteSpace(afmtOrItag)) return 0;
-        var m = Regex.Match(afmtOrItag, @"\b(\d{2,3})\b");
-        if (!m.Success) return 0;
+        var token = ExtractItagToken(afmtOrItag);
+        if (string.IsNullOrEmpty(token)) return 0;
 
-        return m.Groups[1].Value switch
+        return token switch
         {
             "774" => 256,
             "141" => 256,
@@ -53,26 +70,56 @@ public static class AudioQualityHelper
 
     public static void LogDiagnostic(string message)
     {
-        try
+        var line = $"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}";
+        bool startWorker = false;
+        lock (_logLock)
         {
-            var dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Sonor");
-            Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, "playback.log");
-
-            // Keep playback.log bounded (rotate at 256 KB -> retain newest ~64 KB)
-            var fi = new FileInfo(path);
-            if (fi.Exists && fi.Length > 262_144)
+            if (_logQueue.Count < 256)
+                _logQueue.Enqueue(line);
+            if (!_logFlushScheduled)
             {
-                var all = File.ReadAllText(path);
-                int keep = Math.Min(all.Length, 65_536);
-                File.WriteAllText(path, all[^keep..]);
+                _logFlushScheduled = true;
+                startWorker = true;
+            }
+        }
+        if (startWorker)
+            _ = Task.Run(FlushDiagnosticLogs);
+    }
+
+    private static void FlushDiagnosticLogs()
+    {
+        var dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Sonor");
+        var path = Path.Combine(dir, "playback.log");
+
+        while (true)
+        {
+            var sb = new System.Text.StringBuilder();
+            lock (_logLock)
+            {
+                if (_logQueue.Count == 0)
+                {
+                    _logFlushScheduled = false;
+                    return;
+                }
+                while (_logQueue.Count > 0)
+                    sb.Append(_logQueue.Dequeue());
             }
 
-            var line = $"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}";
-            File.AppendAllText(path, line);
+            try
+            {
+                Directory.CreateDirectory(dir);
+                var fi = new FileInfo(path);
+                if (fi.Exists && fi.Length > 262_144)
+                {
+                    var all = File.ReadAllText(path);
+                    int keep = Math.Min(all.Length, 65_536);
+                    File.WriteAllText(path, all[^keep..]);
+                }
+                File.AppendAllText(path, sb.ToString());
+            }
+            catch { }
         }
-        catch { }
     }
 }

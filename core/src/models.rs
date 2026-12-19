@@ -10,8 +10,8 @@ pub enum SearchFilter {
 }
 
 impl SearchFilter {
-    pub fn from_str(s: &str) -> Self {
-        match s.to_lowercase().as_str() {
+    pub fn parse(s: &str) -> Self {
+        match s.trim().to_lowercase().as_str() {
             "all" | "todo" => SearchFilter::All,
             "artists" | "artistas" => SearchFilter::Artists,
             "albums" | "albumes" => SearchFilter::Albums,
@@ -34,8 +34,10 @@ impl SearchFilter {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     /// "es" | "en" | "pt" ...
+    #[serde(default = "default_language")]
     pub language: String,
     /// "max" | "high" | "normal" | "low"
+    #[serde(default = "default_audio_quality")]
     pub audio_quality: String,
     #[serde(default = "default_sidebar_width")]
     pub sidebar_width: f64,
@@ -45,6 +47,14 @@ pub struct AppSettings {
     pub discord_rpc: bool,
     #[serde(default)]
     pub discord_client_id: String,
+}
+
+fn default_language() -> String {
+    "en".into()
+}
+
+fn default_audio_quality() -> String {
+    "max".into()
 }
 
 fn default_sidebar_width() -> f64 {
@@ -58,8 +68,8 @@ fn default_close_to_tray() -> bool {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            language: "en".into(),
-            audio_quality: "max".into(),
+            language: default_language(),
+            audio_quality: default_audio_quality(),
             sidebar_width: default_sidebar_width(),
             close_to_tray: default_close_to_tray(),
             discord_rpc: false,
@@ -288,14 +298,14 @@ pub struct PlaybackSnapshot {
 }
 
 pub fn parse_duration_text(text: &str) -> f64 {
-    let parts: Vec<f64> = text
+    let parts: Option<Vec<u64>> = text
         .trim()
         .split(':')
-        .filter_map(|p| p.parse::<f64>().ok())
+        .map(|p| p.trim().parse::<u64>().ok())
         .collect();
-    match parts.as_slice() {
-        [m, s] => m * 60.0 + s,
-        [h, m, s] => h * 3600.0 + m * 60.0 + s,
+    match parts.as_deref() {
+        Some(&[m, s]) => (m * 60 + s) as f64,
+        Some(&[h, m, s]) => (h * 3600 + m * 60 + s) as f64,
         _ => 0.0,
     }
 }

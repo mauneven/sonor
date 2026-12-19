@@ -33,7 +33,7 @@ public sealed record NavHistoryEntry(
         if (!string.Equals(Page, other.Page, StringComparison.OrdinalIgnoreCase))
             return false;
 
-        return Page switch
+        return Page.ToLowerInvariant() switch
         {
             "home" or "explore" or "library" or "settings" => true,
             "search" => string.Equals(Query?.Trim(), other.Query?.Trim(), StringComparison.OrdinalIgnoreCase),

@@ -100,7 +100,30 @@ public static class HomePersonalizationHelper
         var primarySeeds = PickDiverseSeeds(interleaved, maxPrimarySeeds, excludedIds: null);
 
         var primaryIdSet = new HashSet<string>(primarySeeds.Select(t => t.VideoId), StringComparer.Ordinal);
-        var playlistPool = DedupeTracks(playlistCombined);
+        // Round-robin interleave across playlists (rotated by rotationOffset) so no single large playlist crowds out others!
+        var playlistSources = playlistTrackLists
+            .Select(DedupeTracks)
+            .Where(l => l.Count > 0)
+            .ToList();
+        var playlistPool = new List<TrackDto>();
+        if (playlistSources.Count > 0)
+        {
+            var seenPlIds = new HashSet<string>(StringComparer.Ordinal);
+            int maxPlLen = playlistSources.Max(l => l.Count);
+            int rot = Math.Max(0, rotationOffset);
+            for (int i = 0; i < maxPlLen; i++)
+            {
+                for (int p = 0; p < playlistSources.Count; p++)
+                {
+                    var list = playlistSources[(p + rot) % playlistSources.Count];
+                    if (i >= list.Count) continue;
+                    int idx = (i + rot) % list.Count;
+                    var t = list[idx];
+                    if (seenPlIds.Add(t.VideoId))
+                        playlistPool.Add(t);
+                }
+            }
+        }
         List<TrackDto> playlistSeeds;
         if (playlistPool.Count > 0)
         {

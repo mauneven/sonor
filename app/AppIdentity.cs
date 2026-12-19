@@ -125,13 +125,19 @@ public static class AppIdentity
     /// to a background thread so window launch is never blocked!
     public static void RegisterProcessIdentity()
     {
+        // Packaged Microsoft Store (MSIX) builds already carry an authoritative Package Family AUMID
+        // and Store-managed Start Menu entry; never override them or drop an unpackaged .lnk shortcut!
+        if (StartupManager.IsPackaged())
+            return;
+
         try
         {
             SetCurrentProcessExplicitAppUserModelID(AppUserModelId);
         }
         catch { }
 
-        _ = Task.Run(() =>
+        // Shell COM (CLSID_ShellLink) requires an STA thread; run on a background STA thread so UI startup stays non-blocking.
+        var thread = new Thread(() =>
         {
             string exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Sonor.exe");
             string icoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Sonor.ico");
@@ -161,13 +167,19 @@ public static class AppIdentity
                 }
             }
             catch { }
-        });
+        })
+        {
+            IsBackground = true,
+            Name = "Sonor-AppIdentity-STA"
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
     }
 
     /// Stamps AUMID and relaunch display metadata directly onto the main Win32 HWND used for SMTC.
     public static void ApplyWindowIdentity(IntPtr hwnd, string? iconPath)
     {
-        if (hwnd == IntPtr.Zero) return;
+        if (hwnd == IntPtr.Zero || StartupManager.IsPackaged()) return;
         try
         {
             var iid = IidPropertyStore;
@@ -214,13 +226,11 @@ public static class AppIdentity
                 if (persistFile.Load(lnkPath, STGM_READWRITE) != 0)
                     return;
             }
-            else
-            {
-                link.SetPath(exePath);
-                link.SetWorkingDirectory(Path.GetDirectoryName(exePath) ?? AppContext.BaseDirectory);
-                link.SetDescription("Sonor - Native Windows 11 YouTube Music Client");
-                link.SetIconLocation(iconPath, 0);
-            }
+            // Always keep target path, working dir, and icon synced (even if unpackaged app moved folders)
+            link.SetPath(exePath);
+            link.SetWorkingDirectory(Path.GetDirectoryName(exePath) ?? AppContext.BaseDirectory);
+            link.SetDescription("Sonor - Native Windows 11 YouTube Music Client");
+            link.SetIconLocation(iconPath, 0);
 
             SetPropertyString(propStore, PkeyAppUserModelId, AppUserModelId);
             propStore.Commit();

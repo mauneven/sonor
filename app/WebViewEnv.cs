@@ -22,7 +22,9 @@ public static class WebViewEnv
 
     public static Task<CoreWebView2Environment> GetSharedEnvironmentAsync()
     {
-        if (_sharedEnvTask is not null) return _sharedEnvTask;
+        var existing = _sharedEnvTask;
+        if (existing is { IsFaulted: false, IsCanceled: false })
+            return existing;
 
         Directory.CreateDirectory(UserDataFolder);
         var options = new CoreWebView2EnvironmentOptions
@@ -42,7 +44,15 @@ public static class WebViewEnv
                 "--disk-cache-size=10485760 " +
                 "--js-flags=--max-old-space-size=96"
         };
-        _sharedEnvTask = CoreWebView2Environment.CreateWithOptionsAsync(null, UserDataFolder, options).AsTask();
-        return _sharedEnvTask;
+        var task = CoreWebView2Environment.CreateWithOptionsAsync(null, UserDataFolder, options).AsTask();
+        _sharedEnvTask = task;
+        _ = task.ContinueWith(
+            t =>
+            {
+                if (ReferenceEquals(_sharedEnvTask, t))
+                    _sharedEnvTask = null;
+            },
+            TaskContinuationOptions.NotOnRanToCompletion);
+        return task;
     }
 }

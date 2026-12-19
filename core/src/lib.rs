@@ -15,9 +15,12 @@ use serde::Serialize;
 use std::ffi::{CStr, CString, c_char};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tokio::runtime::Runtime;
+
+static SETTINGS_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 struct CoreContext {
     rt: Runtime,
@@ -47,7 +50,15 @@ fn save_settings(settings: &AppSettings) {
             let _ = fs::create_dir_all(parent);
         }
         if let Ok(json) = serde_json::to_string_pretty(settings) {
-            let _ = fs::write(path, json);
+            let seq = SETTINGS_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+            let tmp = path.with_extension(format!("json.{}.{seq}.tmp", std::process::id()));
+            if fs::write(&tmp, json).is_ok() {
+                if fs::rename(&tmp, &path).is_err() {
+                    let _ = fs::remove_file(&tmp);
+                }
+            } else {
+                let _ = fs::remove_file(&tmp);
+            }
         }
     }
 }
@@ -167,9 +178,18 @@ pub unsafe extern "C" fn sonor_set_settings(json_ptr: *const c_char) -> *mut c_c
     let raw = from_c_str(json_ptr);
     ffi_guard(move || match serde_json::from_str::<AppSettings>(&raw) {
         Ok(s) => {
-            save_settings(&s);
-            if let Ok(mut guard) = ctx().settings.lock() {
+            let c = ctx();
+            let quality_changed = if let Ok(mut guard) = c.settings.lock() {
+                let changed = guard.audio_quality != s.audio_quality;
                 *guard = s.clone();
+                save_settings(&s);
+                changed
+            } else {
+                save_settings(&s);
+                false
+            };
+            if quality_changed {
+                c.audio.clear_preload();
             }
             Ok(s)
         }
@@ -183,7 +203,7 @@ pub unsafe extern "C" fn sonor_search(
     filter: *const c_char,
 ) -> *mut c_char {
     let q = from_c_str(query);
-    let f = SearchFilter::from_str(&from_c_str(filter));
+    let f = SearchFilter::parse(&from_c_str(filter));
     ffi_guard(move || {
         let c = ctx();
         let sess = current_session();
@@ -507,23 +527,25 @@ pub unsafe extern "C" fn sonor_play(video_id: *const c_char, duration_hint: f64)
     let vid = from_c_str(video_id);
     ffi_guard(move || {
         let c = ctx();
-        let gen = c.audio.begin_loading(duration_hint);
+        let track_gen = c.audio.begin_loading(duration_hint);
         let sess = current_session();
         let settings = current_settings();
 
         // Instant volatile RAM preload hit -> zero network round-trip!
-        if let Some(preloaded) = c.audio.take_preloaded(&vid, &settings.audio_quality) {
-            let info = AudioStreamInfo {
-                bitrate_kbps: preloaded.bitrate_kbps,
-                itag: preloaded.itag,
-                duration_secs: if preloaded.duration_secs > 0.0 {
-                    preloaded.duration_secs
-                } else {
-                    duration_hint
-                },
-            };
-            c.audio.load_preloaded_async(&c.rt, preloaded, gen);
-            return Ok(info);
+        if c.audio.current_generation() == track_gen {
+            if let Some(preloaded) = c.audio.take_preloaded(&vid, &settings.audio_quality) {
+                let info = AudioStreamInfo {
+                    bitrate_kbps: preloaded.bitrate_kbps,
+                    itag: preloaded.itag,
+                    duration_secs: if preloaded.duration_secs > 0.0 {
+                        preloaded.duration_secs
+                    } else {
+                        duration_hint
+                    },
+                };
+                c.audio.load_preloaded_async(&c.rt, preloaded, track_gen);
+                return Ok(info);
+            }
         }
 
         let cands_res = c.rt.block_on(innertube::get_audio_candidates(
@@ -546,11 +568,11 @@ pub unsafe extern "C" fn sonor_play(video_id: *const c_char, duration_hint: f64)
                     },
                 };
                 c.audio
-                    .load_candidates_async(&c.rt, c.client.clone(), cands, gen);
+                    .load_candidates_async(&c.rt, c.client.clone(), cands, track_gen);
                 Ok(info)
             }
             Err(e) => {
-                c.audio.set_error(gen, e.clone());
+                c.audio.set_error(track_gen, e.clone());
                 Err(e)
             }
         }
@@ -683,6 +705,7 @@ pub unsafe extern "C" fn sonor_sign_in_cookies(cookie_header: *const c_char) -> 
         if let Ok(mut guard) = c.session.lock() {
             *guard = Some(session);
         }
+        c.audio.clear_preload();
         Ok(info)
     })
 }
@@ -901,7 +924,7 @@ mod tests {
             assert!(!cands.is_empty());
             let first = cands.first().unwrap();
             let gen_guard = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(1));
-            let bytes = audio::download_candidate(&client, first, 1, &gen_guard)
+            let bytes = audio::download_candidate(&client, first, 1, &gen_guard, 80 * 1024 * 1024)
                 .await
                 .expect("VISIONOS chunked download failed");
             assert!(bytes.len() > 1_500_000, "Expected full track > 1.5 MB, got {} bytes", bytes.len());
@@ -982,5 +1005,91 @@ mod tests {
         assert!(single.starts_with("SAPISIDHASH "));
         assert!(!single.contains("SAPISID1PHASH"));
         assert!(!single.contains("SAPISID3PHASH"));
+    }
+
+    #[test]
+    fn unit_regression_lrc_duration_cookie_and_audio_guards() {
+        // parse_lrc preserves bracketed lyric labels like [Chorus] and rejects non-finite/negative timestamps
+        let raw = "[00:10.50] [Chorus]\n[00:15.00] Normal line\n[-01:00.00] Bad neg\n[NaN:00.00] Bad nan";
+        let lines = lyrics::parse_lrc(raw);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].text, "[Chorus]");
+        assert_eq!(lines[1].text, "Normal line");
+
+        // parse_duration_text rejects NaN, inf, and negative inputs
+        assert_eq!(parse_duration_text("NaN:00"), 0.0);
+        assert_eq!(parse_duration_text("inf:00"), 0.0);
+        assert_eq!(parse_duration_text("-3:45"), 0.0);
+
+        // parse_cookie_header strips CR/LF and optional "Cookie:" prefix
+        let (cookie, sapisid) = auth::parse_cookie_header(
+            "Cookie: SID=abc;\r\n __Secure-3PAPISID=tok999/xyz\n",
+        )
+        .unwrap();
+        assert!(!cookie.contains('\r') && !cookie.contains('\n'));
+        assert!(!cookie.starts_with("Cookie:"));
+        assert_eq!(sapisid, "tok999/xyz");
+
+        // AudioEngine::set_volume(NaN) & seek(Inf/NaN) must never poison state or panic
+        let engine = audio::AudioEngine::new();
+        engine.set_volume(0.6);
+        engine.set_volume(f32::NAN);
+        engine.set_volume(f32::INFINITY);
+        engine.seek(f64::NAN);
+        engine.seek(f64::INFINITY);
+        let snap = engine.snapshot();
+        assert!(snap.position_secs.is_finite() && snap.duration_secs.is_finite());
+    }
+
+    #[test]
+    fn unit_regression_innertube_album_saved_banner_metadata_and_explicit() {
+        // When defaultIcon is BOOKMARK (already saved) and isToggled=false, is_saved must be TRUE
+        let saved_default = serde_json::json!({
+            "musicResponsiveHeaderRenderer": {
+                "buttons": [{
+                    "toggleButtonRenderer": {
+                        "isToggled": false,
+                        "defaultIcon": { "iconType": "BOOKMARK" },
+                        "toggledIcon": { "iconType": "BOOKMARK_BORDER" },
+                        "defaultServiceEndpoint": {
+                            "likeEndpoint": { "target": { "playlistId": "OLAK5uy_saved" } }
+                        }
+                    }
+                }]
+            }
+        });
+        let (pid, saved) = innertube::extract_album_library_info(&saved_default);
+        assert_eq!(pid.as_deref(), Some("OLAK5uy_saved"));
+        assert!(saved);
+
+        // upgrade_artist_banner_url upgrades low-res (=w226) while preserving high-res (=w1920)
+        let low = "https://lh3.googleusercontent.com/abc=w226-h226-l90-rj";
+        let upgraded = innertube::upgrade_artist_banner_url(low);
+        assert!(upgraded.contains("=w1440-h600"), "got {upgraded}");
+        let high = "https://lh3.googleusercontent.com/abc=w1920-h800-p-l90-rj";
+        assert_eq!(innertube::upgrade_artist_banner_url(high), high);
+
+        // split_metadata_parts filters non-EN/ES/PT kind tokens (Japanese/French/German) and preserves album "1989"
+        let (artist_ja, album_ja, dur_ja) = innertube::split_metadata_parts(&[
+            "曲".to_string(),
+            "Taylor Swift".to_string(),
+            "1989".to_string(),
+            "3:51".to_string(),
+        ]);
+        assert_eq!(artist_ja, "Taylor Swift");
+        assert_eq!(album_ja.as_deref(), Some("1989"));
+        assert_eq!(dur_ja, "3:51");
+
+        // has_explicit_badge AST check (no false positive on song title containing MUSIC_EXPLICIT_BADGE)
+        let fake_title = serde_json::json!({ "title": "MUSIC_EXPLICIT_BADGE" });
+        assert!(!innertube::has_explicit_badge(&fake_title));
+        let real_badge = serde_json::json!({
+            "badges": [{
+                "musicInlineBadgeRenderer": {
+                    "icon": { "iconType": "MUSIC_EXPLICIT_BADGE" }
+                }
+            }]
+        });
+        assert!(innertube::has_explicit_badge(&real_badge));
     }
 }

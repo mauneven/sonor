@@ -110,6 +110,37 @@ public static class AccentPalettes
         if (preset is null || preset.Id == "system") return null;
         return (preset.R, preset.G, preset.B);
     }
+
+    /// Theme-aware accent resolver: inverts Monochrome to dark charcoal in Light Mode and enforces
+    /// minimum luminance contrast so accents stay clearly legible on both Light and Dark/OLED surfaces.
+    public static (byte R, byte G, byte B)? ResolveAccentRgbForTheme(PersonalizationState state, bool isLight)
+    {
+        if (string.Equals(state.AccentPreset, "monochrome", StringComparison.OrdinalIgnoreCase))
+            return isLight ? ((byte)39, (byte)39, (byte)42) : ((byte)228, (byte)228, (byte)231);
+
+        var raw = ResolveAccentRgb(state);
+        if (!raw.HasValue) return null;
+
+        var (r, g, b) = raw.Value;
+        double luma = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
+        if (isLight && luma > 0.74)
+        {
+            // Darken very bright accents on light backgrounds so sliders, tabs, and buttons stay visible
+            double factor = 0.62 / Math.Max(luma, 0.01);
+            r = (byte)Math.Clamp((int)Math.Round(r * factor), 0, 255);
+            g = (byte)Math.Clamp((int)Math.Round(g * factor), 0, 255);
+            b = (byte)Math.Clamp((int)Math.Round(b * factor), 0, 255);
+        }
+        else if (!isLight && luma < 0.22)
+        {
+            // Lift near-black custom colors on Dark/OLED surfaces so controls never vanish
+            double lift = 0.26 - luma;
+            r = (byte)Math.Clamp((int)Math.Round(r + (255 - r) * lift), 0, 255);
+            g = (byte)Math.Clamp((int)Math.Round(g + (255 - g) * lift), 0, 255);
+            b = (byte)Math.Clamp((int)Math.Round(b + (255 - b) * lift), 0, 255);
+        }
+        return (r, g, b);
+    }
 }
 
 public static class PersonalizationStore
@@ -128,7 +159,7 @@ public static class PersonalizationStore
             var file = path ?? DefaultPath;
             if (!File.Exists(file)) return PersonalizationState.Default;
             var json = File.ReadAllText(file);
-            var parsed = JsonSerializer.Deserialize<PersonalizationState>(json);
+            var parsed = JsonSerializer.Deserialize<PersonalizationState>(json, JsonOpts);
             return parsed?.Normalize() ?? PersonalizationState.Default;
         }
         catch
@@ -243,7 +274,30 @@ public static class AlbumColorExtractor
 /// 2) Full-bleed dreamy ambient color clouds for the Dynamic Album Ambient window backdrop.
 public static class AlbumGlowGenerator
 {
-    public static byte[] BuildCoverBloomBgra(byte[] srcBgra, int srcW, int srcH, int outSize = 128, int artSize = 68, int blurRadius = 11, bool circular = false)
+    public const int DefaultBloomOutSize = 128;
+    public const int DefaultBloomArtSize = 76;
+    public const int DefaultBloomBlurRadius = 11;
+
+    /// Computes the exact symmetric padding around a square cover of <paramref name="coverDim"/> DIPs
+    /// so the inner artwork footprint of the bloom texture aligns 1:1 with the cover art and the outer
+    /// Gaussian halo radiates cleanly beyond the cover border without self-clipping.
+    public static double ComputeCoverBloomPad(
+        double coverDim,
+        int outSize = DefaultBloomOutSize,
+        int artSize = DefaultBloomArtSize)
+    {
+        if (coverDim <= 0 || outSize <= artSize || artSize <= 0) return 0;
+        return Math.Round(coverDim * (outSize - artSize) / (2.0 * artSize));
+    }
+
+    public static byte[] BuildCoverBloomBgra(
+        byte[] srcBgra,
+        int srcW,
+        int srcH,
+        int outSize = DefaultBloomOutSize,
+        int artSize = DefaultBloomArtSize,
+        int blurRadius = DefaultBloomBlurRadius,
+        bool circular = false)
     {
         var buf = new byte[outSize * outSize * 4];
         if (srcBgra is null || srcW <= 0 || srcH <= 0 || srcBgra.Length < srcW * srcH * 4)
@@ -252,7 +306,7 @@ public static class AlbumGlowGenerator
         int inset = (outSize - artSize) / 2;
         double halfArt = artSize / 2.0;
 
-        // 1. Blit saturated album artwork into center of transparent padded canvas
+        // 1. Blit saturated album artwork into center of transparent padded canvas using STRICT premultiplied BGRA8
         for (int y = 0; y < artSize; y++)
         {
             int sy = Math.Clamp((int)((y + 0.5) * srcH / artSize), 0, srcH - 1);
@@ -267,17 +321,37 @@ public static class AlbumGlowGenerator
 
                 int sx = Math.Clamp((int)((x + 0.5) * srcW / artSize), 0, srcW - 1);
                 int si = (sy * srcW + sx) * 4;
-                var (r, g, b) = BoostChroma(srcBgra[si + 2], srcBgra[si + 1], srcBgra[si], 1.42, 1.08);
+                byte srcA = srcBgra[si + 3];
+                if (srcA == 0) continue;
 
+                // Un-premultiply if source pixel has partial alpha before chroma boost
+                byte sr, sg, sb;
+                if (srcA < 255)
+                {
+                    sr = (byte)Math.Min(255, (srcBgra[si + 2] * 255 + srcA / 2) / srcA);
+                    sg = (byte)Math.Min(255, (srcBgra[si + 1] * 255 + srcA / 2) / srcA);
+                    sb = (byte)Math.Min(255, (srcBgra[si + 0] * 255 + srcA / 2) / srcA);
+                }
+                else
+                {
+                    sr = srcBgra[si + 2];
+                    sg = srcBgra[si + 1];
+                    sb = srcBgra[si + 0];
+                }
+
+                var (r, g, b) = BoostChroma(sr, sg, sb, 1.42, 1.08);
+                byte outA = (byte)Math.Clamp((srcA * 235 + 127) / 255, 0, 255);
+
+                // Strictly premultiply RGB by outA/255 so Direct2D/DirectComposition never sees illegal C > A
                 int di = ((y + inset) * outSize + (x + inset)) * 4;
-                buf[di + 0] = b;
-                buf[di + 1] = g;
-                buf[di + 2] = r;
-                buf[di + 3] = 225;
+                buf[di + 0] = (byte)((b * outA + 127) / 255);
+                buf[di + 1] = (byte)((g * outA + 127) / 255);
+                buf[di + 2] = (byte)((r * outA + 127) / 255);
+                buf[di + 3] = outA;
             }
         }
 
-        // 2. 3-pass separable box blur -> mathematically smooth true Gaussian bloom
+        // 2. 3-pass separable box blur -> mathematically smooth true Gaussian bloom (preserves premultiplied invariant!)
         var tmp = new byte[buf.Length];
         for (int pass = 0; pass < 3; pass++)
         {
@@ -285,7 +359,7 @@ public static class AlbumGlowGenerator
             BoxBlurVertical(tmp, buf, outSize, outSize, blurRadius);
         }
 
-        // 3. Soft outer-margin feather so alpha reaches strictly 0 before texture bounds (ZERO clipping edge!)
+        // 3. Soft outer-margin feather starting at 78% radius so alpha reaches strictly 0 before texture bounds (ZERO clipping edge!)
         double halfOut = outSize / 2.0;
         for (int y = 0; y < outSize; y++)
         {
@@ -296,15 +370,25 @@ public static class AlbumGlowGenerator
                 double edgeDist = circular
                     ? Math.Sqrt(nx * nx + ny * ny)
                     : Math.Max(nx, ny);
-                if (edgeDist <= 0.72) continue;
-
-                double t = Math.Clamp((1.0 - edgeDist) / 0.28, 0.0, 1.0);
-                double smooth = t * t * (3.0 - 2.0 * t); // smoothstep to 0
                 int i = (y * outSize + x) * 4;
-                buf[i + 0] = (byte)Math.Round(buf[i + 0] * smooth);
-                buf[i + 1] = (byte)Math.Round(buf[i + 1] * smooth);
-                buf[i + 2] = (byte)Math.Round(buf[i + 2] * smooth);
-                buf[i + 3] = (byte)Math.Round(buf[i + 3] * smooth);
+                if (edgeDist > 0.78)
+                {
+                    double t = Math.Clamp((1.0 - edgeDist) / 0.22, 0.0, 1.0);
+                    double smooth = t * t * (3.0 - 2.0 * t); // smoothstep to 0
+                    byte a = (byte)Math.Round(buf[i + 3] * smooth);
+                    buf[i + 0] = Math.Min(a, (byte)Math.Round(buf[i + 0] * smooth));
+                    buf[i + 1] = Math.Min(a, (byte)Math.Round(buf[i + 1] * smooth));
+                    buf[i + 2] = Math.Min(a, (byte)Math.Round(buf[i + 2] * smooth));
+                    buf[i + 3] = a;
+                }
+                else
+                {
+                    // Guarantee premultiplied invariant C <= A even after rounding
+                    byte a = buf[i + 3];
+                    if (buf[i + 0] > a) buf[i + 0] = a;
+                    if (buf[i + 1] > a) buf[i + 1] = a;
+                    if (buf[i + 2] > a) buf[i + 2] = a;
+                }
             }
         }
 
@@ -375,10 +459,10 @@ public static class AlbumGlowGenerator
             for (int x = 0; x < w; x++)
             {
                 int di = (row + x) * 4;
-                dst[di] = (byte)(sb / diam);
-                dst[di + 1] = (byte)(sg / diam);
-                dst[di + 2] = (byte)(sr / diam);
-                dst[di + 3] = (byte)(sa / diam);
+                dst[di] = (byte)((sb + radius) / diam);
+                dst[di + 1] = (byte)((sg + radius) / diam);
+                dst[di + 2] = (byte)((sr + radius) / diam);
+                dst[di + 3] = (byte)((sa + radius) / diam);
 
                 int prev = x - radius;
                 if (prev >= 0 && prev < w)
@@ -413,10 +497,10 @@ public static class AlbumGlowGenerator
             for (int y = 0; y < h; y++)
             {
                 int di = (y * w + x) * 4;
-                dst[di] = (byte)(sb / diam);
-                dst[di + 1] = (byte)(sg / diam);
-                dst[di + 2] = (byte)(sr / diam);
-                dst[di + 3] = (byte)(sa / diam);
+                dst[di] = (byte)((sb + radius) / diam);
+                dst[di + 1] = (byte)((sg + radius) / diam);
+                dst[di + 2] = (byte)((sr + radius) / diam);
+                dst[di + 3] = (byte)((sa + radius) / diam);
 
                 int prev = y - radius;
                 if (prev >= 0 && prev < h)
@@ -450,9 +534,9 @@ public static class AlbumGlowGenerator
             for (int x = 0; x < w; x++)
             {
                 int di = (row + x) * 4;
-                dst[di] = (byte)(sb / diam);
-                dst[di + 1] = (byte)(sg / diam);
-                dst[di + 2] = (byte)(sr / diam);
+                dst[di] = (byte)((sb + radius) / diam);
+                dst[di + 1] = (byte)((sg + radius) / diam);
+                dst[di + 2] = (byte)((sr + radius) / diam);
                 dst[di + 3] = 255;
 
                 int prev = Math.Clamp(x - radius, 0, w - 1);
@@ -481,9 +565,9 @@ public static class AlbumGlowGenerator
             for (int y = 0; y < h; y++)
             {
                 int di = (y * w + x) * 4;
-                dst[di] = (byte)(sb / diam);
-                dst[di + 1] = (byte)(sg / diam);
-                dst[di + 2] = (byte)(sr / diam);
+                dst[di] = (byte)((sb + radius) / diam);
+                dst[di + 1] = (byte)((sg + radius) / diam);
+                dst[di + 2] = (byte)((sr + radius) / diam);
                 dst[di + 3] = 255;
 
                 int prev = Math.Clamp(y - radius, 0, h - 1);

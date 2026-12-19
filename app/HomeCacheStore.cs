@@ -18,6 +18,7 @@ public static class HomeCacheStore
     public const int MaxItemsPerShelf = 20;
     private const long MaxCacheAgeSeconds = 60L * 60L * 24L * 7L; // 7 days max stale display
 
+    private static readonly object _ioLock = new();
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = false
@@ -79,9 +80,19 @@ public static class HomeCacheStore
                 DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                 clean);
 
-            var tmp = path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(payload, JsonOptions));
-            File.Move(tmp, path, overwrite: true);
+            lock (_ioLock)
+            {
+                var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
+                try
+                {
+                    File.WriteAllText(tmp, JsonSerializer.Serialize(payload, JsonOptions));
+                    File.Move(tmp, path, overwrite: true);
+                }
+                catch
+                {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                }
+            }
         }
         catch { }
     }

@@ -80,6 +80,15 @@ public static partial class PlaylistRecommendationHelper
         int n = valid.Count;
         int start = ((rotationOffset % n) + n) % n;
         int stride = n > maxSeeds ? Math.Max(1, n / maxSeeds) : 1;
+        static int Gcd(int a, int b)
+        {
+            while (b != 0) { int t = a % b; a = b; b = t; }
+            return a;
+        }
+        // Guarantee stride is coprime to n so (start + step * stride) % n visits ALL n tracks!
+        while (stride > 1 && Gcd(stride, n) != 1)
+            stride++;
+        if (stride >= n) stride = 1;
 
         var chosenIds = new HashSet<string>(StringComparer.Ordinal);
         var chosenArtists = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

@@ -22,17 +22,22 @@ public sealed partial class MainWindow
     private Brush SkeletonStrokeBrush =>
         GetThemeBrush(ThemeBrushKind.CardStroke);
 
-    private Border MakeSkeletonBox(double width, double height, double radius = 6, HorizontalAlignment hAlign = HorizontalAlignment.Left)
+    private Border MakeSkeletonBox(double width, double height, double radius = 6, HorizontalAlignment hAlign = HorizontalAlignment.Left, bool flexMax = false)
     {
         var b = new Border
         {
             Height = height,
             CornerRadius = new CornerRadius(radius),
             Background = SkeletonFillBrush,
-            HorizontalAlignment = hAlign
+            HorizontalAlignment = flexMax ? HorizontalAlignment.Stretch : hAlign
         };
         if (!double.IsNaN(width))
-            b.Width = width;
+        {
+            if (flexMax)
+                b.MaxWidth = width;
+            else
+                b.Width = width;
+        }
         return b;
     }
 
@@ -76,7 +81,7 @@ public sealed partial class MainWindow
         {
             "home" => BuildHomeSkeleton(),
             "explore" => BuildExploreSkeleton(),
-            "library" => LibrarySubBar.SelectedItem == LibLikedItem
+            "library" => GetCurrentLibraryTabIndex() == 2
                 ? BuildTrackListSkeleton(9)
                 : BuildCardGridSkeleton(10),
             "collection" => BuildCollectionSkeleton(),
@@ -102,8 +107,17 @@ public sealed partial class MainWindow
 
         var thumb = MakeSkeletonBox(46, 46, radius: 6);
         var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 7 };
-        textStack.Children.Add(MakeSkeletonBox(titleW, 13, radius: 4));
-        textStack.Children.Add(MakeSkeletonBox(subW, 10, radius: 4));
+        var titleBar = MakeSkeletonBox(titleW, 13, radius: 4, flexMax: true);
+        titleBar.HorizontalAlignment = HorizontalAlignment.Left;
+        titleBar.Width = double.NaN;
+        var subBar = MakeSkeletonBox(subW, 10, radius: 4, flexMax: true);
+        subBar.HorizontalAlignment = HorizontalAlignment.Left;
+        subBar.Width = double.NaN;
+        // Stretch inside a MaxWidth-capped bar so narrow windows shrink cleanly without clipping
+        titleBar.HorizontalAlignment = HorizontalAlignment.Stretch;
+        subBar.HorizontalAlignment = HorizontalAlignment.Stretch;
+        textStack.Children.Add(titleBar);
+        textStack.Children.Add(subBar);
 
         var rightStack = new StackPanel
         {
@@ -238,8 +252,8 @@ public sealed partial class MainWindow
         moodSection.Children.Add(MakeSkeletonBox(160, 20, radius: 5));
 
         var chipGrid = new Grid { ColumnSpacing = 10, RowSpacing = 10 };
-        const int chipCols = 4;
-        const int chipRows = 4;
+        int chipCols = _windowWidth < 760 ? 2 : 4;
+        int chipRows = _windowWidth < 760 ? 6 : 4;
         for (int c = 0; c < chipCols; c++)
             chipGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         for (int r = 0; r < chipRows; r++)
@@ -249,17 +263,17 @@ public sealed partial class MainWindow
         {
             for (int c = 0; c < chipCols; c++)
             {
-                var chipContent = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 8,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Children =
-                    {
-                        MakeSkeletonBox(7, 7, radius: 4),
-                        MakeSkeletonBox(((r + c) % 2 == 0) ? 84 : 66, 12, radius: 4)
-                    }
-                };
+                var chipContent = new Grid { ColumnSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
+                chipContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                chipContent.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var dot = MakeSkeletonBox(7, 7, radius: 4);
+                dot.VerticalAlignment = VerticalAlignment.Center;
+                var label = MakeSkeletonBox(((r + c) % 2 == 0) ? 84 : 66, 12, radius: 4, flexMax: true);
+                label.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(dot, 0);
+                Grid.SetColumn(label, 1);
+                chipContent.Children.Add(dot);
+                chipContent.Children.Add(label);
                 var chip = new Border
                 {
                     Height = 40,
@@ -283,7 +297,7 @@ public sealed partial class MainWindow
 
     private StackPanel BuildCardGridSkeleton(int totalCards)
     {
-        int cols = _windowWidth < 1020 ? 3 : (_windowWidth < 1260 ? 4 : 5);
+        int cols = _windowWidth < 680 ? 2 : (_windowWidth < 1020 ? 3 : (_windowWidth < 1260 ? 4 : 5));
         int rows = (totalCards + cols - 1) / cols;
         var root = new StackPanel { Spacing = 14 };
         for (int r = 0; r < rows; r++)
@@ -294,8 +308,8 @@ public sealed partial class MainWindow
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 var inner = new StackPanel { Spacing = 8 };
                 inner.Children.Add(MakeSkeletonBox(double.NaN, 148, radius: 6, hAlign: HorizontalAlignment.Stretch));
-                inner.Children.Add(MakeSkeletonBox(((r + c) % 2 == 0) ? 105 : 86, 13, radius: 4));
-                inner.Children.Add(MakeSkeletonBox(72, 10, radius: 4));
+                inner.Children.Add(MakeSkeletonBox(((r + c) % 2 == 0) ? 105 : 86, 13, radius: 4, flexMax: true));
+                inner.Children.Add(MakeSkeletonBox(72, 10, radius: 4, flexMax: true));
 
                 var card = new Border
                 {
@@ -326,20 +340,18 @@ public sealed partial class MainWindow
 
         var cover = MakeSkeletonBox(coverDim, coverDim, radius: 10);
         var infoStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 10 };
-        infoStack.Children.Add(MakeSkeletonBox(compactHero ? 180 : 260, compactHero ? 22 : 28, radius: 6));
-        infoStack.Children.Add(MakeSkeletonBox(150, 13, radius: 4));
-        infoStack.Children.Add(new StackPanel
+        infoStack.Children.Add(MakeSkeletonBox(compactHero ? 180 : 260, compactHero ? 22 : 28, radius: 6, flexMax: true));
+        infoStack.Children.Add(MakeSkeletonBox(150, 13, radius: 4, flexMax: true));
+        var pillsWrap = new FlowWrapPanel
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 10,
-            Margin = new Thickness(0, 6, 0, 0),
-            Children =
-            {
-                MakeSkeletonBox(128, 34, radius: 6),
-                MakeSkeletonBox(96, 34, radius: 6),
-                MakeSkeletonBox(112, 34, radius: 6)
-            }
-        });
+            HorizontalSpacing = 10,
+            VerticalSpacing = 8,
+            Margin = new Thickness(0, 6, 0, 0)
+        };
+        pillsWrap.Children.Add(MakeSkeletonBox(128, 34, radius: 6));
+        pillsWrap.Children.Add(MakeSkeletonBox(96, 34, radius: 6));
+        pillsWrap.Children.Add(MakeSkeletonBox(112, 34, radius: 6));
+        infoStack.Children.Add(pillsWrap);
 
         Grid.SetColumn(cover, 0);
         Grid.SetColumn(infoStack, 1);

@@ -51,10 +51,9 @@ public static class QueueHelper
         if (count <= 0) return -1;
         if (shuffle && count > 1)
         {
-            int next = Math.Clamp(nextRandom(count), 0, count - 1);
-            if (next == currentIndex)
-                next = (Math.Max(0, currentIndex) + 1) % count;
-            return next;
+            // Uniformly sample from the (count - 1) non-current tracks (zero 2x bias on currentIndex + 1!)
+            int r = Math.Clamp(nextRandom(count - 1), 0, count - 2);
+            return (currentIndex >= 0 && r >= currentIndex) ? r + 1 : r;
         }
         if (currentIndex + 1 < count)
             return Math.Max(0, currentIndex + 1);

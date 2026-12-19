@@ -73,6 +73,7 @@ public sealed class SupporterStore
                     if (addOn is not null && addOn.IsActive)
                     {
                         if (string.Equals(addOn.SkuStoreId, SupporterAddOnStoreId, StringComparison.OrdinalIgnoreCase)
+                            || (!string.IsNullOrEmpty(addOn.SkuStoreId) && addOn.SkuStoreId.StartsWith(SupporterAddOnStoreId, StringComparison.OrdinalIgnoreCase))
                             || kv.Key.StartsWith(SupporterAddOnStoreId, StringComparison.OrdinalIgnoreCase))
                         {
                             owned = true;

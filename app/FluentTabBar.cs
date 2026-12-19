@@ -34,6 +34,16 @@ internal sealed class FluentTabHostPeer : FrameworkElementAutomationPeer, IInvok
 /// Represents a single tab inside a <see cref="FluentTabBar"/>.
 public sealed class FluentTabItem
 {
+    private static readonly SolidColorBrush _transparentBrush = new(Microsoft.UI.Colors.Transparent);
+    private static readonly SolidColorBrush _darkPressedBrush = new(Windows.UI.Color.FromArgb(14, 255, 255, 255));
+    private static readonly SolidColorBrush _lightPressedBrush = new(Windows.UI.Color.FromArgb(22, 0, 0, 0));
+    private static readonly SolidColorBrush _darkHoverBrush = new(Windows.UI.Color.FromArgb(20, 255, 255, 255));
+    private static readonly SolidColorBrush _lightHoverBrush = new(Windows.UI.Color.FromArgb(13, 0, 0, 0));
+    private static readonly SolidColorBrush _darkActiveFg = new(Windows.UI.Color.FromArgb(255, 255, 255, 255));
+    private static readonly SolidColorBrush _lightActiveFg = new(Windows.UI.Color.FromArgb(228, 0, 0, 0));
+    private static readonly SolidColorBrush _darkInactiveFg = new(Windows.UI.Color.FromArgb(196, 255, 255, 255));
+    private static readonly SolidColorBrush _lightInactiveFg = new(Windows.UI.Color.FromArgb(158, 0, 0, 0));
+
     private string _text = string.Empty;
     private string? _glyph;
     private bool _isSelected;
@@ -148,7 +158,7 @@ public sealed class FluentTabItem
         {
             Padding = new Thickness(11, 7, 11, 10),
             CornerRadius = owner.TabCornerRadius,
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            Background = _transparentBrush,
             Visibility = _isVisible ? Visibility.Visible : Visibility.Collapsed
         };
         Container.Children.Add(ContentPanel);
@@ -165,8 +175,13 @@ public sealed class FluentTabItem
             _isPressed = false;
             UpdateVisualState();
         };
-        Container.PointerPressed += (_, _) =>
+        Container.PointerPressed += (_, e) =>
         {
+            // Only left click (or touch/pen primary contact) activates tabs; ignore right/middle clicks
+            var pt = e.GetCurrentPoint(Container);
+            if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse
+                && !pt.Properties.IsLeftButtonPressed)
+                return;
             _isPressed = true;
             UpdateVisualState();
         };
@@ -199,28 +214,16 @@ public sealed class FluentTabItem
 
         bool isDark = Owner?.IsDarkTheme ?? (Container.ActualTheme == ElementTheme.Dark);
 
-        if (_isPressed)
-        {
-            Container.Background = new SolidColorBrush(isDark
-                ? Windows.UI.Color.FromArgb(14, 255, 255, 255)
-                : Windows.UI.Color.FromArgb(22, 0, 0, 0));
-        }
-        else if (_isPointerOver)
-        {
-            Container.Background = new SolidColorBrush(isDark
-                ? Windows.UI.Color.FromArgb(20, 255, 255, 255)
-                : Windows.UI.Color.FromArgb(13, 0, 0, 0));
-        }
-        else
-        {
-            Container.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        }
+        Container.Background = _isPressed
+            ? (isDark ? _darkPressedBrush : _lightPressedBrush)
+            : _isPointerOver
+                ? (isDark ? _darkHoverBrush : _lightHoverBrush)
+                : _transparentBrush;
 
-        var fgColor = (_isSelected || _isPointerOver)
-            ? (isDark ? Windows.UI.Color.FromArgb(255, 255, 255, 255) : Windows.UI.Color.FromArgb(228, 0, 0, 0))
-            : (isDark ? Windows.UI.Color.FromArgb(196, 255, 255, 255) : Windows.UI.Color.FromArgb(158, 0, 0, 0));
+        var fgBrush = (_isSelected || _isPointerOver)
+            ? (isDark ? _darkActiveFg : _lightActiveFg)
+            : (isDark ? _darkInactiveFg : _lightInactiveFg);
 
-        var fgBrush = new SolidColorBrush(fgColor);
         TextControl.Foreground = fgBrush;
         IconControl.Foreground = fgBrush;
     }

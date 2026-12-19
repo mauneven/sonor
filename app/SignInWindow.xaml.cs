@@ -4,8 +4,10 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Web.WebView2.Core;
+using System.Runtime.InteropServices;
 using Windows.Graphics;
 using Windows.UI;
+using WinRT.Interop;
 
 namespace Sonor;
 
@@ -13,19 +15,55 @@ public sealed partial class SignInWindow : Window
 {
     public event Action<string>? CookiesCaptured;
     private bool _captured;
+    private readonly ElementTheme _requestedTheme;
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hwnd);
 
     public SignInWindow(ElementTheme requestedTheme = ElementTheme.Default)
     {
         this.InitializeComponent();
+        _requestedTheme = requestedTheme;
 
-        if (Content is FrameworkElement root)
-            root.RequestedTheme = requestedTheme;
+        string signInLabel = L10n.Get("sign_in");
+        Title = $"{signInLabel} — Sonor";
+        TitleHeaderText.Text = $"{signInLabel} — Sonor";
 
-        SystemBackdrop = new MicaBackdrop { Kind = MicaKind.Base };
+        SignInRootGrid.RequestedTheme = requestedTheme;
+        SignInRootGrid.FlowDirection = L10n.IsRtl() ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        SignInRootGrid.ActualThemeChanged += (_, _) => SyncTitleBarButtons();
+
+        if (MicaController.IsSupported())
+        {
+            SystemBackdrop = new MicaBackdrop { Kind = MicaKind.Base };
+        }
+        else
+        {
+            bool isDarkFallback = IsEffectiveDark();
+            SignInRootGrid.Background = new SolidColorBrush(isDarkFallback
+                ? Color.FromArgb(255, 24, 24, 28)
+                : Color.FromArgb(255, 243, 244, 248));
+        }
+
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
-        SyncTitleBarButtons(requestedTheme);
-        AppWindow.Resize(new SizeInt32(520, 720));
+        SyncTitleBarButtons();
+
+        // DPI-scaled window size (520x720 DIPs) clamped cleanly to monitor WorkArea
+        nint hwnd = WindowNative.GetWindowHandle(this);
+        uint dpi = hwnd != 0 ? GetDpiForWindow(hwnd) : 96u;
+        double scale = dpi >= 96u ? dpi / 96.0 : 1.0;
+        int wPx = (int)Math.Round(520 * scale);
+        int hPx = (int)Math.Round(720 * scale);
+        try
+        {
+            var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+            wPx = Math.Min(wPx, Math.Max(360, area.Width - 40));
+            hPx = Math.Min(hPx, Math.Max(460, area.Height - 40));
+        }
+        catch { }
+        AppWindow.Resize(new SizeInt32(wPx, hPx));
+
         var iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Sonor.ico");
         if (System.IO.File.Exists(iconPath))
             AppWindow.SetIcon(iconPath);
@@ -40,13 +78,30 @@ public sealed partial class SignInWindow : Window
         _ = InitializeWebViewAsync();
     }
 
-    private void SyncTitleBarButtons(ElementTheme requestedTheme)
+    private bool IsEffectiveDark()
+    {
+        if (_requestedTheme == ElementTheme.Dark) return true;
+        if (_requestedTheme == ElementTheme.Light) return false;
+        if (SignInRootGrid.IsLoaded)
+            return SignInRootGrid.ActualTheme == ElementTheme.Dark;
+        try
+        {
+            var bg = new Windows.UI.ViewManagement.UISettings()
+                .GetColorValue(Windows.UI.ViewManagement.UIColorType.Background);
+            return (bg.R + bg.G + bg.B) < 384;
+        }
+        catch
+        {
+            return Application.Current.RequestedTheme == ApplicationTheme.Dark;
+        }
+    }
+
+    private void SyncTitleBarButtons()
     {
         try
         {
             if (AppWindow is null || !AppWindowTitleBar.IsCustomizationSupported()) return;
-            bool isDark = requestedTheme == ElementTheme.Dark
-                || (requestedTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark);
+            bool isDark = IsEffectiveDark();
             var tb = AppWindow.TitleBar;
             tb.ButtonBackgroundColor = Colors.Transparent;
             tb.ButtonInactiveBackgroundColor = Colors.Transparent;

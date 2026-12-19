@@ -2,11 +2,14 @@ use crate::models::AccountSession;
 use crate::win11::{dpapi_decrypt, dpapi_encrypt};
 use directories::ProjectDirs;
 use sha1::{Digest, Sha1};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const ORIGIN: &str = "https://music.youtube.com";
+static TEMP_WRITE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 fn session_file_path() -> Option<PathBuf> {
     ProjectDirs::from("com", "sonor", "Sonor").map(|dirs| dirs.data_local_dir().join("session.dpapi"))
@@ -27,7 +30,13 @@ pub fn save_session(session: &AccountSession) -> Result<(), String> {
     let json =
         serde_json::to_vec(session).map_err(|e| format!("Failed to serialize session: {e}"))?;
     let encrypted = dpapi_encrypt(&json)?;
-    fs::write(path, encrypted).map_err(|e| format!("Failed to save session: {e}"))?;
+    let seq = TEMP_WRITE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("dpapi.{}.{seq}.tmp", std::process::id()));
+    fs::write(&tmp, encrypted).map_err(|e| format!("Failed to write temp session: {e}"))?;
+    if let Err(e) = fs::rename(&tmp, &path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("Failed to save session: {e}"));
+    }
     Ok(())
 }
 
@@ -42,7 +51,10 @@ fn hash_sapisid_token(now: u64, value: &str) -> String {
     let mut hasher = Sha1::new();
     hasher.update(payload.as_bytes());
     let digest = hasher.finalize();
-    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    let mut hex = String::with_capacity(40);
+    for b in digest {
+        let _ = write!(&mut hex, "{b:02x}");
+    }
     format!("{now}_{hex}")
 }
 
@@ -79,7 +91,17 @@ pub fn compute_authorization_header(cookie_header: &str, fallback_sapisid: &str)
 }
 
 pub fn parse_cookie_header(cookie_str: &str) -> Result<(String, String), String> {
-    let trimmed = cookie_str.trim();
+    let cleaned: String = cookie_str
+        .chars()
+        .filter(|&c| c != '\r' && c != '\n')
+        .collect();
+    let mut trimmed = cleaned.trim();
+    if let Some(rest) = trimmed
+        .strip_prefix("Cookie:")
+        .or_else(|| trimmed.strip_prefix("cookie:"))
+    {
+        trimmed = rest.trim();
+    }
     if trimmed.is_empty() {
         return Err("Empty cookies".into());
     }

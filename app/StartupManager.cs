@@ -91,7 +91,14 @@ public static class StartupManager
                 else
                 {
                     task.Disable();
-                    return new StartupStatus(false, false, true);
+                    return task.State switch
+                    {
+                        StartupTaskState.Enabled or StartupTaskState.EnabledByPolicy =>
+                            new StartupStatus(true, task.State == StartupTaskState.EnabledByPolicy, true),
+                        StartupTaskState.DisabledByUser or StartupTaskState.DisabledByPolicy =>
+                            new StartupStatus(false, true, true),
+                        _ => new StartupStatus(false, false, true)
+                    };
                 }
             }
             catch

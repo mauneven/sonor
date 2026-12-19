@@ -166,6 +166,25 @@ public class QualityOfLifeTests
         var seeds1 = PlaylistRecommendationHelper.SelectRecommendationSeeds(tracks, maxSeeds: 3, rotationOffset: 2);
         Assert.Equal(3, seeds1.Count);
         Assert.NotEqual(seeds0[0], seeds1[0]);
+
+        // Regression: when playlist length is a multiple of maxSeeds (e.g. 12 % 4 == 0),
+        // coprime stride must visit tracks outside the same mod-3 residue class!
+        var twelveTracks = Enumerable.Range(0, 12)
+            .Select(i => MakeTrack($"t{i}", $"Song {i}", $"Artist {i}"))
+            .ToList();
+        var seedsDiv = PlaylistRecommendationHelper.SelectRecommendationSeeds(twelveTracks, maxSeeds: 4, rotationOffset: 0);
+        Assert.Equal(4, seedsDiv.Count);
+        Assert.Equal(4, seedsDiv.Distinct().Count());
+    }
+
+    [Fact]
+    public void DiscordRpcHelper_SanitizeField_PreservesSurrogatePairsAndCapsLength()
+    {
+        // Emoji ("🎵" = 2 UTF-16 code units) placed right on the maxLen boundary must never leave a dangling high surrogate
+        string input = new string('a', 15) + "🎵tail";
+        string sanitized = DiscordRpcHelper.SanitizeField(input, "fallback", maxLen: 16);
+        Assert.True(sanitized.Length <= 16);
+        Assert.False(char.IsHighSurrogate(sanitized[^1]), "Dangling high surrogate found at end of sanitized field!");
     }
 
     [Fact]
@@ -416,6 +435,31 @@ public class QualityOfLifeTests
     }
 
     [Fact]
+    public void PlaybackStateStore_Sanitize_CentersLargeQueueWindowAndGuardsNonFiniteValues()
+    {
+        static TrackDto T(string id) => new(id, null, $"Song {id}", "Artist", null, 180, "3:00", "", "", false);
+        var bigQueue = Enumerable.Range(0, 300).Select(i => T($"q{i}")).ToList();
+        var state = new SavedPlaybackStateDto(
+            Queue: bigQueue,
+            QueueIndex: 250,
+            CurrentTrack: bigQueue[250],
+            PositionSecs: double.NaN,
+            DurationSecs: double.PositiveInfinity,
+            Volume: double.NaN);
+
+        var sanitized = PlaybackStateStore.Sanitize(state);
+        Assert.NotNull(sanitized);
+        Assert.Equal(200, sanitized!.Queue.Count);
+        Assert.InRange(sanitized.QueueIndex, 0, sanitized.Queue.Count - 1);
+        Assert.Equal("q250", sanitized.Queue[sanitized.QueueIndex].VideoId);
+        // Must still contain upcoming tracks after q250!
+        Assert.Contains(sanitized.Queue, t => t.VideoId == "q299");
+        Assert.Equal(0, sanitized.PositionSecs);
+        Assert.Equal(180, sanitized.DurationSecs);
+        Assert.Equal(85, sanitized.Volume);
+    }
+
+    [Fact]
     public void CoreBridge_AllDllImportExportsExistInNativeLibrary()
     {
         var dllPath = Path.Combine(AppContext.BaseDirectory, "sonor_core.dll");
@@ -450,5 +494,53 @@ public class QualityOfLifeTests
         {
             System.Runtime.InteropServices.NativeLibrary.Free(handle);
         }
+    }
+
+    [Fact]
+    public void BoundedCacheHelper_EvictsOldestTimestampAndCapsCappedDictionaries()
+    {
+        var t0 = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+        var cache = new Dictionary<string, (string Val, DateTime Ts)>(StringComparer.OrdinalIgnoreCase);
+
+        BoundedCacheHelper.SetWithTimestamp(cache, "a", ("A", t0.AddMinutes(1)), 3, v => v.Item2);
+        BoundedCacheHelper.SetWithTimestamp(cache, "b", ("B", t0.AddMinutes(2)), 3, v => v.Item2);
+        BoundedCacheHelper.SetWithTimestamp(cache, "c", ("C", t0.AddMinutes(3)), 3, v => v.Item2);
+        Assert.Equal(3, cache.Count);
+
+        // Updating existing key must not evict another entry
+        BoundedCacheHelper.SetWithTimestamp(cache, "a", ("A2", t0.AddMinutes(4)), 3, v => v.Item2);
+        Assert.Equal(3, cache.Count);
+        Assert.Equal("A2", cache["a"].Val);
+
+        // Inserting 4th key must evict oldest ("b" at t0+2m)
+        BoundedCacheHelper.SetWithTimestamp(cache, "d", ("D", t0.AddMinutes(5)), 3, v => v.Item2);
+        Assert.Equal(3, cache.Count);
+        Assert.False(cache.ContainsKey("b"));
+        Assert.True(cache.ContainsKey("a"));
+        Assert.True(cache.ContainsKey("c"));
+        Assert.True(cache.ContainsKey("d"));
+
+        // Capped map never exceeds maxEntries
+        var simple = new Dictionary<string, double>(StringComparer.Ordinal);
+        for (int i = 0; i < 100; i++)
+            BoundedCacheHelper.SetCapped(simple, $"k{i}", i, 16);
+        Assert.Equal(16, simple.Count);
+        Assert.True(simple.ContainsKey("k99"));
+    }
+
+    [Fact]
+    public void BoundedCacheHelper_GetCardThumbnailUrl_UsesCrisp256PxForGoogleCdn()
+    {
+        var g = BoundedCacheHelper.GetCardThumbnailUrl(
+            "https://lh3.googleusercontent.com/abc=w60-h60-l90-rj",
+            "https://lh3.googleusercontent.com/abc=w544-h544-l90-rj");
+        Assert.Equal("https://lh3.googleusercontent.com/abc=w256-h256-l90-rj", g);
+
+        var yt = BoundedCacheHelper.GetCardThumbnailUrl(
+            "https://i.ytimg.com/vi/abc/hqdefault.jpg",
+            "https://i.ytimg.com/vi/abc/maxresdefault.jpg");
+        Assert.Equal("https://i.ytimg.com/vi/abc/maxresdefault.jpg", yt);
+
+        Assert.Equal(string.Empty, BoundedCacheHelper.GetCardThumbnailUrl("", null));
     }
 }

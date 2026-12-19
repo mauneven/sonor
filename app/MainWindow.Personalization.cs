@@ -91,19 +91,36 @@ public sealed partial class MainWindow
 
     internal bool IsDarkTheme =>
         IsOledTheme
-        || (RootGrid.IsLoaded && RootGrid.RequestedTheme == ElementTheme.Default
-            ? RootGrid.ActualTheme == ElementTheme.Dark
-            : DetectOsDarkTheme());
+        || RootGrid.RequestedTheme switch
+        {
+            ElementTheme.Dark => true,
+            ElementTheme.Light => false,
+            _ => RootGrid.IsLoaded
+                ? RootGrid.ActualTheme == ElementTheme.Dark
+                : DetectOsDarkTheme()
+        };
 
     internal ElementTheme EffectiveElementTheme =>
         IsDarkTheme ? ElementTheme.Dark : ElementTheme.Light;
 
     // Cached UI-thread theme brushes (eliminates hundreds of per-card SolidColorBrush WinRT allocations!)
     private static readonly Brush?[,] _themeBrushCache = new Brush?[3, 14];
+    private static readonly Dictionary<uint, SolidColorBrush> _cachedBackdropBrushes = new();
     private Brush? _cachedSystemAccentDark;
     private Brush? _cachedSystemAccentDarkText;
     private Brush? _cachedSystemAccentLight;
     private Brush? _cachedSystemAccentLightText;
+
+    private static SolidColorBrush GetCachedColorBrush(byte a, byte r, byte g, byte b)
+    {
+        uint key = ((uint)a << 24) | ((uint)r << 16) | ((uint)g << 8) | b;
+        if (!_cachedBackdropBrushes.TryGetValue(key, out var brush))
+        {
+            brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
+            _cachedBackdropBrushes[key] = brush;
+        }
+        return brush;
+    }
 
     internal Brush GetThemeBrush(ThemeBrushKind kind) =>
         GetThemeBrushFor(kind, IsDarkTheme, IsOledTheme);
@@ -241,7 +258,9 @@ public sealed partial class MainWindow
 
     private void InitPersonalization()
     {
-        _personalizationRaw = PersonalizationStore.Load();
+        _personalizationRaw = (_startupPersonalizationTask is { IsCompletedSuccessfully: true }
+            ? _startupPersonalizationTask.Result
+            : PersonalizationStore.Load());
         _personalization = PersonalizationStore.Effective(_personalizationRaw, _supporterStore.IsSupporter);
         _appliedSystemBackdropKind = "mica";
 
@@ -270,12 +289,43 @@ public sealed partial class MainWindow
             });
         };
 
-        // Defer Microsoft Store durable add-on entitlement check until after first frame settles
+        // Keep Windows System Accent Color synced live if the user changes it in Windows Personalization!
+        _uiSettings.ColorValuesChanged += (_, _) =>
+        {
+            if (_isWindowClosed) return;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (_isWindowClosed || _isUpdatingTheme) return;
+                _cachedSystemAccentDark = null;
+                _cachedSystemAccentDarkText = null;
+                _cachedSystemAccentLight = null;
+                _cachedSystemAccentLightText = null;
+                if (string.Equals(_personalization.AccentPreset, "system", StringComparison.OrdinalIgnoreCase))
+                {
+                    MainNavBar.RefreshTheme();
+                    PlayerModeBar.RefreshTheme();
+                    if (_searchFilterBarLoaded && SearchFilterBar is not null) SearchFilterBar.RefreshTheme();
+                    if (_librarySubBarLoaded && LibrarySubBar is not null) LibrarySubBar.RefreshTheme();
+                    RefreshLyricAccentBars(GetActiveAccentBrush());
+                    UpdateLikeButtonState();
+                    UpdateSleepTimerUi();
+                    UpdateRenderedTrackRowsNowPlaying();
+                    UpdateQueueActiveHighlight();
+                }
+            });
+        };
+
+        // Defer Microsoft Store durable add-on entitlement check until after first frame settles.
+        // CRITICAL: StoreContext.GetDefault() + InitializeWithWindow MUST run on the STA UI thread!
         _ = Task.Run(async () =>
         {
             await Task.Delay(1500);
             if (_isWindowClosed) return;
-            await _supporterStore.RefreshEntitlementAsync(_mainHwnd);
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_isWindowClosed) return;
+                _ = _supporterStore.RefreshEntitlementAsync(_mainHwnd);
+            });
         });
     }
 
@@ -330,22 +380,25 @@ public sealed partial class MainWindow
 
         MainNavBar.SetThemeOverride(isDark);
         PlayerModeBar.SetThemeOverride(isDark);
-        SearchFilterBar.SetThemeOverride(isDark);
-        LibrarySubBar.SetThemeOverride(isDark);
+        if (_searchFilterBarLoaded && SearchFilterBar is not null) SearchFilterBar.SetThemeOverride(isDark);
+        if (_librarySubBarLoaded && LibrarySubBar is not null) LibrarySubBar.SetThemeOverride(isDark);
 
         StyleSearchSuggestionsPopup();
         RefreshArtistHeroVignetteForTheme();
-        ApplyMainNavBarPillStyle(overArtistBanner: ArtistHeroBackdropLayer.Visibility == Visibility.Visible);
-        PopulateTrackArtistsPanel(_currentTrack);
-        UpdateLikeButtonState();
-        UpdateSleepTimerUi();
-        RenderQueuePanel();
-        UpdateRenderedTrackRowsNowPlaying();
-        ApplyLyricsPersonalizationLive();
-        if (_isMiniPlayer)
+        ApplyMainNavBarPillStyle(overArtistBanner: _artistHeroLoaded && ArtistHeroBackdropLayer is not null && ArtistHeroBackdropLayer.Visibility == Visibility.Visible);
+        if (_initialized)
         {
-            RenderMiniQueue();
-            RenderMiniLyrics();
+            PopulateTrackArtistsPanel(_currentTrack);
+            UpdateLikeButtonState();
+            UpdateSleepTimerUi();
+            if (_queueStageLoaded) RenderQueuePanel();
+            if (_renderedTrackRows.Count > 0) UpdateRenderedTrackRowsNowPlaying();
+            ApplyLyricsPersonalizationLive();
+            if (_isMiniPlayer)
+            {
+                RenderMiniQueue();
+                RenderMiniLyrics();
+            }
         }
 
         if (!themeChanged) return;
@@ -361,6 +414,11 @@ public sealed partial class MainWindow
             if (_isWindowClosed || _activePage != pageSnapshot) return;
             try
             {
+                if (_activeSkeletonRoot is not null)
+                {
+                    ShowPageSkeleton();
+                    return;
+                }
                 double savedScroll = MainContentScroll.VerticalOffset;
                 switch (_activePage)
                 {
@@ -392,6 +450,33 @@ public sealed partial class MainWindow
                         {
                             RenderCollectionDetail(_activeCollection, PageTransitionKind.None);
                             if (savedScroll > 1.0) RestoreMainScrollOffset(savedScroll, _pageNavigationGen);
+                        }
+                        break;
+                    case "artist":
+                        {
+                            var cur = _navHistory.Current;
+                            if (string.Equals(cur.Page, "artist", StringComparison.OrdinalIgnoreCase))
+                            {
+                                _ = OpenArtistAsync(cur.ArtistBrowseId, cur.ArtistName ?? string.Empty,
+                                    PageTransitionKind.None, fromBackStack: true, restoreScrollY: savedScroll);
+                            }
+                        }
+                        break;
+                    case "search":
+                        if (!string.IsNullOrWhiteSpace(_currentSearchQuery))
+                        {
+                            _ = ExecuteSearchAsync(_currentSearchQuery, _currentSearchFilter,
+                                PageTransitionKind.None, restoreScroll: true, fromBackStack: true, explicitScrollY: savedScroll);
+                        }
+                        break;
+                    case "mood":
+                        {
+                            var cur = _navHistory.Current;
+                            if (string.Equals(cur.Page, "mood", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(cur.MoodTitle))
+                            {
+                                var moodDto = new MoodChipDto(cur.MoodTitle, "#556688", cur.MoodBrowseId ?? string.Empty, cur.MoodParams ?? string.Empty);
+                                _ = OpenMoodAsync(moodDto, PageTransitionKind.None, fromBackStack: true, restoreScrollY: savedScroll);
+                            }
                         }
                         break;
                 }
@@ -515,7 +600,7 @@ public sealed partial class MainWindow
         bool isOled = IsOledTheme;
         return _personalization.BackdropMaterial switch
         {
-            "mica_alt" => "mica_alt",
+            "mica_alt" => (_isMiniPlayer && !isOled) ? "acrylic" : "mica_alt",
             "acrylic" => "acrylic",
             "solid" => "solid",
             _ => (_isMiniPlayer && !isOled) ? "acrylic" : "mica"
@@ -541,7 +626,6 @@ public sealed partial class MainWindow
             _isUpdatingTheme = true;
             try
             {
-                _appliedSystemBackdropKind = latestDesired;
                 switch (latestDesired)
                 {
                     case "mica_alt":
@@ -563,6 +647,8 @@ public sealed partial class MainWindow
                             : null;
                         break;
                 }
+                // Record applied kind ONLY after SystemBackdrop assignment succeeded
+                _appliedSystemBackdropKind = latestDesired;
             }
             catch (Exception ex)
             {
@@ -609,13 +695,20 @@ public sealed partial class MainWindow
         // Sync Fullscreen overlay only if realized via x:Load
         if (_fullScreenLoaded && FullScreenOverlay is not null)
         {
-            FullScreenOverlay.Background = new SolidColorBrush(isOled
-                ? Color.FromArgb(255, 0, 0, 0)
-                : Color.FromArgb(255, 14, 14, 20));
+            FullScreenOverlay.Background = isOled
+                ? GetCachedColorBrush(255, 0, 0, 0)
+                : GetCachedColorBrush(255, 14, 14, 20);
             FsAcrylicVeil.Visibility = isOled ? Visibility.Collapsed : Visibility.Visible;
-            FsBackdropImage.Opacity = isOled
-                ? (_personalization.DynamicAlbumAmbient ? 0.24 : 0.14)
-                : (_personalization.DynamicAlbumAmbient ? 0.42 : 0.30);
+            // In OLED mode (where FsAcrylicVeil is collapsed), ensure FsBackdropImage uses the Gaussian-blurred
+            // ambient canvas instead of a raw sharp cover so there is never an unblurred pixelated background!
+            if (FsBackdropImage is not null)
+            {
+                if (_cachedAmbientBitmap is not null)
+                    FsBackdropImage.Source = _cachedAmbientBitmap;
+                FsBackdropImage.Opacity = isOled
+                    ? (_personalization.DynamicAlbumAmbient ? 0.28 : 0.16)
+                    : (_personalization.DynamicAlbumAmbient ? 0.44 : 0.30);
+            }
         }
 
         SyncTitleBarTheme();
@@ -624,26 +717,33 @@ public sealed partial class MainWindow
         if (_appliedBackdropKey == matKey) return;
         _appliedBackdropKey = matKey;
 
+        bool overArtistBanner = _artistHeroLoaded && ArtistHeroBackdropLayer is not null && ArtistHeroBackdropLayer.Visibility == Visibility.Visible;
+
         if (_isMiniPlayer && _miniPlayerLoaded && MiniGlassVeil is not null)
         {
-            RootGrid.Background = new SolidColorBrush(Colors.Transparent);
+            // Keep RootGrid opaque in Solid mode to avoid a raw DWM flash during Mini Player fade-in
+            RootGrid.Background = mat == "solid"
+                ? (isOled
+                    ? GetCachedColorBrush(255, 0, 0, 0)
+                    : (isLight ? GetCachedColorBrush(255, 243, 244, 248) : GetCachedColorBrush(255, 24, 24, 28)))
+                : GetTransparentBrush();
             if (isOled)
             {
-                MiniGlassVeil.Background = new SolidColorBrush(Color.FromArgb(255, 0, 0, 0));
+                MiniGlassVeil.Background = GetCachedColorBrush(255, 0, 0, 0);
                 MiniGlassVeil.Opacity = mat == "solid" ? 1.0 : (mat == "acrylic" ? 0.72 : 0.82);
             }
             else if (mat == "solid")
             {
-                MiniGlassVeil.Background = new SolidColorBrush(isLight
-                    ? Color.FromArgb(255, 243, 244, 248)
-                    : Color.FromArgb(255, 24, 24, 28));
+                MiniGlassVeil.Background = isLight
+                    ? GetCachedColorBrush(255, 243, 244, 248)
+                    : GetCachedColorBrush(255, 24, 24, 28);
                 MiniGlassVeil.Opacity = 1.0;
             }
             else
             {
-                MiniGlassVeil.Background = new SolidColorBrush(isLight
-                    ? Color.FromArgb(215, 255, 255, 255)
-                    : Color.FromArgb(96, 28, 28, 34));
+                MiniGlassVeil.Background = isLight
+                    ? GetCachedColorBrush(215, 255, 255, 255)
+                    : GetCachedColorBrush(96, 28, 28, 34);
                 MiniGlassVeil.Opacity = isLight ? 0.56 : 0.42;
             }
             return;
@@ -653,35 +753,45 @@ public sealed partial class MainWindow
         {
             RootGrid.Background = mat switch
             {
-                "solid" => new SolidColorBrush(Color.FromArgb(255, 0, 0, 0)),
-                "acrylic" => new SolidColorBrush(Color.FromArgb(168, 0, 0, 0)),
-                _ => new SolidColorBrush(Color.FromArgb(190, 0, 0, 0))
+                "solid" => GetCachedColorBrush(255, 0, 0, 0),
+                "acrylic" => GetCachedColorBrush(168, 0, 0, 0),
+                _ => GetCachedColorBrush(190, 0, 0, 0)
             };
             MainContentBorder.Background = mat switch
             {
-                "solid" => new SolidColorBrush(Color.FromArgb(255, 8, 8, 10)),
-                "acrylic" => new SolidColorBrush(Color.FromArgb(148, 5, 5, 7)),
-                _ => new SolidColorBrush(Color.FromArgb(172, 6, 6, 8))
+                "solid" => GetCachedColorBrush(255, 8, 8, 10),
+                "acrylic" => GetCachedColorBrush(148, 5, 5, 7),
+                _ => GetCachedColorBrush(172, 6, 6, 8)
             };
-            MainContentBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(30, 255, 255, 255));
-            ApplyMainNavBarPillStyle(overArtistBanner: ArtistHeroBackdropLayer.Visibility == Visibility.Visible);
+            MainContentBorder.BorderBrush = GetCachedColorBrush(30, 255, 255, 255);
+            if (_compactPlayerBarLoaded && CompactPlayerBar is not null)
+            {
+                CompactPlayerBar.Background = GetCachedColorBrush(255, 8, 8, 10);
+                CompactPlayerBar.BorderBrush = GetCachedColorBrush(32, 255, 255, 255);
+            }
+            ApplyMainNavBarPillStyle(overArtistBanner: overArtistBanner);
             return;
         }
 
-        ApplyMainNavBarPillStyle(overArtistBanner: ArtistHeroBackdropLayer.Visibility == Visibility.Visible);
+        ApplyMainNavBarPillStyle(overArtistBanner: overArtistBanner);
 
         RootGrid.Background = mat == "solid"
-            ? new SolidColorBrush(isLight
-                ? Color.FromArgb(255, 243, 244, 248)
-                : Color.FromArgb(255, 24, 24, 28))
-            : new SolidColorBrush(Colors.Transparent);
+            ? (isLight
+                ? GetCachedColorBrush(255, 243, 244, 248)
+                : GetCachedColorBrush(255, 24, 24, 28))
+            : GetTransparentBrush();
 
-        MainContentBorder.Background = new SolidColorBrush(isLight
-            ? (mat == "solid" ? Color.FromArgb(238, 255, 255, 255) : Color.FromArgb(156, 255, 255, 255))
-            : Color.FromArgb(14, 255, 255, 255));
-        MainContentBorder.BorderBrush = new SolidColorBrush(isLight
-            ? Color.FromArgb(20, 0, 0, 0)
-            : Color.FromArgb(20, 255, 255, 255));
+        MainContentBorder.Background = isLight
+            ? (mat == "solid" ? GetCachedColorBrush(238, 255, 255, 255) : GetCachedColorBrush(156, 255, 255, 255))
+            : GetCachedColorBrush(14, 255, 255, 255);
+        MainContentBorder.BorderBrush = isLight
+            ? GetCachedColorBrush(20, 0, 0, 0)
+            : GetCachedColorBrush(20, 255, 255, 255);
+        if (_compactPlayerBarLoaded && CompactPlayerBar is not null)
+        {
+            CompactPlayerBar.ClearValue(Border.BackgroundProperty);
+            CompactPlayerBar.ClearValue(Border.BorderBrushProperty);
+        }
     }
 
     private static WriteableBitmap CreateWriteableBitmapFromBgra(byte[] bgra, int width, int height)
@@ -702,8 +812,14 @@ public sealed partial class MainWindow
         {
             var bloomBgra = AlbumGlowGenerator.BuildCoverBloomBgra(
                 _cachedCoverPixels, _cachedCoverW, _cachedCoverH,
-                outSize: 128, artSize: 66, blurRadius: 12, circular: circular);
-            _cachedBloomBitmap = CreateWriteableBitmapFromBgra(bloomBgra, 128, 128);
+                outSize: AlbumGlowGenerator.DefaultBloomOutSize,
+                artSize: AlbumGlowGenerator.DefaultBloomArtSize,
+                blurRadius: AlbumGlowGenerator.DefaultBloomBlurRadius,
+                circular: circular);
+            _cachedBloomBitmap = CreateWriteableBitmapFromBgra(
+                bloomBgra,
+                AlbumGlowGenerator.DefaultBloomOutSize,
+                AlbumGlowGenerator.DefaultBloomOutSize);
             _cachedBloomCircular = circular;
         }
 
@@ -716,6 +832,57 @@ public sealed partial class MainWindow
         }
     }
 
+    private static void AnimateOpacityAndCollapse(UIElement target, int durationMs)
+    {
+        if (target.Visibility == Visibility.Collapsed)
+        {
+            target.Opacity = 0;
+            return;
+        }
+        try
+        {
+            var anim = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+            {
+                To = 0.0,
+                Duration = new Duration(TimeSpan.FromMilliseconds(durationMs)),
+                EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase
+                {
+                    EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut
+                }
+            };
+            var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(anim, target);
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(anim, "Opacity");
+            sb.Children.Add(anim);
+            sb.Completed += (_, _) =>
+            {
+                if (target.Opacity <= 0.02)
+                    target.Visibility = Visibility.Collapsed;
+            };
+            sb.Begin();
+        }
+        catch
+        {
+            target.Opacity = 0;
+            target.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void ClearAllGlowImageSources()
+    {
+        if (_ambientGlowLoaded && AmbientGlowImage is not null)
+            AmbientGlowImage.Source = null;
+        if (_ambientGlowLoaded && AmbientGlowBackdrop is not null)
+            AmbientGlowBackdrop.Background = null;
+        CoverGlowImage.Source = null;
+        if (_fullScreenLoaded && FsCoverGlowImage is not null)
+            FsCoverGlowImage.Source = null;
+        if (_miniPlayerLoaded && MiniCoverGlowImage is not null)
+            MiniCoverGlowImage.Source = null;
+        if (_miniPlayerLoaded && MiniAmbientGlowImage is not null)
+            MiniAmbientGlowImage.Source = null;
+    }
+
     private void ApplyPersonalizationAmbientGlow()
     {
         bool isOled = IsOledTheme;
@@ -723,78 +890,119 @@ public sealed partial class MainWindow
 
         if (_personalization.DynamicAlbumAmbient)
         {
-            EnsureAmbientGlowLoaded();
+            if (!_isMiniPlayer)
+                EnsureAmbientGlowLoaded();
             if (_cachedCoverPixels is not null)
                 RebuildAmbientBitmapsFromCache();
 
-            if (_cachedAmbientBitmap is not null)
+            // When in Mini Player, hide the full-window AmbientGlowBackdrop so it never blocks
+            // live Desktop Acrylic blur behind MiniPlayerOverlay or double-renders underneath MiniAmbientGlowImage!
+            if (_isMiniPlayer)
             {
-                if (_ambientGlowLoaded && AmbientGlowImage is not null)
+                if (_ambientGlowLoaded && AmbientGlowBackdrop is not null)
                 {
-                    AmbientGlowImage.Source = _cachedAmbientBitmap;
-                    AmbientGlowImage.Opacity = isOled ? 0.34 : (isLight ? 0.24 : 0.44);
+                    AmbientGlowBackdrop.Opacity = 0;
+                    AmbientGlowBackdrop.Visibility = Visibility.Collapsed;
                 }
                 if (_miniPlayerLoaded && MiniAmbientGlowImage is not null)
                 {
-                    MiniAmbientGlowImage.Source = _cachedAmbientBitmap;
-                    MiniAmbientGlowImage.Visibility = Visibility.Visible;
-                    AnimateOpacity(MiniAmbientGlowImage, isOled ? 0.34 : (isLight ? 0.22 : 0.38), 320);
+                    if (_cachedAmbientBitmap is not null)
+                    {
+                        MiniAmbientGlowImage.Source = _cachedAmbientBitmap;
+                        MiniAmbientGlowImage.Visibility = Visibility.Visible;
+                        AnimateOpacity(MiniAmbientGlowImage, isOled ? 0.34 : (isLight ? 0.22 : 0.38), 320);
+                    }
+                    else
+                    {
+                        AnimateOpacityAndCollapse(MiniAmbientGlowImage, 220);
+                    }
                 }
             }
-            else if (_ambientGlowLoaded && AmbientGlowBackdrop is not null)
+            else
             {
-                var c = _albumDominantColor;
-                AmbientGlowBackdrop.Background = new LinearGradientBrush
+                if (_miniPlayerLoaded && MiniAmbientGlowImage is not null)
                 {
-                    StartPoint = new Windows.Foundation.Point(0, 0),
-                    EndPoint = new Windows.Foundation.Point(0.85, 1),
-                    GradientStops =
-                    {
-                        new GradientStop { Color = Color.FromArgb(72, c.R, c.G, c.B), Offset = 0.0 },
-                        new GradientStop { Color = Color.FromArgb(0, c.R, c.G, c.B), Offset = 1.0 }
-                    }
-                };
-            }
+                    MiniAmbientGlowImage.Opacity = 0;
+                    MiniAmbientGlowImage.Visibility = Visibility.Collapsed;
+                    MiniAmbientGlowImage.Source = null;
+                }
 
-            if (_ambientGlowLoaded && AmbientGlowScrim is not null)
-            {
-                AmbientGlowScrim.Background = new LinearGradientBrush
+                if (_ambientGlowLoaded && AmbientGlowBackdrop is not null)
                 {
-                    StartPoint = new Windows.Foundation.Point(0.0, 0.0),
-                    EndPoint = new Windows.Foundation.Point(0.85, 1.0),
-                    GradientStops = isLight
-                        ? new GradientStopCollection
+                    AmbientGlowBackdrop.Visibility = Visibility.Visible;
+                    if (_cachedAmbientBitmap is not null && AmbientGlowImage is not null)
+                    {
+                        // Clear any previous fallback LinearGradientBrush so stale tints never bleed behind the bitmap!
+                        AmbientGlowBackdrop.Background = null;
+                        AmbientGlowImage.Source = _cachedAmbientBitmap;
+                        AmbientGlowImage.Opacity = isOled ? 0.34 : (isLight ? 0.24 : 0.44);
+                    }
+                    else if (_currentTrack is not null)
+                    {
+                        var c = _albumDominantColor;
+                        AmbientGlowBackdrop.Background = new LinearGradientBrush
                         {
-                            new GradientStop { Color = Color.FromArgb(90, 245, 245, 248), Offset = 0.0 },
-                            new GradientStop { Color = Color.FromArgb(200, 245, 245, 248), Offset = 0.72 },
-                            new GradientStop { Color = Color.FromArgb(238, 245, 245, 248), Offset = 1.0 }
-                        }
-                        : new GradientStopCollection
+                            StartPoint = new Windows.Foundation.Point(0, 0),
+                            EndPoint = new Windows.Foundation.Point(0.85, 1),
+                            GradientStops =
+                            {
+                                new GradientStop { Color = Color.FromArgb(72, c.R, c.G, c.B), Offset = 0.0 },
+                                new GradientStop { Color = Color.FromArgb(0, c.R, c.G, c.B), Offset = 1.0 }
+                            }
+                        };
+                    }
+                    else
+                    {
+                        AmbientGlowBackdrop.Background = null;
+                    }
+
+                    if (AmbientGlowScrim is not null)
+                    {
+                        AmbientGlowScrim.Background = new LinearGradientBrush
                         {
-                            new GradientStop { Color = Color.FromArgb(isOled ? (byte)110 : (byte)76, 8, 8, 12), Offset = 0.0 },
-                            new GradientStop { Color = Color.FromArgb(isOled ? (byte)185 : (byte)172, 10, 10, 14), Offset = 0.62 },
-                            new GradientStop { Color = Color.FromArgb(isOled ? (byte)228 : (byte)230, 10, 10, 14), Offset = 1.0 }
-                        }
-                };
-                AnimateOpacity(AmbientGlowBackdrop!, 1.0, 380);
+                            StartPoint = new Windows.Foundation.Point(0.0, 0.0),
+                            EndPoint = new Windows.Foundation.Point(0.85, 1.0),
+                            GradientStops = isLight
+                                ? new GradientStopCollection
+                                {
+                                    new GradientStop { Color = Color.FromArgb(64, 245, 245, 248), Offset = 0.0 },
+                                    new GradientStop { Color = Color.FromArgb(148, 245, 245, 248), Offset = 0.72 },
+                                    new GradientStop { Color = Color.FromArgb(196, 245, 245, 248), Offset = 1.0 }
+                                }
+                                : isOled
+                                    ? new GradientStopCollection
+                                    {
+                                        new GradientStop { Color = Color.FromArgb(100, 0, 0, 0), Offset = 0.0 },
+                                        new GradientStop { Color = Color.FromArgb(172, 0, 0, 0), Offset = 0.65 },
+                                        new GradientStop { Color = Color.FromArgb(215, 0, 0, 0), Offset = 1.0 }
+                                    }
+                                    : new GradientStopCollection
+                                    {
+                                        new GradientStop { Color = Color.FromArgb(62, 8, 8, 12), Offset = 0.0 },
+                                        new GradientStop { Color = Color.FromArgb(145, 10, 10, 14), Offset = 0.64 },
+                                        new GradientStop { Color = Color.FromArgb(196, 10, 10, 14), Offset = 1.0 }
+                                    }
+                        };
+                    }
+                    AnimateOpacity(AmbientGlowBackdrop, _currentTrack is not null ? 1.0 : 0.0, 380);
+                }
             }
         }
         else
         {
             if (_ambientGlowLoaded && AmbientGlowBackdrop is not null)
-                AnimateOpacity(AmbientGlowBackdrop, 0.0, 260);
+                AnimateOpacityAndCollapse(AmbientGlowBackdrop, 260);
             if (_miniPlayerLoaded && MiniAmbientGlowImage is not null)
-            {
-                AnimateOpacity(MiniAmbientGlowImage, 0.0, 220);
-                MiniAmbientGlowImage.Visibility = Visibility.Collapsed;
-            }
+                AnimateOpacityAndCollapse(MiniAmbientGlowImage, 220);
         }
 
-        if (_fullScreenLoaded && FsBackdropImage is not null)
+        if (_isFullScreen && _fullScreenLoaded && FsBackdropImage is not null)
         {
+            if (_cachedAmbientBitmap is not null)
+                FsBackdropImage.Source = _cachedAmbientBitmap;
             FsBackdropImage.Opacity = isOled
-                ? (_personalization.DynamicAlbumAmbient ? 0.24 : 0.14)
-                : (_personalization.DynamicAlbumAmbient ? 0.42 : 0.30);
+                ? (_personalization.DynamicAlbumAmbient ? 0.28 : 0.16)
+                : (_personalization.DynamicAlbumAmbient ? 0.44 : 0.30);
         }
 
         if (_personalization.AmbientCoverGlow && _currentTrack is not null)
@@ -803,19 +1011,23 @@ public sealed partial class MainWindow
             {
                 RebuildAmbientBitmapsFromCache();
                 CoverGlowImage.Source = _cachedBloomBitmap;
-                if (_fullScreenLoaded && FsCoverGlowImage is not null)
+                if (_isFullScreen && _fullScreenLoaded && FsCoverGlowImage is not null)
                     FsCoverGlowImage.Source = _cachedBloomBitmap;
-                if (_miniPlayerLoaded && MiniCoverGlowImage is not null)
+                if (_isMiniPlayer && _miniPlayerLoaded && MiniCoverGlowImage is not null)
                     MiniCoverGlowImage.Source = _cachedBloomBitmap;
             }
-            double glowOp = isLight ? 0.72 : 0.92;
-            AnimateOpacity(CoverGlowImage, glowOp, 360);
-            if (_fullScreenLoaded && FsCoverGlowImage is not null)
+            if (CoverGlowImage.Source is not null)
+            {
+                CoverGlowImage.Visibility = Visibility.Visible;
+                double glowOp = isLight ? 0.72 : 0.92;
+                AnimateOpacity(CoverGlowImage, glowOp, 360);
+            }
+            if (_isFullScreen && _fullScreenLoaded && FsCoverGlowImage is not null && FsCoverGlowImage.Source is not null)
             {
                 FsCoverGlowImage.Visibility = Visibility.Visible;
                 AnimateOpacity(FsCoverGlowImage, 0.92, 360);
             }
-            if (_miniPlayerLoaded && MiniCoverGlowImage is not null)
+            if (_isMiniPlayer && _miniPlayerLoaded && MiniCoverGlowImage is not null && MiniCoverGlowImage.Source is not null)
             {
                 MiniCoverGlowImage.Visibility = Visibility.Visible;
                 AnimateOpacity(MiniCoverGlowImage, isLight ? 0.65 : 0.85, 320);
@@ -823,17 +1035,24 @@ public sealed partial class MainWindow
         }
         else
         {
-            AnimateOpacity(CoverGlowImage, 0.0, 240);
+            AnimateOpacityAndCollapse(CoverGlowImage, 240);
             if (_fullScreenLoaded && FsCoverGlowImage is not null)
-            {
-                AnimateOpacity(FsCoverGlowImage, 0.0, 240);
-                FsCoverGlowImage.Visibility = Visibility.Collapsed;
-            }
+                AnimateOpacityAndCollapse(FsCoverGlowImage, 240);
             if (_miniPlayerLoaded && MiniCoverGlowImage is not null)
-            {
-                AnimateOpacity(MiniCoverGlowImage, 0.0, 220);
-                MiniCoverGlowImage.Visibility = Visibility.Collapsed;
-            }
+                AnimateOpacityAndCollapse(MiniCoverGlowImage, 220);
+        }
+
+        // Release pixel arrays & WriteableBitmaps when both Dynamic Ambient and Cover Glow are disabled
+        // (and not live-previewing), preventing unused GPU/WIC surfaces from sitting in RAM!
+        if (!_personalization.DynamicAlbumAmbient && !_personalization.AmbientCoverGlow && !_personalizationPreviewActive)
+        {
+            _cachedCoverPixels = null;
+            _cachedCoverW = 0;
+            _cachedCoverH = 0;
+            _cachedBloomBitmap = null;
+            if (!_isFullScreen)
+                _cachedAmbientBitmap = null;
+            ClearAllGlowImageSources();
         }
     }
 
@@ -845,7 +1064,8 @@ public sealed partial class MainWindow
 
     private void ApplyPersonalizationAccent()
     {
-        var resolvedRgb = AccentPalettes.ResolveAccentRgb(_personalization);
+        bool isLight = !IsDarkTheme;
+        var resolvedRgb = AccentPalettes.ResolveAccentRgbForTheme(_personalization, isLight);
         bool useCustom = resolvedRgb.HasValue;
 
         // Remove any previous window-scoped custom accent dictionary (Application.Current.Resources is NEVER polluted!)
@@ -866,8 +1086,8 @@ public sealed partial class MainWindow
 
             PlayerModeBar.SetIndicatorBrush(null);
             MainNavBar.SetIndicatorBrush(null);
-            SearchFilterBar.SetIndicatorBrush(null);
-            LibrarySubBar.SetIndicatorBrush(null);
+            if (_searchFilterBarLoaded && SearchFilterBar is not null) SearchFilterBar.SetIndicatorBrush(null);
+            if (_librarySubBarLoaded && LibrarySubBar is not null) LibrarySubBar.SetIndicatorBrush(null);
 
             RestoreSliderAccent(SeekSlider);
             RestoreSliderAccent(VolumeSlider);
@@ -878,10 +1098,16 @@ public sealed partial class MainWindow
                 RestoreSliderAccent(FsVolumeSlider);
             }
 
-            RestoreAccentButton(PlayPauseButton, PlayPauseIcon);
-            RestoreAccentButton(CompactPlayPauseButton, CompactPlayPauseIcon);
-            if (_miniPlayerLoaded) RestoreAccentButton(MiniPlayPauseButton, MiniPlayPauseIcon);
-            if (_fullScreenLoaded) RestoreAccentButton(FsPlayPauseButton, FsPlayPauseIcon);
+            RestoreAccentButton(PlayPauseButton, PlayPauseIcon, PlayLoadingRing);
+            if (_compactPlayerBarLoaded && CompactPlayPauseButton is not null)
+                RestoreAccentButton(CompactPlayPauseButton, CompactPlayPauseIcon, CompactLoadingRing);
+            if (_libraryActionsLoaded && LibraryNewPlaylistButton is not null)
+            {
+                RestoreAccentButton(LibraryNewPlaylistButton, LibraryNewPlaylistIcon, null);
+                LibraryNewPlaylistLabel.ClearValue(TextBlock.ForegroundProperty);
+            }
+            if (_miniPlayerLoaded) RestoreAccentButton(MiniPlayPauseButton, MiniPlayPauseIcon, MiniPlayLoadingRing);
+            if (_fullScreenLoaded) RestoreAccentButton(FsPlayPauseButton, FsPlayPauseIcon, FsPlayLoadingRing);
 
             if (_miniPlayerLoaded)
             {
@@ -899,7 +1125,9 @@ public sealed partial class MainWindow
             RestoreToggleButtonAccent(ShuffleButton);
             RestoreToggleButtonAccent(RepeatButton);
 
-            CompactProgressBar.ClearValue(Control.ForegroundProperty);
+            if (_compactPlayerBarLoaded && CompactProgressBar is not null)
+                CompactProgressBar.ClearValue(Control.ForegroundProperty);
+            SplitterLine.ClearValue(Microsoft.UI.Xaml.Shapes.Shape.FillProperty);
 
             RefreshAllLiveToggleSwitches(null, null, null, null);
             ScheduleDeferredAccentControlRefresh();
@@ -915,12 +1143,11 @@ public sealed partial class MainWindow
 
         _hasAppliedCustomAccent = true;
 
-        bool isLight = !IsDarkTheme;
         var (rr, gg, bb) = resolvedRgb!.Value;
         var baseColor = Color.FromArgb(255, rr, gg, bb);
         var hoverColor = isLight ? MixColor(baseColor, Colors.Black, 0.08) : MixColor(baseColor, Colors.White, 0.14);
         var pressedColor = MixColor(baseColor, Colors.Black, 0.16);
-        var textTintColor = isLight ? MixColor(baseColor, Colors.Black, 0.16) : MixColor(baseColor, Colors.White, 0.22);
+        var textTintColor = isLight ? MixColor(baseColor, Colors.Black, 0.24) : MixColor(baseColor, Colors.White, 0.22);
 
         double luma = (0.2126 * baseColor.R + 0.7152 * baseColor.G + 0.0722 * baseColor.B) / 255.0;
         var contrastFgColor = luma > 0.58 ? Color.FromArgb(255, 16, 16, 20) : Colors.White;
@@ -930,6 +1157,15 @@ public sealed partial class MainWindow
         var pressedBrush = new SolidColorBrush(pressedColor);
         var textBrush = new SolidColorBrush(textTintColor);
         var fgBrush = new SolidColorBrush(contrastFgColor);
+
+        // Compute dark-surface accent tokens specifically for always-Dark FullScreenOverlay
+        var fsRgb = AccentPalettes.ResolveAccentRgbForTheme(_personalization, isLight: false) ?? (rr, gg, bb);
+        var fsBaseColor = Color.FromArgb(255, fsRgb.R, fsRgb.G, fsRgb.B);
+        double fsLuma = (0.2126 * fsBaseColor.R + 0.7152 * fsBaseColor.G + 0.0722 * fsBaseColor.B) / 255.0;
+        var fsBaseBrush = new SolidColorBrush(fsBaseColor);
+        var fsHoverBrush = new SolidColorBrush(MixColor(fsBaseColor, Colors.White, 0.14));
+        var fsPressedBrush = new SolidColorBrush(MixColor(fsBaseColor, Colors.Black, 0.16));
+        var fsFgBrush = new SolidColorBrush(fsLuma > 0.58 ? Color.FromArgb(255, 16, 16, 20) : Colors.White);
 
         _activeAccentBrush = baseBrush;
         _activeAccentTextBrush = textBrush;
@@ -981,22 +1217,28 @@ public sealed partial class MainWindow
         // Immediately paint every live TabBar, Slider, PlayButton, ToggleButton, ToggleSwitch & Lyrics bar
         PlayerModeBar.SetIndicatorBrush(baseBrush);
         MainNavBar.SetIndicatorBrush(baseBrush);
-        SearchFilterBar.SetIndicatorBrush(baseBrush);
-        LibrarySubBar.SetIndicatorBrush(baseBrush);
+        if (_searchFilterBarLoaded && SearchFilterBar is not null) SearchFilterBar.SetIndicatorBrush(baseBrush);
+        if (_librarySubBarLoaded && LibrarySubBar is not null) LibrarySubBar.SetIndicatorBrush(baseBrush);
 
         ApplySliderAccent(SeekSlider, baseBrush, hoverBrush, pressedBrush);
         ApplySliderAccent(VolumeSlider, baseBrush, hoverBrush, pressedBrush);
         if (_miniPlayerLoaded) ApplySliderAccent(MiniSeekSlider, baseBrush, hoverBrush, pressedBrush);
         if (_fullScreenLoaded)
         {
-            ApplySliderAccent(FsSeekSlider, baseBrush, hoverBrush, pressedBrush);
-            ApplySliderAccent(FsVolumeSlider, baseBrush, hoverBrush, pressedBrush);
+            ApplySliderAccent(FsSeekSlider, fsBaseBrush, fsHoverBrush, fsPressedBrush);
+            ApplySliderAccent(FsVolumeSlider, fsBaseBrush, fsHoverBrush, fsPressedBrush);
         }
 
-        ApplyAccentButton(PlayPauseButton, PlayPauseIcon, baseBrush, hoverBrush, pressedBrush, fgBrush);
-        ApplyAccentButton(CompactPlayPauseButton, CompactPlayPauseIcon, baseBrush, hoverBrush, pressedBrush, fgBrush);
-        if (_miniPlayerLoaded) ApplyAccentButton(MiniPlayPauseButton, MiniPlayPauseIcon, baseBrush, hoverBrush, pressedBrush, fgBrush);
-        if (_fullScreenLoaded) ApplyAccentButton(FsPlayPauseButton, FsPlayPauseIcon, baseBrush, hoverBrush, pressedBrush, fgBrush);
+        ApplyAccentButton(PlayPauseButton, PlayPauseIcon, PlayLoadingRing, baseBrush, hoverBrush, pressedBrush, fgBrush);
+        if (_compactPlayerBarLoaded && CompactPlayPauseButton is not null)
+            ApplyAccentButton(CompactPlayPauseButton, CompactPlayPauseIcon, CompactLoadingRing, baseBrush, hoverBrush, pressedBrush, fgBrush);
+        if (_libraryActionsLoaded && LibraryNewPlaylistButton is not null)
+        {
+            ApplyAccentButton(LibraryNewPlaylistButton, LibraryNewPlaylistIcon, null, baseBrush, hoverBrush, pressedBrush, fgBrush);
+            LibraryNewPlaylistLabel.Foreground = fgBrush;
+        }
+        if (_miniPlayerLoaded) ApplyAccentButton(MiniPlayPauseButton, MiniPlayPauseIcon, MiniPlayLoadingRing, baseBrush, hoverBrush, pressedBrush, fgBrush);
+        if (_fullScreenLoaded) ApplyAccentButton(FsPlayPauseButton, FsPlayPauseIcon, FsPlayLoadingRing, fsBaseBrush, fsHoverBrush, fsPressedBrush, fsFgBrush);
 
         if (_miniPlayerLoaded)
         {
@@ -1006,15 +1248,17 @@ public sealed partial class MainWindow
         }
         if (_fullScreenLoaded)
         {
-            ApplyToggleButtonAccent(FsLyricsToggleButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
-            ApplyToggleButtonAccent(FsQueueToggleButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
-            ApplyToggleButtonAccent(FsShuffleButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
-            ApplyToggleButtonAccent(FsRepeatButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
+            ApplyToggleButtonAccent(FsLyricsToggleButton, fsBaseBrush, fsHoverBrush, fsPressedBrush, fsFgBrush);
+            ApplyToggleButtonAccent(FsQueueToggleButton, fsBaseBrush, fsHoverBrush, fsPressedBrush, fsFgBrush);
+            ApplyToggleButtonAccent(FsShuffleButton, fsBaseBrush, fsHoverBrush, fsPressedBrush, fsFgBrush);
+            ApplyToggleButtonAccent(FsRepeatButton, fsBaseBrush, fsHoverBrush, fsPressedBrush, fsFgBrush);
         }
         ApplyToggleButtonAccent(ShuffleButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
         ApplyToggleButtonAccent(RepeatButton, baseBrush, hoverBrush, pressedBrush, fgBrush);
 
-        CompactProgressBar.Foreground = baseBrush;
+        if (_compactPlayerBarLoaded && CompactProgressBar is not null)
+            CompactProgressBar.Foreground = baseBrush;
+        SplitterLine.Fill = baseBrush;
         RefreshAllLiveToggleSwitches(baseBrush, hoverBrush, pressedBrush, fgBrush);
         ScheduleDeferredAccentControlRefresh();
         RefreshLyricAccentBars(baseBrush);
@@ -1038,13 +1282,19 @@ public sealed partial class MainWindow
             {
                 // Safely re-evaluate lightweight styling resources on loaded leaf controls
                 // strictly outside any Click/Toggled/ActualThemeChanged stack!
-                var targetList = new List<FrameworkElement>(16)
+                var targetList = new List<FrameworkElement>(28)
                 {
-                    SeekSlider, VolumeSlider, ShuffleButton, RepeatButton
+                    SeekSlider, VolumeSlider, ShuffleButton, RepeatButton,
+                    PlayPauseButton
                 };
+                if (_compactPlayerBarLoaded && CompactPlayPauseButton is not null)
+                    targetList.Add(CompactPlayPauseButton);
+                if (_libraryActionsLoaded && LibraryNewPlaylistButton is not null)
+                    targetList.Add(LibraryNewPlaylistButton);
                 if (_miniPlayerLoaded)
                 {
                     targetList.Add(MiniSeekSlider);
+                    targetList.Add(MiniPlayPauseButton);
                     targetList.Add(MiniTabPlayerBtn);
                     targetList.Add(MiniTabLyricsBtn);
                     targetList.Add(MiniTabQueueBtn);
@@ -1053,17 +1303,34 @@ public sealed partial class MainWindow
                 {
                     targetList.Add(FsSeekSlider);
                     targetList.Add(FsVolumeSlider);
+                    targetList.Add(FsPlayPauseButton);
                     targetList.Add(FsLyricsToggleButton);
                     targetList.Add(FsQueueToggleButton);
                     targetList.Add(FsShuffleButton);
                     targetList.Add(FsRepeatButton);
                 }
-                var targets = targetList;
+
+                // Also include loaded ToggleSwitch / ToggleButton controls on active page (e.g. Settings)
+                // so live accent changes repaint them immediately without a full page rebuild!
+                void CollectInteractiveControls(DependencyObject node)
+                {
+                    int count = VisualTreeHelper.GetChildrenCount(node);
+                    for (int i = 0; i < count; i++)
+                    {
+                        var child = VisualTreeHelper.GetChild(node, i);
+                        if (child is ToggleSwitch or ToggleButton)
+                            targetList.Add((FrameworkElement)child);
+                        else
+                            CollectInteractiveControls(child);
+                    }
+                }
+                try { CollectInteractiveControls(MainContentStack); } catch { }
+
                 bool prevGuard = _isUpdatingTheme;
                 _isUpdatingTheme = true;
                 try
                 {
-                    foreach (var el in targets)
+                    foreach (var el in targetList)
                     {
                         if (el is null || !el.IsLoaded || el.XamlRoot is null) continue;
                         var orig = el.RequestedTheme;
@@ -1127,7 +1394,7 @@ public sealed partial class MainWindow
         slider.ClearValue(Control.ForegroundProperty);
     }
 
-    private static void ApplyAccentButton(Button btn, FontIcon icon, Brush baseBrush, Brush hoverBrush, Brush pressedBrush, Brush fgBrush)
+    private static void ApplyAccentButton(Button btn, FontIcon icon, ProgressRing? ring, Brush baseBrush, Brush hoverBrush, Brush pressedBrush, Brush fgBrush)
     {
         btn.Resources["AccentButtonBackground"] = baseBrush;
         btn.Resources["AccentButtonBackgroundPointerOver"] = hoverBrush;
@@ -1138,9 +1405,10 @@ public sealed partial class MainWindow
         btn.Background = baseBrush;
         btn.Foreground = fgBrush;
         icon.Foreground = fgBrush;
+        if (ring is not null) ring.Foreground = fgBrush;
     }
 
-    private static void RestoreAccentButton(Button btn, FontIcon icon)
+    private static void RestoreAccentButton(Button btn, FontIcon icon, ProgressRing? ring)
     {
         btn.Resources.Remove("AccentButtonBackground");
         btn.Resources.Remove("AccentButtonBackgroundPointerOver");
@@ -1151,6 +1419,7 @@ public sealed partial class MainWindow
         btn.ClearValue(Control.BackgroundProperty);
         btn.ClearValue(Control.ForegroundProperty);
         icon.ClearValue(IconElement.ForegroundProperty);
+        if (ring is not null) ring.Foreground = new SolidColorBrush(Colors.White);
     }
 
     private void RefreshAllLiveToggleSwitches(Brush? baseBrush, Brush? hoverBrush, Brush? pressedBrush, Brush? fgBrush)
@@ -1201,8 +1470,9 @@ public sealed partial class MainWindow
     private void RefreshLyricAccentBars(Brush? brush)
     {
         if (brush is null) return;
+        var fsBrush = GetFsAccentBrush();
         foreach (var row in _lyricControls) row.AccentBar.Background = brush;
-        foreach (var row in _fsLyricControls) row.AccentBar.Background = brush;
+        foreach (var row in _fsLyricControls) row.AccentBar.Background = fsBrush;
         foreach (var row in _miniLyricControls) row.AccentBar.Background = brush;
     }
 
@@ -1239,9 +1509,9 @@ public sealed partial class MainWindow
             _cachedBloomBitmap = null;
             RebuildAmbientBitmapsFromCache();
             CoverGlowImage.Source = _cachedBloomBitmap;
-            if (_fullScreenLoaded && FsCoverGlowImage is not null)
+            if (_isFullScreen && _fullScreenLoaded && FsCoverGlowImage is not null)
                 FsCoverGlowImage.Source = _cachedBloomBitmap;
-            if (_miniPlayerLoaded && MiniCoverGlowImage is not null)
+            if (_isMiniPlayer && _miniPlayerLoaded && MiniCoverGlowImage is not null)
                 MiniCoverGlowImage.Source = _cachedBloomBitmap;
         }
     }
@@ -1343,6 +1613,14 @@ public sealed partial class MainWindow
 
     private void ApplyLyricsPersonalizationLive()
     {
+        bool centered = _personalization.LyricsAlignment == "center";
+        if (_lyricsStageLoaded && LyricsLinesPanel is not null)
+            LyricsLinesPanel.Padding = centered ? new Thickness(15, 40, 15, 220) : new Thickness(4, 40, 26, 220);
+        if (_fullScreenLoaded && FsLyricsLinesPanel is not null)
+            FsLyricsLinesPanel.Padding = centered ? new Thickness(22, 80, 22, 280) : new Thickness(8, 80, 36, 280);
+        if (_miniPlayerLoaded && MiniLyricsLinesPanel is not null)
+            MiniLyricsLinesPanel.Padding = centered ? new Thickness(8, 20, 8, 100) : new Thickness(2, 20, 12, 100);
+
         foreach (var row in _lyricControls)
             ApplyLyricRowPersonalization(row, "sidebar");
 
@@ -1358,7 +1636,8 @@ public sealed partial class MainWindow
         }
         else
         {
-            ApplyPlainLyricsPersonalization(LyricsLinesPanel, "sidebar");
+            if (_lyricsStageLoaded && LyricsLinesPanel is not null)
+                ApplyPlainLyricsPersonalization(LyricsLinesPanel, "sidebar");
             if (_fullScreenLoaded && FsLyricsLinesPanel is not null)
                 ApplyPlainLyricsPersonalization(FsLyricsLinesPanel, "fullscreen");
             if (_miniPlayerLoaded && MiniLyricsLinesPanel is not null)
@@ -1370,11 +1649,13 @@ public sealed partial class MainWindow
     {
         if (string.IsNullOrWhiteSpace(coverUrl))
         {
+            _ambientExtractGen++;
             _lastAmbientCoverUrl = null;
             _cachedCoverPixels = null;
             _cachedBloomBitmap = null;
             _cachedAmbientBitmap = null;
             _albumDominantColor = Color.FromArgb(255, 220, 76, 98);
+            ClearAllGlowImageSources();
             ApplyPersonalizationAmbientGlow();
             return;
         }
@@ -1425,23 +1706,39 @@ public sealed partial class MainWindow
                 var (r, g, b) = AlbumColorExtractor.ExtractDominantColor(pixels, w, h);
 
                 bool circular = _personalization.CoverStyle == "vinyl";
-                var bloomBgra = AlbumGlowGenerator.BuildCoverBloomBgra(pixels, w, h, 128, 66, 12, circular);
+                var bloomBgra = AlbumGlowGenerator.BuildCoverBloomBgra(
+                    pixels, w, h,
+                    AlbumGlowGenerator.DefaultBloomOutSize,
+                    AlbumGlowGenerator.DefaultBloomArtSize,
+                    AlbumGlowGenerator.DefaultBloomBlurRadius,
+                    circular);
                 var ambientBgra = AlbumGlowGenerator.BuildAmbientCanvasBgra(pixels, w, h, 96, 15);
 
                 DispatcherQueue.TryEnqueue(() =>
                 {
-                    if (gen != _ambientExtractGen) return;
+                    if (_isWindowClosed || gen != _ambientExtractGen) return;
                     _cachedCoverPixels = pixels;
                     _cachedCoverW = w;
                     _cachedCoverH = h;
                     _cachedBloomCircular = circular;
-                    _cachedBloomBitmap = CreateWriteableBitmapFromBgra(bloomBgra, 128, 128);
+                    _cachedBloomBitmap = CreateWriteableBitmapFromBgra(
+                        bloomBgra,
+                        AlbumGlowGenerator.DefaultBloomOutSize,
+                        AlbumGlowGenerator.DefaultBloomOutSize);
                     _cachedAmbientBitmap = CreateWriteableBitmapFromBgra(ambientBgra, 96, 96);
                     _albumDominantColor = Color.FromArgb(255, r, g, b);
                     ApplyPersonalizationAmbientGlow();
                 });
             }
-            catch { }
+            catch
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (_isWindowClosed || gen != _ambientExtractGen) return;
+                    ClearAllGlowImageSources();
+                    ApplyPersonalizationAmbientGlow();
+                });
+            }
         });
     }
 
@@ -1527,7 +1824,6 @@ public sealed partial class MainWindow
         }
 
         // 1. Dynamic Album Ambient
-        bool ambientSync = false;
         var ambientToggle = new ToggleSwitch
         {
             IsOn = _personalization.DynamicAlbumAmbient,
@@ -1538,7 +1834,6 @@ public sealed partial class MainWindow
         };
         ambientToggle.Toggled += (_, _) =>
         {
-            if (ambientSync) return;
             var next = _personalizationRaw with { DynamicAlbumAmbient = ambientToggle.IsOn };
             _ = ApplyOrPreviewPersonalizationAsync(next);
         };
@@ -1550,7 +1845,6 @@ public sealed partial class MainWindow
             compactSettings));
 
         // 2. OLED Pure Black Theme
-        bool oledSync = false;
         var oledToggle = new ToggleSwitch
         {
             IsOn = _personalization.ThemeMode == "oled",
@@ -1561,7 +1855,6 @@ public sealed partial class MainWindow
         };
         oledToggle.Toggled += (_, _) =>
         {
-            if (oledSync) return;
             var next = _personalizationRaw with { ThemeMode = oledToggle.IsOn ? "oled" : "default" };
             _ = ApplyOrPreviewPersonalizationAsync(next);
         };
@@ -1573,7 +1866,6 @@ public sealed partial class MainWindow
             compactSettings));
 
         // 3. Window Material (Mica / Mica Alt / Desktop Acrylic / Solid)
-        bool backdropSync = false;
         var backdropCombo = new ComboBox
         {
             MinWidth = 170,
@@ -1595,7 +1887,6 @@ public sealed partial class MainWindow
         backdropCombo.SelectedIndex = matIdx;
         backdropCombo.SelectionChanged += (_, _) =>
         {
-            if (backdropSync) return;
             if (backdropCombo.SelectedItem is ComboBoxItem item && item.Tag is string mat)
             {
                 if (mat == _personalization.BackdropMaterial) return;
@@ -1634,6 +1925,12 @@ public sealed partial class MainWindow
             }
         }
 
+        static SolidColorBrush ContrastIconBrush(Color c)
+        {
+            double luma = (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255.0;
+            return new SolidColorBrush(luma > 0.58 ? Color.FromArgb(255, 16, 16, 20) : Colors.White);
+        }
+
         foreach (var preset in AccentPalettes.All)
         {
             var targetPreset = preset;
@@ -1641,7 +1938,9 @@ public sealed partial class MainWindow
 
             Brush fillBrush = preset.Id == "system"
                 ? GetSystemAccentBrush()
-                : new SolidColorBrush(Color.FromArgb(255, preset.R, preset.G, preset.B));
+                : (preset.Id == "monochrome" && !isDarkSwatches)
+                    ? new SolidColorBrush(Color.FromArgb(255, 39, 39, 42))
+                    : new SolidColorBrush(Color.FromArgb(255, preset.R, preset.G, preset.B));
 
             var dot = new Border
             {
@@ -1656,11 +1955,12 @@ public sealed partial class MainWindow
             };
             if (preset.Id == "system")
             {
+                var sysColor = (fillBrush as SolidColorBrush)?.Color ?? Color.FromArgb(255, 0, 120, 212);
                 dot.Child = new FontIcon
                 {
                     Glyph = "\uE770",
                     FontSize = 10,
-                    Foreground = new SolidColorBrush(Colors.White),
+                    Foreground = ContrastIconBrush(sysColor),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -1701,6 +2001,16 @@ public sealed partial class MainWindow
             AccentPalettes.TryParseHex(_personalization.CustomAccentHex, out var cr, out var cg, out var cb);
             var initialCustomColor = Color.FromArgb(255, cr, cg, cb);
 
+            var customIcon = new FontIcon
+            {
+                Glyph = "\uE790",
+                FontSize = 10,
+                Foreground = isCustomSelected
+                    ? ContrastIconBrush(initialCustomColor)
+                    : new SolidColorBrush(Colors.White),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
             var customDot = new Border
             {
                 Width = 22,
@@ -1724,14 +2034,7 @@ public sealed partial class MainWindow
                     ? Color.FromArgb(90, 255, 255, 255)
                     : Color.FromArgb(56, 0, 0, 0)),
                 BorderThickness = new Thickness(1),
-                Child = new FontIcon
-                {
-                    Glyph = "\uE790",
-                    FontSize = 10,
-                    Foreground = new SolidColorBrush(Colors.White),
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                }
+                Child = customIcon
             };
             customDotRef = customDot;
 
@@ -1781,6 +2084,10 @@ public sealed partial class MainWindow
             flyoutContent.Children.Add(applyColorBtn);
 
             var pickerFlyout = new Flyout { Content = flyoutContent };
+            pickerFlyout.Opening += (_, _) =>
+            {
+                flyoutContent.RequestedTheme = EffectiveElementTheme;
+            };
             applyColorBtn.Click += (_, _) =>
             {
                 var c = colorPicker.Color;
@@ -1789,8 +2096,10 @@ public sealed partial class MainWindow
                 var next = _personalizationRaw with { AccentPreset = "custom", CustomAccentHex = hex };
                 if (_supporterStore.IsSupporter)
                 {
+                    var chosen = Color.FromArgb(255, c.R, c.G, c.B);
                     if (customDotRef is not null)
-                        customDotRef.Background = new SolidColorBrush(Color.FromArgb(255, c.R, c.G, c.B));
+                        customDotRef.Background = new SolidColorBrush(chosen);
+                    customIcon.Foreground = ContrastIconBrush(chosen);
                     UpdateSwatchSelectionRings("custom");
                 }
                 _ = ApplyOrPreviewPersonalizationAsync(next, refreshSettingsAfter: false);
@@ -1806,7 +2115,6 @@ public sealed partial class MainWindow
             stacked: compactSettings || _windowWidth < 920));
 
         // 5. Lyrics Typography & Real GPU Blur Depth Focus
-        bool lyricsSync = false;
         var lyricsControls = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -1822,7 +2130,6 @@ public sealed partial class MainWindow
         alignCombo.SelectedIndex = alignIdx;
         alignCombo.SelectionChanged += (_, _) =>
         {
-            if (lyricsSync) return;
             if (alignCombo.SelectedItem is ComboBoxItem ci && ci.Tag is string a && a != _personalization.LyricsAlignment)
             {
                 var next = _personalizationRaw with { LyricsAlignment = a };
@@ -1838,7 +2145,6 @@ public sealed partial class MainWindow
         sizeCombo.SelectedIndex = sizeIdx;
         sizeCombo.SelectionChanged += (_, _) =>
         {
-            if (lyricsSync) return;
             if (sizeCombo.SelectedItem is ComboBoxItem ci && ci.Tag is string sz && sz != _personalization.LyricsSize)
             {
                 var next = _personalizationRaw with { LyricsSize = sz };
@@ -1871,7 +2177,6 @@ public sealed partial class MainWindow
             stacked: compactSettings || _windowWidth < 1040));
 
         // 6. Cover Art Style (Rounded / Vinyl + True Gaussian Album Glow)
-        bool coverSync = false;
         var coverControls = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -1887,7 +2192,6 @@ public sealed partial class MainWindow
         coverStyleCombo.SelectedIndex = coverIdx;
         coverStyleCombo.SelectionChanged += (_, _) =>
         {
-            if (coverSync) return;
             if (coverStyleCombo.SelectedItem is ComboBoxItem ci && ci.Tag is string cs && cs != _personalization.CoverStyle)
             {
                 var next = _personalizationRaw with { CoverStyle = cs };
@@ -2030,7 +2334,7 @@ public sealed partial class MainWindow
             uint dpi = _mainHwnd != IntPtr.Zero ? GetDpiForWindow(_mainHwnd) : 96;
             double scale = dpi > 0 ? dpi / 96.0 : 1.0;
             int mw = (int)Math.Round(700 * scale);
-            int mh = (int)Math.Round(490 * scale);
+            int mh = (int)Math.Round(524 * scale);
 
             var pPos = AppWindow.Position;
             var pSz = AppWindow.Size;
@@ -2079,8 +2383,8 @@ public sealed partial class MainWindow
                 {
                     Center = new Windows.Foundation.Point(0.5, 0.5),
                     GradientOrigin = new Windows.Foundation.Point(0.5, 0.5),
-                    RadiusX = 0.52,
-                    RadiusY = 0.52,
+                    RadiusX = 0.49,
+                    RadiusY = 0.49,
                     GradientStops =
                     {
                         new GradientStop { Color = Color.FromArgb(140, 255, 86, 94), Offset = 0.0 },
@@ -2320,7 +2624,8 @@ public sealed partial class MainWindow
             var modalRoot = new Grid
             {
                 RequestedTheme = isLightModal ? ElementTheme.Light : ElementTheme.Dark,
-                FlowDirection = L10n.IsRtl() ? FlowDirection.RightToLeft : FlowDirection.LeftToRight
+                FlowDirection = L10n.IsRtl() ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+                Background = isOledModal ? new SolidColorBrush(Color.FromArgb(220, 0, 0, 0)) : null
             };
             modalRoot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
             modalRoot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -2330,10 +2635,18 @@ public sealed partial class MainWindow
             Grid.SetRow(dragArea, 0);
             modalRoot.Children.Add(dragArea);
 
-            var bodyPad = new Grid { Padding = new Thickness(24, 4, 24, 14) };
-            bodyPad.Children.Add(twoCol);
-            Grid.SetRow(bodyPad, 1);
-            modalRoot.Children.Add(bodyPad);
+            var bodyScroll = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = new Grid
+                {
+                    Padding = new Thickness(24, 4, 24, 14),
+                    Children = { twoCol }
+                }
+            };
+            Grid.SetRow(bodyScroll, 1);
+            modalRoot.Children.Add(bodyScroll);
 
             var footerBar = new Border
             {

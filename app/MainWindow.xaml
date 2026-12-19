@@ -238,7 +238,7 @@
         </Grid>
 
         <!-- ==================== LEFT SIDEBAR BAR (Resizable Windows 11 Rail) ==================== -->
-        <Grid x:Name="LeftSidebarGrid" Grid.Row="1" Grid.Column="0" Canvas.ZIndex="10" Background="Transparent" Padding="14,0,8,14">
+        <Grid x:Name="LeftSidebarGrid" Grid.Row="1" Grid.Column="0" Canvas.ZIndex="2" Background="Transparent" Padding="14,0,8,14">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
@@ -268,9 +268,10 @@
                         </Grid.RenderTransform>
                         <!-- True multi-color Gaussian-blurred bloom radiating behind album art (zero box edge!) -->
                         <Image x:Name="CoverGlowImage"
-                               Margin="-64"
+                               Margin="-96"
                                Stretch="Fill"
                                IsHitTestVisible="False"
+                               Visibility="Collapsed"
                                Opacity="0" />
                         <Border x:Name="CoverBorder"
                                 Width="280"
@@ -346,11 +347,12 @@
                         </local:FlowWrapPanel>
 
                         <!-- Quick Song Actions: Like + Add to Playlist + Start Radio + Share + Sleep Timer + Mini Player + Full Screen -->
-                        <StackPanel x:Name="PlayerQuickActionsRow"
-                                    Orientation="Horizontal"
-                                    HorizontalAlignment="Center"
-                                    Spacing="3"
-                                    Margin="0,4,0,0">
+                        <local:FlowWrapPanel x:Name="PlayerQuickActionsRow"
+                                             CenterLines="True"
+                                             HorizontalAlignment="Center"
+                                             HorizontalSpacing="3"
+                                             VerticalSpacing="2"
+                                             Margin="0,4,0,0">
                             <Button x:Name="LikeButton"
                                     Width="34" Height="34"
                                     Padding="0"
@@ -439,13 +441,13 @@
                                           FontSize="15"
                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </Button>
-                        </StackPanel>
+                        </local:FlowWrapPanel>
                     </StackPanel>
                 </StackPanel>
             </Grid>
 
-            <!-- STAGE 2: Huge Cinematic Smooth Animated Synced Lyrics -->
-            <Grid x:Name="LyricsStage" Grid.Row="0" Background="Transparent" Visibility="Collapsed" RowSpacing="10" Padding="4,4">
+            <!-- STAGE 2: Huge Cinematic Smooth Animated Synced Lyrics (lazy-loaded on demand!) -->
+            <Grid x:Name="LyricsStage" x:Load="False" Grid.Row="0" Background="Transparent" Visibility="Collapsed" RowSpacing="10" Padding="4,4">
                 <Grid.RenderTransform>
                     <CompositeTransform x:Name="LyricsStageTransform" />
                 </Grid.RenderTransform>
@@ -515,8 +517,8 @@
                 </Grid>
             </Grid>
 
-            <!-- STAGE 3: Up Next Queue (Modern ScrollView + Zero-Overlap Opaque Cards + Drag-and-Drop Reorder!) -->
-            <Grid x:Name="QueueStage" Grid.Row="0" Background="Transparent" Visibility="Collapsed" RowSpacing="8" Padding="2,4">
+            <!-- STAGE 3: Up Next Queue (lazy-loaded on demand! Modern ScrollView + Zero-Overlap Opaque Cards + Drag-and-Drop Reorder!) -->
+            <Grid x:Name="QueueStage" x:Load="False" Grid.Row="0" Background="Transparent" Visibility="Collapsed" RowSpacing="8" Padding="2,4">
                 <Grid.RenderTransform>
                     <CompositeTransform x:Name="QueueStageTransform" />
                 </Grid.RenderTransform>
@@ -548,8 +550,9 @@
                                 VerticalAlignment="Center"
                                 Margin="0,4,0,10" />
 
-            <!-- Error InfoBar (only visible on actual error) -->
+            <!-- Error InfoBar (lazy-loaded only on actual error) -->
             <InfoBar x:Name="PlaybackErrorBar"
+                     x:Load="False"
                      Grid.Row="2"
                      IsOpen="False"
                      Severity="Error"
@@ -696,7 +699,7 @@
         </Grid>
 
         <!-- ==================== RIGHT MAIN WORKSPACE ==================== -->
-        <Grid x:Name="RightWorkspaceGrid" Grid.Row="1" Grid.Column="2" Canvas.ZIndex="1">
+        <Grid x:Name="RightWorkspaceGrid" Grid.Row="1" Grid.Column="2" Canvas.ZIndex="5">
             <!-- Elevated Windows 11 Content Surface (matches Windows 11 Settings over Mica Base) -->
             <Border x:Name="MainContentBorder"
                     Background="{ThemeResource LayerFillColorDefaultBrush}"
@@ -705,8 +708,9 @@
                     CornerRadius="8,0,0,0"
                     Padding="0">
                 <Grid>
-                    <!-- Frameless Edge-to-Edge GPU Alpha-Masked Artist Hero Backdrop (true Alpha=0 bottom dissolve!) -->
+                    <!-- Frameless Edge-to-Edge GPU Alpha-Masked Artist Hero Backdrop (lazy-loaded on Artist page!) -->
                     <Grid x:Name="ArtistHeroBackdropLayer"
+                          x:Load="False"
                           Height="460"
                           VerticalAlignment="Top"
                           HorizontalAlignment="Stretch"
@@ -770,9 +774,10 @@
                         </Border>
                     </Grid>
 
-                    <!-- Secondary Sub-Tabs (flush-left aligned with PageHeaderTitle + right-aligned New Playlist action) -->
+                    <!-- Secondary Sub-Tabs (lazy-loaded on first Search / Library visit!) -->
                     <Grid Grid.Row="1">
                         <local:FluentTabBar x:Name="SearchFilterBar"
+                                            x:Load="False"
                                             Visibility="Collapsed"
                                             Margin="-11,0,0,0">
                             <local:FluentTabBar.RenderTransform>
@@ -781,6 +786,7 @@
                         </local:FluentTabBar>
 
                         <local:FluentTabBar x:Name="LibrarySubBar"
+                                            x:Load="False"
                                             Visibility="Collapsed"
                                             Margin="-11,0,0,0">
                             <local:FluentTabBar.RenderTransform>
@@ -789,6 +795,7 @@
                         </local:FluentTabBar>
 
                         <StackPanel x:Name="LibraryActionsPanel"
+                                    x:Load="False"
                                     Visibility="Collapsed"
                                     Orientation="Horizontal"
                                     Spacing="8"
@@ -819,7 +826,7 @@
                                     Style="{StaticResource AccentButtonStyle}"
                                     Click="LibraryNewPlaylistButton_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                    <FontIcon Glyph="&#xE710;" FontSize="12" />
+                                    <FontIcon x:Name="LibraryNewPlaylistIcon" Glyph="&#xE710;" FontSize="12" />
                                     <TextBlock x:Name="LibraryNewPlaylistLabel"
                                                Text="New playlist"
                                                Style="{StaticResource CaptionTextBlockStyle}"
@@ -840,13 +847,15 @@
                                       VerticalAlignment="Center" />
 
                         <InfoBar x:Name="ContentErrorBar"
+                                 x:Load="False"
                                  IsOpen="False"
                                  Severity="Error"
                                  VerticalAlignment="Top"
                                  Canvas.ZIndex="10" />
 
-                        <!-- Floating Rounded Dark Acrylic Animated Notification Toast -->
+                        <!-- Floating Rounded Dark Acrylic Animated Notification Toast (lazy-loaded on first toast!) -->
                         <Border x:Name="ToastHost"
+                                x:Load="False"
                                 Visibility="Collapsed"
                                 Opacity="0"
                                 VerticalAlignment="Bottom"
@@ -937,8 +946,9 @@
                         </Grid>
                     </Grid>
 
-                    <!-- Compact Mode (< 700px) Native Windows 11 Mini-Player Bar -->
+                    <!-- Compact Mode (< 700px) Native Windows 11 Mini-Player Bar (lazy-loaded in compact mode!) -->
                     <Border x:Name="CompactPlayerBar"
+                            x:Load="False"
                             Grid.Row="3"
                             Visibility="Collapsed"
                             Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
@@ -1071,7 +1081,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- Row 0: Clean Mode Switcher (Player / Lyrics / Queue) + Like & Return to Full Window -->
-                <Grid Grid.Row="0" ColumnSpacing="6">
+                <Grid Grid.Row="0" Canvas.ZIndex="2" ColumnSpacing="6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -1157,7 +1167,7 @@
                 </Grid>
 
                 <!-- Row 1: Unified Simple Content Area (same fixed frame across Player / Lyrics / Queue!) -->
-                <Grid Grid.Row="1">
+                <Grid Grid.Row="1" Canvas.ZIndex="1">
                     <!-- STAGE A: Simple Centered Now Playing View -->
                     <Grid x:Name="MiniPlayerStage" VerticalAlignment="Center" HorizontalAlignment="Stretch">
                         <Grid x:Name="MiniPlayerVerticalLayout"
@@ -1178,9 +1188,9 @@
                                         Width="148" Height="148"
                                         IsHitTestVisible="False">
                                     <Image x:Name="MiniCoverGlowImage"
-                                           Canvas.Left="-26"
-                                           Canvas.Top="-26"
-                                           Width="200" Height="200"
+                                           Canvas.Left="-51"
+                                           Canvas.Top="-51"
+                                           Width="250" Height="250"
                                            Stretch="Fill"
                                            IsHitTestVisible="False"
                                            Visibility="Collapsed"
@@ -1226,6 +1236,7 @@
 
                             <StackPanel x:Name="MiniTrackMetaPanel"
                                         Grid.Row="1"
+                                        Canvas.ZIndex="1"
                                         Spacing="2"
                                         HorizontalAlignment="Stretch"
                                         Padding="8,0">
@@ -1329,7 +1340,7 @@
                 </Grid>
 
                 <!-- Row 2: Persistent Clean Seek Bar + Transport Controls (identical across all 3 views!) -->
-                <StackPanel Grid.Row="2" Spacing="4">
+                <StackPanel Grid.Row="2" Canvas.ZIndex="2" Spacing="4">
                     <Grid RowSpacing="0">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -1431,7 +1442,7 @@
                 </Grid.Background>
             </Grid>
 
-            <Grid Padding="36,24,36,28" RowSpacing="20">
+            <Grid x:Name="FsContentRoot" Padding="36,24,36,28" RowSpacing="20">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -1439,7 +1450,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- Top Bar: Brand + Lyrics Toggle + Queue Toggle + Exit Full Screen -->
-                <Grid Grid.Row="0">
+                <Grid Grid.Row="0" Canvas.ZIndex="2">
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <Image Source="ms-appx:///Assets/Store/Square44x44Logo.png"
                                Width="20" Height="20"
@@ -1511,14 +1522,15 @@
                 </Grid>
 
                 <!-- Center Stage: Cover + Metadata on Left, Optional Lyrics or Queue Panel on Right -->
-                <Grid Grid.Row="1" ColumnSpacing="48">
+                <Grid Grid.Row="1" Canvas.ZIndex="1" ColumnSpacing="48">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition x:Name="FsSidePanelColumn" Width="0" />
                     </Grid.ColumnDefinitions>
 
                     <!-- Left/Center Cover & Track Details -->
-                    <StackPanel Grid.Column="0"
+                    <StackPanel x:Name="FsCoverMetaStack"
+                                Grid.Column="0"
                                 VerticalAlignment="Center"
                                 HorizontalAlignment="Center"
                                 Spacing="20"
@@ -1531,9 +1543,9 @@
                                     Width="480" Height="480"
                                     IsHitTestVisible="False">
                                 <Image x:Name="FsCoverGlowImage"
-                                       Canvas.Left="-76"
-                                       Canvas.Top="-76"
-                                       Width="632" Height="632"
+                                       Canvas.Left="-164"
+                                       Canvas.Top="-164"
+                                       Width="808" Height="808"
                                        Stretch="Fill"
                                        IsHitTestVisible="False"
                                        Visibility="Collapsed"
@@ -1700,7 +1712,7 @@
                 </Grid>
 
                 <!-- Bottom Transport Bar -->
-                <Grid Grid.Row="2" MaxWidth="920" HorizontalAlignment="Stretch" RowSpacing="8">
+                <Grid Grid.Row="2" Canvas.ZIndex="2" MaxWidth="920" HorizontalAlignment="Stretch" RowSpacing="8">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />

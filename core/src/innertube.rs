@@ -1,4 +1,4 @@
-use crate::auth::{compute_authorization_header, compute_sapisidhash};
+use crate::auth::compute_authorization_header;
 use crate::models::{
     AccountSession, ArtistDetail, ArtistRef, AudioStreamCandidate, CollectionDetail, ExploreData,
     LibraryData, LyricsState, MediaItem, MoodChip, SearchFilter, Shelf, Track, parse_duration_text,
@@ -120,6 +120,21 @@ fn web_remix_context_for(lang: &str, visitor_data: Option<&str>, signed_in: bool
     json!({ "client": client })
 }
 
+fn seed_visitor_data_from_response(data: &Value) {
+    if let Some(vd) = data
+        .pointer("/responseContext/visitorData")
+        .and_then(|v| v.as_str())
+    {
+        if !vd.is_empty() {
+            if let Ok(mut guard) = CACHED_VISITOR_DATA.lock() {
+                if guard.is_none() {
+                    *guard = Some(vd.to_string());
+                }
+            }
+        }
+    }
+}
+
 async fn refresh_visitor_data(client: &Client) -> String {
     if let Ok(mut guard) = CACHED_VISITOR_DATA.lock() {
         *guard = None;
@@ -239,7 +254,7 @@ async fn search_single_request(
     session: Option<&AccountSession>,
 ) -> Result<Vec<(u8, Track)>, String> {
     let mut body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, session.is_some()),
         "query": query,
     });
     if let Some(params) = params_override.or_else(|| filter.innertube_params()) {
@@ -264,6 +279,7 @@ async fn search_single_request(
         .json()
         .await
         .map_err(|e| format!("Failed to read search response: {e}"))?;
+    seed_visitor_data_from_response(&json);
 
     let mut ranked_tracks: Vec<(u8, Track)> = Vec::new();
     let mut seen_ids = HashSet::new();
@@ -427,29 +443,35 @@ pub async fn search(
             search_single_request(client, query, filter, None, lang, session),
         );
 
-        let mut merged = Vec::new();
+        let mut merged_ranked: Vec<(u8, Track)> = Vec::new();
         let mut seen = HashSet::new();
+        let normalize_pl_key = |t: &Track| -> String {
+            let raw = t.browse_id.as_deref().unwrap_or(&t.video_id);
+            raw.strip_prefix("VL").unwrap_or(raw).to_string()
+        };
         if let Ok(featured) = featured_res {
-            for (_, t) in featured {
-                let key = t.browse_id.clone().unwrap_or_else(|| t.video_id.clone());
+            for (tier, t) in featured {
+                let key = normalize_pl_key(&t);
                 if !key.is_empty() && seen.insert(key) {
-                    merged.push(t);
+                    merged_ranked.push((tier, t));
                 }
             }
         }
         match community_res {
             Ok(community) => {
-                for (_, t) in community {
-                    let key = t.browse_id.clone().unwrap_or_else(|| t.video_id.clone());
+                for (tier, t) in community {
+                    let key = normalize_pl_key(&t);
                     if !key.is_empty() && seen.insert(key) {
-                        merged.push(t);
+                        // Place community playlists after official featured playlists within priority ordering
+                        merged_ranked.push((tier.saturating_add(10), t));
                     }
                 }
             }
-            Err(e) if merged.is_empty() => return Err(e),
+            Err(e) if merged_ranked.is_empty() => return Err(e),
             Err(_) => {}
         }
-        return Ok(merged);
+        merged_ranked.sort_by_key(|(tier, _)| *tier);
+        return Ok(merged_ranked.into_iter().map(|(_, t)| t).collect());
     }
 
     let mut ranked = search_single_request(client, query, filter, None, lang, session).await?;
@@ -570,6 +592,7 @@ pub async fn get_home(
         .json()
         .await
         .map_err(|e| format!("Failed to read Home response: {e}"))?;
+    seed_visitor_data_from_response(&data);
 
     let vd = data
         .pointer("/responseContext/visitorData")
@@ -627,11 +650,11 @@ pub async fn get_explore(
     session: Option<&AccountSession>,
 ) -> Result<ExploreData, String> {
     let body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, session.is_some()),
         "browseId": "FEmusic_explore",
     });
 
-    let resp = apply_web_remix_headers(
+    let mut resp = apply_web_remix_headers(
         client.post("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"),
         session,
         None,
@@ -641,6 +664,22 @@ pub async fn get_explore(
     .await
     .map_err(|e| format!("Failed to load Explore: {e}"))?;
 
+    // Retry once on transient YouTube Music 503/502 backend hiccups
+    if resp.status().as_u16() == 503 || resp.status().as_u16() == 502 {
+        tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+        if let Ok(retry_resp) = apply_web_remix_headers(
+            client.post("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"),
+            session,
+            None,
+        )
+        .json(&body)
+        .send()
+        .await
+        {
+            resp = retry_resp;
+        }
+    }
+
     if !resp.status().is_success() {
         return Err(format!("Explore returned HTTP {}", resp.status()));
     }
@@ -649,51 +688,79 @@ pub async fn get_explore(
         .json()
         .await
         .map_err(|e| format!("Failed to parse Explore response: {e}"))?;
+    seed_visitor_data_from_response(&data);
 
     let mut moods = Vec::new();
     let mut shelves = Vec::new();
     extract_shelves_and_moods(&data, &mut shelves, &mut moods);
 
-    // Fetch moods & genres page so Explore always has rich Moods & Genres chips
-    if moods.len() < 8 {
-        let mg_body = json!({
-            "context": web_remix_context(lang, None),
-            "browseId": "FEmusic_moods_and_genres",
-        });
-        if let Ok(mg_resp) = apply_web_remix_headers(
-            client.post("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"),
-            session,
-            None,
-        )
-        .json(&mg_body)
-        .send()
-        .await
-        {
-            if let Ok(mg_data) = mg_resp.json::<Value>().await {
-                let mut extra = Vec::new();
-                extract_shelves_and_moods(&mg_data, &mut extra, &mut moods);
-            }
-        }
-    }
+    let need_moods = moods.len() < 8;
+    let need_charts = shelves.len() < 4;
 
-    // Also fetch Charts if Explore didn't include charts
-    if shelves.len() < 4 {
-        let ch_body = json!({
-            "context": web_remix_context(lang, None),
-            "browseId": "FEmusic_charts",
-        });
-        if let Ok(ch_resp) = apply_web_remix_headers(
-            client.post("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"),
-            session,
-            None,
-        )
-        .json(&ch_body)
-        .send()
-        .await
-        {
-            if let Ok(ch_data) = ch_resp.json::<Value>().await {
-                let mut dummy_moods = Vec::new();
-                extract_shelves_and_moods(&ch_data, &mut shelves, &mut dummy_moods);
+    if need_moods || need_charts {
+        let mg_fut = async {
+            if !need_moods {
+                return None;
+            }
+            let mg_body = json!({
+                "context": web_remix_context_for(lang, None, session.is_some()),
+                "browseId": "FEmusic_moods_and_genres",
+            });
+            let resp = apply_web_remix_headers(
+                client.post("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"),
+                session,
+                None,
+            )
+            .json(&mg_body)
+            .send()
+            .await
+            .ok()?;
+            if !resp.status().is_success() {
+                return None;
+            }
+            resp.json::<Value>().await.ok()
+        };
+
+        let ch_fut = async {
+            if !need_charts {
+                return None;
+            }
+            let ch_body = json!({
+                "context": web_remix_context_for(lang, None, session.is_some()),
+                "browseId": "FEmusic_charts",
+            });
+            let resp = apply_web_remix_headers(
+                client.post("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"),
+                session,
+                None,
+            )
+            .json(&ch_body)
+            .send()
+            .await
+            .ok()?;
+            if !resp.status().is_success() {
+                return None;
+            }
+            resp.json::<Value>().await.ok()
+        };
+
+        let (mg_opt, ch_opt) = tokio::join!(mg_fut, ch_fut);
+        if let Some(mg_data) = mg_opt {
+            let mut extra = Vec::new();
+            extract_shelves_and_moods(&mg_data, &mut extra, &mut moods);
+        }
+        if let Some(ch_data) = ch_opt {
+            let mut existing_titles: HashSet<String> = shelves
+                .iter()
+                .map(|s| s.title.trim().to_lowercase())
+                .collect();
+            let mut chart_shelves = Vec::new();
+            let mut dummy_moods = Vec::new();
+            extract_shelves_and_moods(&ch_data, &mut chart_shelves, &mut dummy_moods);
+            for s in chart_shelves {
+                if existing_titles.insert(s.title.trim().to_lowercase()) {
+                    shelves.push(s);
+                }
             }
         }
     }
@@ -752,7 +819,7 @@ async fn browse_media_items(
     session: Option<&AccountSession>,
 ) -> Result<Vec<MediaItem>, String> {
     let body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, session.is_some()),
         "browseId": browse_id,
     });
     let resp = apply_web_remix_headers(
@@ -783,14 +850,23 @@ pub async fn get_collection(
     lang: &str,
     session: Option<&AccountSession>,
 ) -> Result<CollectionDetail, String> {
-    let normalized_id = if browse_id.starts_with("PL") || browse_id.starts_with("RDCLAK") || browse_id == "LM" {
-        format!("VL{browse_id}")
+    let trimmed_bid = browse_id.trim();
+    let normalized_id = if trimmed_bid.starts_with("PL")
+        || trimmed_bid.starts_with("RDCLAK")
+        || trimmed_bid.starts_with("OLAK")
+        || trimmed_bid.starts_with("RDAMVM")
+        || trimmed_bid.starts_with("RDTMAK")
+        || trimmed_bid.starts_with("UU")
+        || trimmed_bid.starts_with("LL")
+        || trimmed_bid == "LM"
+    {
+        format!("VL{trimmed_bid}")
     } else {
-        browse_id.to_string()
+        trimmed_bid.to_string()
     };
 
     let body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, session.is_some()),
         "browseId": normalized_id,
     });
 
@@ -861,7 +937,7 @@ pub async fn get_collection(
             header_artist_browse_id.as_deref(),
             album_bid_opt,
         );
-        None
+        find_object_by_key(&data, "musicShelfRenderer").and_then(find_continuation)
     };
 
     // Load up to 2 continuation pages so large playlists (100+ tracks) show cleanly
@@ -876,7 +952,7 @@ pub async fn get_collection(
         let url = format!(
             "https://music.youtube.com/youtubei/v1/browse?ctoken={enc}&continuation={enc}&type=next&prettyPrint=false"
         );
-        let cont_body = json!({ "context": web_remix_context(lang, Some(&vd)) });
+        let cont_body = json!({ "context": web_remix_context_for(lang, Some(&vd), session.is_some()) });
         let Ok(cresp) = apply_web_remix_headers(client.post(&url), session, Some(&vd))
             .json(&cont_body)
             .send()
@@ -890,7 +966,9 @@ pub async fn get_collection(
         let Ok(cdata) = cresp.json::<Value>().await else {
             break;
         };
-        let cont_scope = find_object_by_key(&cdata, "musicPlaylistShelfContinuation").unwrap_or(&cdata);
+        let cont_scope = find_object_by_key(&cdata, "musicPlaylistShelfContinuation")
+            .or_else(|| find_object_by_key(&cdata, "musicShelfContinuation"))
+            .unwrap_or(&cdata);
         collect_tracks_recursive(
             cont_scope,
             &mut tracks,
@@ -912,8 +990,7 @@ pub async fn get_collection(
         .strip_prefix("VL")
         .unwrap_or(&normalized_id)
         .to_string();
-    let raw_str = data.to_string();
-    let is_editable = is_collection_editable(&raw_str, &playlist_id, session.is_some());
+    let is_editable = is_collection_editable_value(&data, &playlist_id, session.is_some());
     let (audio_playlist_id, is_saved_to_library) = if is_album {
         extract_album_library_info(&data)
     } else {
@@ -961,7 +1038,9 @@ pub fn extract_album_library_info(data: &Value) -> (Option<String>, bool) {
                     );
                     if is_lib_toggle {
                         if let Some(t) = tb.get("isToggled").and_then(|v| v.as_bool()) {
-                            *is_saved = t;
+                            let default_is_saved =
+                                matches!(def_icon, "BOOKMARK" | "LIBRARY_SAVED");
+                            *is_saved = if default_is_saved { !t } else { t };
                         }
                         for ptr in [
                             "/defaultServiceEndpoint/likeEndpoint/target/playlistId",
@@ -1024,6 +1103,35 @@ pub fn is_collection_editable(raw_json: &str, playlist_id: &str, signed_in: bool
             || raw_json.contains("deletePlaylistEndpoint"))
 }
 
+fn is_collection_editable_value(data: &Value, playlist_id: &str, signed_in: bool) -> bool {
+    signed_in
+        && !playlist_id.is_empty()
+        && playlist_id != "LM"
+        && !playlist_id.starts_with("RDCLAK")
+        && !playlist_id.starts_with("MPREb")
+        && (find_object_by_key(data, "playlistEditorEndpoint").is_some()
+            || find_object_by_key(data, "deletePlaylistEndpoint").is_some())
+}
+
+async fn ensure_ytm_mutation_ok(resp: reqwest::Response, err_prefix: &str) -> Result<(), String> {
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(format!("{err_prefix} (HTTP {status})"));
+    }
+    let body = resp.text().await.unwrap_or_default();
+    if let Ok(v) = serde_json::from_str::<Value>(&body) {
+        if let Some(st) = v.get("status").and_then(|s| s.as_str()) {
+            if st == "STATUS_FAILED" {
+                return Err(format!("{err_prefix} ({st})"));
+            }
+        }
+        if let Some(err_msg) = v.pointer("/error/message").and_then(|s| s.as_str()) {
+            return Err(format!("{err_prefix}: {err_msg}"));
+        }
+    }
+    Ok(())
+}
+
 pub async fn create_playlist(
     client: &Client,
     title: &str,
@@ -1040,7 +1148,7 @@ pub async fn create_playlist(
     };
 
     let body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, true),
         "title": title,
         "description": description,
         "privacyStatus": privacy_status,
@@ -1103,10 +1211,7 @@ pub async fn add_to_playlist(
     .await
     .map_err(|e| format!("Failed to add song to playlist: {e}"))?;
 
-    if !resp.status().is_success() {
-        return Err(format!("Failed to add song to playlist (HTTP {})", resp.status()));
-    }
-    Ok(())
+    ensure_ytm_mutation_ok(resp, "Failed to add song to playlist").await
 }
 
 /// Likes or unlikes a song on YouTube Music (`/youtubei/v1/like/like` or `/youtubei/v1/like/removelike`).
@@ -1125,7 +1230,7 @@ pub async fn rate_song(
     };
 
     let body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, true),
         "target": {
             "videoId": video_id
         }
@@ -1137,10 +1242,7 @@ pub async fn rate_song(
         .await
         .map_err(|e| format!("Failed to update song rating: {e}"))?;
 
-    if !resp.status().is_success() {
-        return Err(format!("Failed to update song rating (HTTP {})", resp.status()));
-    }
-    Ok(())
+    ensure_ytm_mutation_ok(resp, "Failed to update song rating").await
 }
 
 /// Saves or removes an album/playlist in the user's YouTube Music library (`/youtubei/v1/like/like` or `/like/removelike`).
@@ -1163,7 +1265,7 @@ pub async fn rate_playlist(
     };
 
     let body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, true),
         "target": {
             "playlistId": clean_pid
         }
@@ -1175,10 +1277,7 @@ pub async fn rate_playlist(
         .await
         .map_err(|e| format!("Failed to update album library state: {e}"))?;
 
-    if !resp.status().is_success() {
-        return Err(format!("Failed to update album library state (HTTP {})", resp.status()));
-    }
-    Ok(())
+    ensure_ytm_mutation_ok(resp, "Failed to update album library state").await
 }
 
 pub async fn remove_from_playlist(
@@ -1261,7 +1360,7 @@ pub async fn edit_playlist_metadata(
     let clean_pid = playlist_id.strip_prefix("VL").unwrap_or(playlist_id);
 
     let body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, true),
         "playlistId": clean_pid,
         "actions": [
             { "action": "ACTION_SET_PLAYLIST_NAME", "playlistName": title },
@@ -1279,10 +1378,7 @@ pub async fn edit_playlist_metadata(
     .await
     .map_err(|e| format!("Failed to update playlist: {e}"))?;
 
-    if !resp.status().is_success() {
-        return Err(format!("Failed to update playlist (HTTP {})", resp.status()));
-    }
-    Ok(())
+    ensure_ytm_mutation_ok(resp, "Failed to update playlist").await
 }
 
 /// Uploads a custom playlist cover photo to YouTube Music and attaches it via `ACTION_SET_CUSTOM_THUMBNAIL`.
@@ -1296,13 +1392,28 @@ pub async fn set_playlist_thumbnail(
     let sess = session.ok_or("Sign in required to change playlist cover")?;
     let clean_pid = playlist_id.strip_prefix("VL").unwrap_or(playlist_id);
 
-    let bytes = std::fs::read(image_path).map_err(|e| format!("Failed to read image file: {e}"))?;
-    if bytes.is_empty() {
-        return Err("Selected image file is empty".into());
-    }
-    if bytes.len() > 10 * 1024 * 1024 {
-        return Err("Image must be smaller than 10 MB".into());
-    }
+    let path_owned = image_path.to_string();
+    let bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
+        let meta = std::fs::metadata(&path_owned)
+            .map_err(|e| format!("Failed to read image file: {e}"))?;
+        if meta.len() == 0 {
+            return Err("Selected image file is empty".into());
+        }
+        if meta.len() > 10 * 1024 * 1024 {
+            return Err("Image must be smaller than 10 MB".into());
+        }
+        let data = std::fs::read(&path_owned)
+            .map_err(|e| format!("Failed to read image file: {e}"))?;
+        if data.is_empty() {
+            return Err("Selected image file is empty".into());
+        }
+        if data.len() > 10 * 1024 * 1024 {
+            return Err("Image must be smaller than 10 MB".into());
+        }
+        Ok(data)
+    })
+    .await
+    .map_err(|e| format!("Failed to read image file: {e}"))??;
 
     let lower = image_path.to_lowercase();
     let mime = if lower.ends_with(".png") {
@@ -1441,7 +1552,7 @@ pub async fn delete_playlist(
     let clean_pid = playlist_id.strip_prefix("VL").unwrap_or(playlist_id);
 
     let body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, true),
         "playlistId": clean_pid,
     });
 
@@ -1455,10 +1566,7 @@ pub async fn delete_playlist(
     .await
     .map_err(|e| format!("Failed to delete playlist: {e}"))?;
 
-    if !resp.status().is_success() {
-        return Err(format!("Failed to delete playlist (HTTP {})", resp.status()));
-    }
-    Ok(())
+    ensure_ytm_mutation_ok(resp, "Failed to delete playlist").await
 }
 
 pub async fn browse_shelves(
@@ -1469,7 +1577,7 @@ pub async fn browse_shelves(
     session: Option<&AccountSession>,
 ) -> Result<Vec<Shelf>, String> {
     let mut body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, session.is_some()),
         "browseId": browse_id,
     });
     if let Some(p) = params {
@@ -1512,10 +1620,11 @@ pub async fn get_artist(
     lang: &str,
     session: Option<&AccountSession>,
 ) -> Result<ArtistDetail, String> {
-    let resolved_id = if !browse_id.trim().is_empty()
-        && (browse_id.starts_with("UC") || browse_id.starts_with("MPAD") || browse_id.starts_with("FEmusic"))
+    let trimmed = browse_id.trim();
+    let resolved_id = if !trimmed.is_empty()
+        && (trimmed.starts_with("UC") || trimmed.starts_with("MPAD") || trimmed.starts_with("FEmusic"))
     {
-        browse_id.trim().to_string()
+        trimmed.to_string()
     } else {
         find_artist_browse_id(client, fallback_name, lang, session)
             .await
@@ -1523,7 +1632,7 @@ pub async fn get_artist(
     };
 
     let body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, session.is_some()),
         "browseId": resolved_id,
     });
 
@@ -1639,7 +1748,7 @@ async fn find_artist_browse_id(
     session: Option<&AccountSession>,
 ) -> Option<String> {
     let query = artist_name
-        .split(&[',', '&', '•'][..])
+        .split([',', '&', '•'])
         .next()
         .unwrap_or(artist_name)
         .trim();
@@ -1648,7 +1757,7 @@ async fn find_artist_browse_id(
     }
 
     let body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, session.is_some()),
         "query": query,
         "params": "EgWKAQIgAWoKEAkQBRAKEAMQBA%3D%3D"
     });
@@ -1685,7 +1794,7 @@ pub async fn resolve_album_browse_id(
     // 1. Query `/next` for the exact videoId: YouTube Music embeds the album browseEndpoint on the active item!
     if !video_id.trim().is_empty() {
         let body = json!({
-            "context": web_remix_context(lang, None),
+            "context": web_remix_context_for(lang, None, session.is_some()),
             "videoId": video_id,
             "isAudioOnly": true,
         });
@@ -1747,43 +1856,48 @@ pub async fn get_audio_candidates(
     let mut candidates = Vec::new();
     let mut last_status: Option<(String, String)> = None;
 
-    // 1. If signed in and user wants High/Max quality, try authenticated VISIONOS first so Premium accounts
-    //    can unlock 256 kbps AAC (itag 141) natively inside Rust (0 WebView2 RAM!).
-    if let Some(sess) = session {
-        if quality == "max" || quality == "high" {
-            if let Ok((auth_cands, _)) =
-                fetch_visionos_candidates(client, video_id, quality, &vd, Some(sess)).await
-            {
-                candidates.extend(auth_cands);
+    // 1 + 2. Run authenticated VISIONOS (Premium 256k) and unauthenticated VISIONOS concurrently
+    //        when signed in on high/max quality, saving a full 150-400ms HTTP round-trip!
+    let try_auth_visionos = session.is_some() && (quality == "max" || quality == "high");
+    let (auth_vis_res, unauth_vis_res) = tokio::join!(
+        async {
+            if try_auth_visionos {
+                fetch_visionos_candidates(client, video_id, quality, &vd, session).await
+            } else {
+                Ok((Vec::new(), None))
             }
+        },
+        fetch_visionos_candidates(client, video_id, quality, &vd, None),
+    );
+
+    if let Ok((auth_cands, status_info)) = auth_vis_res {
+        candidates.extend(auth_cands);
+        if last_status.is_none() {
+            last_status = status_info;
         }
     }
 
-    // 2. Primary guaranteed path: clean unauthenticated VISIONOS adaptive AAC/MP4 (HTTP 206 full-track chunks!).
-    match fetch_visionos_candidates(client, video_id, quality, &vd, None).await {
-        Ok((mut vis_cands, status_info)) => {
-            if vis_cands.is_empty()
-                && status_info
-                    .as_ref()
-                    .map(|(st, _)| st == "LOGIN_REQUIRED")
-                    .unwrap_or(false)
+    if let Ok((mut vis_cands, status_info)) = unauth_vis_res {
+        if vis_cands.is_empty()
+            && status_info
+                .as_ref()
+                .map(|(st, _)| st == "LOGIN_REQUIRED")
+                .unwrap_or(false)
+        {
+            // Cached visitorData hit an anti-bot bucket -> refresh once and retry immediately.
+            vd = refresh_visitor_data(client).await;
+            if let Ok((retry_cands, retry_info)) =
+                fetch_visionos_candidates(client, video_id, quality, &vd, None).await
             {
-                // Cached visitorData hit an anti-bot bucket -> refresh once and retry immediately.
-                vd = refresh_visitor_data(client).await;
-                if let Ok((retry_cands, retry_info)) =
-                    fetch_visionos_candidates(client, video_id, quality, &vd, None).await
-                {
-                    vis_cands = retry_cands;
-                    if retry_info.is_some() {
-                        last_status = retry_info;
-                    }
+                vis_cands = retry_cands;
+                if retry_info.is_some() {
+                    last_status = retry_info;
                 }
-            } else if status_info.is_some() {
-                last_status = status_info;
             }
-            candidates.extend(vis_cands);
+        } else if status_info.is_some() {
+            last_status = status_info;
         }
-        Err(_) => {}
+        candidates.extend(vis_cands);
     }
 
     // 3. Fallback: unauthenticated ANDROID adaptive AAC/MP4 + progressive MP4 (if VISIONOS ever returns empty).
@@ -1828,20 +1942,23 @@ async fn fetch_visionos_candidates(
     vd: &str,
     session: Option<&AccountSession>,
 ) -> Result<(Vec<AudioStreamCandidate>, Option<(String, String)>), String> {
+    let mut client_ctx = json!({
+        "clientName": "VISIONOS",
+        "clientVersion": VISIONOS_CLIENT_VERSION,
+        "deviceMake": "Apple",
+        "deviceModel": "RealityDevice17,1",
+        "osName": "visionOS",
+        "osVersion": "26.5.23O471",
+        "hl": "en",
+        "gl": "US"
+    });
+    if !vd.is_empty() {
+        client_ctx["visitorData"] = Value::String(vd.to_string());
+    }
     let body = json!({
         "videoId": video_id,
         "context": {
-            "client": {
-                "clientName": "VISIONOS",
-                "clientVersion": VISIONOS_CLIENT_VERSION,
-                "deviceMake": "Apple",
-                "deviceModel": "RealityDevice17,1",
-                "osName": "visionOS",
-                "osVersion": "26.5.23O471",
-                "hl": "en",
-                "gl": "US",
-                "visitorData": vd
-            }
+            "client": client_ctx
         },
         "contentCheckOk": true,
         "racyCheckOk": true
@@ -1870,7 +1987,8 @@ async fn fetch_visionos_candidates(
         .map_err(|e| format!("Failed to request audio stream: {e}"))?;
 
     if !resp.status().is_success() {
-        return Ok((Vec::new(), None));
+        let code = resp.status();
+        return Ok((Vec::new(), Some((format!("HTTP_{}", code.as_u16()), code.to_string()))));
     }
 
     let data: Value = resp.json().await.map_err(|e| e.to_string())?;
@@ -1901,12 +2019,18 @@ async fn fetch_visionos_candidates(
     {
         for fmt in adapt {
             let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
-            if !mime.starts_with("audio/mp4") {
+            // Require AAC-in-MP4 (`mp4a`): skip EC-3/AC-3 Dolby streams which Symphonia cannot decode
+            if !mime.starts_with("audio/mp4") || !mime.contains("mp4a") {
                 continue;
             }
             let Some(url) = fmt.get("url").and_then(|v| v.as_str()) else {
                 continue;
             };
+            // Skip non-default AI-dubbed tracks when audioTrack.audioIsDefault == false
+            let is_non_default_dub = fmt
+                .pointer("/audioTrack/audioIsDefault")
+                .and_then(|v| v.as_bool())
+                == Some(false);
             let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(0);
             let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
             let len = fmt
@@ -1914,8 +2038,8 @@ async fn fetch_visionos_candidates(
                 .and_then(|v| v.as_str())
                 .and_then(|s| s.parse::<u64>().ok());
 
-            // Quality preference score: higher score tried first
-            let priority: u64 = match quality {
+            // Quality preference score: higher score tried first (default/original audio track strongly prioritized)
+            let base_priority: u64 = match quality {
                 "low" => match itag {
                     139 => 1_000_000,
                     140 => 500_000,
@@ -1923,7 +2047,6 @@ async fn fetch_visionos_candidates(
                 },
                 "high" => {
                     if bitrate > 175_000 {
-                        // Still keep as fallback below 128k if needed, or cap to 140
                         200_000 + bitrate
                     } else {
                         1_000_000 + bitrate
@@ -1933,6 +2056,11 @@ async fn fetch_visionos_candidates(
                     // "max": prefer 256 kbps (itag 141) -> 128 kbps (itag 140) -> 48 kbps (itag 139)
                     1_000_000 + bitrate
                 }
+            };
+            let priority = if is_non_default_dub {
+                base_priority / 10
+            } else {
+                base_priority + 10_000_000
             };
 
             found.push((
@@ -1963,19 +2091,22 @@ async fn fetch_android_candidates(
     quality: &str,
     vd: &str,
 ) -> Result<(Vec<AudioStreamCandidate>, Option<(String, String)>), String> {
+    let mut client_ctx = json!({
+        "clientName": "ANDROID",
+        "clientVersion": ANDROID_CLIENT_VERSION,
+        "androidSdkVersion": 34,
+        "osName": "Android",
+        "osVersion": "14",
+        "hl": "en",
+        "gl": "US"
+    });
+    if !vd.is_empty() {
+        client_ctx["visitorData"] = Value::String(vd.to_string());
+    }
     let body = json!({
         "videoId": video_id,
         "context": {
-            "client": {
-                "clientName": "ANDROID",
-                "clientVersion": ANDROID_CLIENT_VERSION,
-                "androidSdkVersion": 34,
-                "osName": "Android",
-                "osVersion": "14",
-                "hl": "en",
-                "gl": "US",
-                "visitorData": vd
-            }
+            "client": client_ctx
         },
         "contentCheckOk": true,
         "racyCheckOk": true
@@ -1996,7 +2127,8 @@ async fn fetch_android_candidates(
         .map_err(|e| format!("Failed to request audio stream: {e}"))?;
 
     if !resp.status().is_success() {
-        return Ok((Vec::new(), None));
+        let code = resp.status();
+        return Ok((Vec::new(), Some((format!("HTTP_{}", code.as_u16()), code.to_string()))));
     }
 
     let data: Value = resp.json().await.map_err(|e| e.to_string())?;
@@ -2027,28 +2159,40 @@ async fn fetch_android_candidates(
     {
         let target_itags: &[u32] = if quality == "low" { &[139, 140] } else { &[140, 139] };
         for &target in target_itags {
-            for fmt in adapt {
-                let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-                if itag != target {
-                    continue;
-                }
-                if let Some(url) = fmt.get("url").and_then(|v| v.as_str()) {
-                    let len = fmt
-                        .get("contentLength")
-                        .and_then(|v| v.as_str())
-                        .and_then(|s| s.parse::<u64>().ok());
-                    let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(128_000);
-                    candidates.push(AudioStreamCandidate {
-                        url: url.to_string(),
-                        user_agent: ANDROID_USER_AGENT.to_string(),
-                        cookie: None,
-                        origin: None,
-                        bitrate_kbps: (bitrate / 1000).max(48) as u32,
-                        itag,
-                        duration_secs,
-                        content_length: len,
-                        prefer_chunked: true,
-                    });
+            for default_only in [true, false] {
+                for fmt in adapt {
+                    let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                    if itag != target {
+                        continue;
+                    }
+                    let is_non_default_dub = fmt
+                        .pointer("/audioTrack/audioIsDefault")
+                        .and_then(|v| v.as_bool())
+                        == Some(false);
+                    if default_only && is_non_default_dub {
+                        continue;
+                    }
+                    if !default_only && !is_non_default_dub {
+                        continue;
+                    }
+                    if let Some(url) = fmt.get("url").and_then(|v| v.as_str()) {
+                        let len = fmt
+                            .get("contentLength")
+                            .and_then(|v| v.as_str())
+                            .and_then(|s| s.parse::<u64>().ok());
+                        let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(128_000);
+                        candidates.push(AudioStreamCandidate {
+                            url: url.to_string(),
+                            user_agent: ANDROID_USER_AGENT.to_string(),
+                            cookie: None,
+                            origin: None,
+                            bitrate_kbps: (bitrate / 1000).max(48) as u32,
+                            itag,
+                            duration_secs,
+                            content_length: len,
+                            prefer_chunked: true,
+                        });
+                    }
                 }
             }
         }
@@ -2091,33 +2235,43 @@ async fn fetch_authenticated_adaptive(
     sess: &AccountSession,
 ) -> Result<Vec<AudioStreamCandidate>, String> {
     // Try ANDROID_VR with user's Google session to obtain Premium 256kbps (itag 141) / 128kbps (itag 140)
+    let mut client_ctx = json!({
+        "clientName": "ANDROID_VR",
+        "clientVersion": ANDROID_VR_CLIENT_VERSION,
+        "deviceMake": "Oculus",
+        "deviceModel": "Quest 3",
+        "androidSdkVersion": 32,
+        "osName": "Android",
+        "osVersion": "12L",
+        "hl": "en",
+        "gl": "US"
+    });
+    if !vd.is_empty() {
+        client_ctx["visitorData"] = Value::String(vd.to_string());
+    }
     let body = json!({
         "videoId": video_id,
         "context": {
-            "client": {
-                "clientName": "ANDROID_VR",
-                "clientVersion": ANDROID_VR_CLIENT_VERSION,
-                "deviceMake": "Oculus",
-                "deviceModel": "Quest 3",
-                "androidSdkVersion": 32,
-                "osName": "Android",
-                "osVersion": "12L",
-                "hl": "en",
-                "gl": "US",
-                "visitorData": vd
-            }
+            "client": client_ctx
         },
         "contentCheckOk": true,
         "racyCheckOk": true
     });
 
-    let resp = client
+    let mut req = client
         .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
         .header("Content-Type", "application/json")
         .header("User-Agent", ANDROID_VR_USER_AGENT)
         .header("Cookie", &sess.cookie)
-        .header("Authorization", compute_sapisidhash(&sess.sapisid))
+        .header("Authorization", compute_authorization_header(&sess.cookie, &sess.sapisid))
         .header("Origin", "https://music.youtube.com")
+        .header("X-Origin", "https://music.youtube.com")
+        .header("X-Goog-AuthUser", "0");
+    if !vd.is_empty() {
+        req = req.header("X-Goog-Visitor-Id", vd);
+    }
+
+    let resp = req
         .json(&body)
         .send()
         .await
@@ -2144,12 +2298,16 @@ async fn fetch_authenticated_adaptive(
     {
         for fmt in adapt {
             let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
-            if !mime.starts_with("audio/mp4") {
+            if !mime.starts_with("audio/mp4") || !mime.contains("mp4a") {
                 continue;
             }
             let Some(url) = fmt.get("url").and_then(|v| v.as_str()) else {
                 continue;
             };
+            let is_non_default_dub = fmt
+                .pointer("/audioTrack/audioIsDefault")
+                .and_then(|v| v.as_bool())
+                == Some(false);
             let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(0);
             let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
             let len = fmt
@@ -2157,19 +2315,35 @@ async fn fetch_authenticated_adaptive(
                 .and_then(|v| v.as_str())
                 .and_then(|s| s.parse::<u64>().ok());
 
-            // Respect quality cap: "high" prefers <= 145kbps (itag 140), "max" prefers highest (itag 141 256kbps!)
-            if quality == "high" && bitrate > 165_000 {
-                continue;
-            }
+            let base_priority: u64 = match quality {
+                "low" => match itag {
+                    139 => 1_000_000,
+                    140 => 500_000,
+                    _ => bitrate.min(400_000),
+                },
+                "high" => {
+                    if bitrate > 165_000 {
+                        200_000 + bitrate
+                    } else {
+                        1_000_000 + bitrate
+                    }
+                }
+                _ => 1_000_000 + bitrate,
+            };
+            let priority = if is_non_default_dub {
+                base_priority / 10
+            } else {
+                base_priority + 10_000_000
+            };
 
             found.push((
-                bitrate,
+                priority,
                 AudioStreamCandidate {
                     url: url.to_string(),
                     user_agent: ANDROID_VR_USER_AGENT.to_string(),
                     cookie: Some(sess.cookie.clone()),
                     origin: Some("https://music.youtube.com".into()),
-                    bitrate_kbps: (bitrate / 1000).max(96) as u32,
+                    bitrate_kbps: (bitrate / 1000).max(48) as u32,
                     itag,
                     duration_secs,
                     content_length: len,
@@ -2273,7 +2447,7 @@ pub async fn get_ytm_lyrics_fallback(
     session: Option<&AccountSession>,
 ) -> LyricsState {
     let body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, session.is_some()),
         "videoId": video_id,
     });
 
@@ -2317,7 +2491,7 @@ pub async fn get_ytm_lyrics_fallback(
     };
 
     let browse_body = json!({
-        "context": web_remix_context(lang, None),
+        "context": web_remix_context_for(lang, None, session.is_some()),
         "browseId": bid,
     });
     let Ok(bresp) = apply_web_remix_headers(
@@ -2407,12 +2581,9 @@ pub async fn verify_account(
         .and_then(|v| v.as_str())
         .map(|s| s.to_string());
 
-    // Accurately detect Premium: YouTube only shows "Get Music Premium" to non-Premium accounts!
-    let raw_str = data.to_string().to_lowercase();
-    let shows_upgrade_cta = raw_str.contains("get music premium")
-        || raw_str.contains("try music premium")
-        || raw_str.contains("obtener music premium")
-        || raw_str.contains("assinar o music premium");
+    // Language-independent Premium detection: check AST for upgrade CTA endpoints/URLs
+    // (SPunlimited, /music_premium, /premium) across all 20 languages with zero full-JSON allocation.
+    let shows_upgrade_cta = has_premium_upgrade_cta(&data);
     let is_premium = !shows_upgrade_cta;
 
     Ok(AccountSession {
@@ -2423,6 +2594,40 @@ pub async fn verify_account(
         avatar_url,
         is_premium,
     })
+}
+
+fn has_premium_upgrade_cta(val: &Value) -> bool {
+    match val {
+        Value::Object(map) => {
+            if let Some(bid) = map.get("browseId").and_then(|v| v.as_str()) {
+                if bid == "SPunlimited" || bid == "FEmusic_premium" {
+                    return true;
+                }
+            }
+            if let Some(url) = map.get("url").and_then(|v| v.as_str()) {
+                let lower = url.to_ascii_lowercase();
+                if lower.contains("/music_premium")
+                    || lower.contains("youtube.com/premium")
+                    || lower.contains("red_subscribe")
+                {
+                    return true;
+                }
+            }
+            if let Some(text) = map.get("text").and_then(|v| v.as_str()) {
+                let lower = text.to_lowercase();
+                if lower.contains("get music premium")
+                    || lower.contains("try music premium")
+                    || lower.contains("obtener music premium")
+                    || lower.contains("assinar o music premium")
+                {
+                    return true;
+                }
+            }
+            map.values().any(has_premium_upgrade_cta)
+        }
+        Value::Array(arr) => arr.iter().any(has_premium_upgrade_cta),
+        _ => false,
+    }
 }
 
 // ==================== RECURSIVE PARSERS ====================
@@ -2458,6 +2663,13 @@ fn find_continuation(val: &Value) -> Option<String> {
             if let Some(c) = map
                 .get("nextContinuationData")
                 .and_then(|v| v.get("continuation"))
+                .and_then(|v| v.as_str())
+            {
+                return Some(c.to_string());
+            }
+            if let Some(c) = map
+                .get("continuationCommand")
+                .and_then(|v| v.get("token"))
                 .and_then(|v| v.as_str())
             {
                 return Some(c.to_string());
@@ -2501,7 +2713,7 @@ fn walk_browse(
                 let title = runs_text(
                     carousel.pointer("/header/musicCarouselShelfBasicHeaderRenderer/title"),
                 )
-                .unwrap_or_else(|| "Recomendado".into());
+                .unwrap_or_else(|| "Recommended".into());
 
                 let mut items = Vec::new();
                 let mut seen = HashSet::new();
@@ -2540,7 +2752,7 @@ fn walk_browse(
             }
 
             if let Some(shelf) = map.get("musicShelfRenderer") {
-                let title = runs_text(shelf.get("title")).unwrap_or_else(|| "Canciones".into());
+                let title = runs_text(shelf.get("title")).unwrap_or_else(|| "Songs".into());
                 let mut items = Vec::new();
                 let mut seen = HashSet::new();
                 if let Some(contents) = shelf.get("contents").and_then(|v| v.as_array()) {
@@ -2703,9 +2915,9 @@ fn collect_tracks_recursive(
                         t.high_res_thumbnail_url = fallback_thumb.to_string();
                     }
                     if (t.artist.is_empty()
-                        || t.artist.eq_ignore_ascii_case("artista")
-                        || t.artist.eq_ignore_ascii_case("artist")
-                        || t.artist.eq_ignore_ascii_case("artista desconocido"))
+                        || is_generic_kind_token(&t.artist)
+                        || t.artist.eq_ignore_ascii_case("artista desconocido")
+                        || t.artist.eq_ignore_ascii_case("unknown artist"))
                         && !fallback_artist.is_empty()
                     {
                         t.artist = fallback_artist.to_string();
@@ -2845,8 +3057,11 @@ fn parse_two_row_media_item(item: &Value) -> Option<MediaItem> {
             .unwrap_or("");
         let kind = if page_type.contains("ALBUM") || bid.starts_with("MPREb") {
             "album"
-        } else if page_type.contains("ARTIST") {
-            return None; // Skip pure artist circles in track/playlist shelves for now
+        } else if page_type.contains("ARTIST")
+            || page_type.contains("USER_CHANNEL")
+            || page_type.contains("PODCAST")
+        {
+            return None;
         } else {
             "playlist"
         };
@@ -3265,7 +3480,9 @@ fn collect_artist_runs_recursive(val: &Value, out: &mut Vec<ArtistRef>, seen: &m
                             .pointer("/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType")
                             .and_then(|v| v.as_str())
                             .unwrap_or("");
-                        if pt == "MUSIC_PAGE_TYPE_ARTIST" || bid.starts_with("UC") {
+                        if pt == "MUSIC_PAGE_TYPE_ARTIST"
+                            || (pt.is_empty() && bid.starts_with("UC"))
+                        {
                             let clean = text.trim();
                             if !clean.is_empty() && seen.insert(bid.to_string()) {
                                 out.push(ArtistRef {
@@ -3328,7 +3545,9 @@ fn find_browse_id_by_page_type(
                         .pointer("/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType")
                         .and_then(|v| v.as_str())
                         .unwrap_or("");
-                    if pt == expected_page_type || (!prefix_hint.is_empty() && bid.starts_with(prefix_hint)) {
+                    if pt == expected_page_type
+                        || (pt.is_empty() && !prefix_hint.is_empty() && bid.starts_with(prefix_hint))
+                    {
                         *out = Some(bid.to_string());
                         return;
                     }
@@ -3378,9 +3597,14 @@ fn runs_parts(val: Option<&Value>) -> Vec<String> {
             continue;
         };
         if t.contains('•') {
-            if !current.trim().is_empty() {
-                parts.push(current.trim().to_string());
-                current.clear();
+            for (i, seg) in t.split('•').enumerate() {
+                if i > 0 {
+                    if !current.trim().is_empty() {
+                        parts.push(current.trim().to_string());
+                        current.clear();
+                    }
+                }
+                current.push_str(seg);
             }
         } else {
             current.push_str(t);
@@ -3392,39 +3616,29 @@ fn runs_parts(val: Option<&Value>) -> Vec<String> {
     parts
 }
 
-fn split_metadata_parts(parts: &[String]) -> (String, Option<String>, String) {
+pub(crate) fn split_metadata_parts(parts: &[String]) -> (String, Option<String>, String) {
     let mut filtered: Vec<String> = Vec::new();
+    let mut deferred_years: Vec<String> = Vec::new();
     let mut duration = String::new();
 
     for p in parts {
         let trimmed = p.trim();
-        let lower = trimmed.to_lowercase();
-        if matches!(
-            lower.as_str(),
-            "song"
-                | "canción"
-                | "música"
-                | "video"
-                | "vídeo"
-                | "single"
-                | "sencillo"
-                | "ep"
-                | "album"
-                | "álbum"
-                | "artist"
-                | "artista"
-                | "playlist"
-        ) {
+        if trimmed.is_empty() {
             continue;
         }
-        // Ignore standalone release years like "2024" when parsing artist/album metadata
-        if trimmed.len() == 4 && trimmed.chars().all(|c| c.is_ascii_digit()) {
+        if is_generic_kind_token(trimmed) {
             continue;
         }
         if is_duration_like(trimmed) {
             duration = trimmed.to_string();
             continue;
         }
+        // Defer standalone 4-digit release years (e.g. "2024") so we don't drop albums/artists named "1989" if nothing else exists
+        if trimmed.len() == 4 && trimmed.chars().all(|c| c.is_ascii_digit()) {
+            deferred_years.push(trimmed.to_string());
+            continue;
+        }
+        let lower = trimmed.to_lowercase();
         if lower.contains("plays")
             || lower.contains("reproducciones")
             || lower.contains("reproduções")
@@ -3432,13 +3646,39 @@ fn split_metadata_parts(parts: &[String]) -> (String, Option<String>, String) {
             || lower.contains("vistas")
             || lower.contains("visualizaciones")
             || lower.contains("visualizações")
+            || lower.contains("vues")
+            || lower.contains("lectures")
+            || lower.contains("aufrufe")
+            || lower.contains("wiedergaben")
+            || lower.contains("visualizzazioni")
+            || lower.contains("riproduzioni")
+            || lower.contains("выступлений")
+            || lower.contains("просмотров")
+            || lower.contains("прослушиваний")
+            || lower.contains("回再生")
+            || lower.contains("回視聴")
+            || lower.contains("조회수")
+            || lower.contains("회 재생")
+            || lower.contains("次播放")
+            || lower.contains("次观看")
+            || lower.contains("次觀看")
             || lower.contains("monthly audience")
             || lower.contains("oyentes")
             || lower.contains("ouvintes")
+            || lower.contains("auditeurs")
+            || lower.contains("hörer")
+            || lower.contains("ascoltatori")
+            || lower.contains("слушателей")
         {
             continue;
         }
         filtered.push(trimmed.to_string());
+    }
+
+    if filtered.is_empty() && !deferred_years.is_empty() {
+        filtered = deferred_years;
+    } else if filtered.len() == 1 && !duration.is_empty() && !deferred_years.is_empty() {
+        filtered.push(deferred_years.remove(0));
     }
 
     let artist = filtered.first().cloned().unwrap_or_default();
@@ -3480,19 +3720,38 @@ fn upgrade_thumbnail_url(url: &str) -> String {
 }
 
 /// Preserves widescreen artist banners at crisp hero resolution (up to 1440x600 with smart face framing `-p-`).
-fn upgrade_artist_banner_url(url: &str) -> String {
+pub(crate) fn upgrade_artist_banner_url(url: &str) -> String {
     if let Some(idx) = url.find("=w") {
         let base = &url[..idx];
-        let suffix = &url[idx..];
+        let digits: String = url[idx + 2..]
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
         // If Google CDN already returned a wide high-res banner (>= 1000px wide), keep it verbatim!
-        if suffix.contains("=w1") || suffix.contains("=w2") {
-            return url.to_string();
+        if let Ok(width) = digits.parse::<u32>() {
+            if width >= 1000 {
+                return url.to_string();
+            }
         }
         return format!("{base}=w1440-h600-p-l90-rj");
     }
     url.to_string()
 }
 
-fn has_explicit_badge(val: &Value) -> bool {
-    val.to_string().contains("MUSIC_EXPLICIT_BADGE")
+pub(crate) fn has_explicit_badge(val: &Value) -> bool {
+    fn check_badge_array(arr: &[Value]) -> bool {
+        arr.iter().any(|b| {
+            b.pointer("/musicInlineBadgeRenderer/icon/iconType")
+                .and_then(|v| v.as_str())
+                == Some("MUSIC_EXPLICIT_BADGE")
+        })
+    }
+    for key in ["badges", "subtitleBadges"] {
+        if let Some(arr) = val.get(key).and_then(|v| v.as_array()) {
+            if check_badge_array(arr) {
+                return true;
+            }
+        }
+    }
+    false
 }

@@ -179,6 +179,7 @@ public record FfiEnvelope<T>(
 public static class CoreBridge
 {
     private const string DllName = "sonor_core.dll";
+    internal static readonly JsonSerializerOptions JsonOptions = new();
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern void sonor_init();
@@ -324,7 +325,7 @@ public static class CoreBridge
         try
         {
             var json = ConsumeString(ptr);
-            var env = JsonSerializer.Deserialize<FfiEnvelope<T>>(json);
+            var env = JsonSerializer.Deserialize<FfiEnvelope<T>>(json, JsonOptions);
             if (env is null) return (default, "Internal error reading response");
             return env.Ok ? (env.Data, null) : (default, env.Error ?? "Unknown error");
         }
@@ -352,7 +353,7 @@ public static class CoreBridge
 
     public static AppSettingsDto SaveSettings(AppSettingsDto settings)
     {
-        var json = JsonSerializer.Serialize(settings);
+        var json = JsonSerializer.Serialize(settings, JsonOptions);
         var (data, _) = Unwrap<AppSettingsDto>(sonor_set_settings(json));
         return data ?? settings;
     }
