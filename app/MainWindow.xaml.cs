@@ -322,14 +322,14 @@ public sealed partial class MainWindow : Window
     private void EnsureAmbientGlowLoaded()
     {
         if (_ambientGlowLoaded) return;
-        if (RootGrid.FindName("AmbientGlowBackdrop") is not null)
+        if (AmbientGlowBackdrop is not null)
             _ambientGlowLoaded = true;
     }
 
     private void EnsureLyricsStageLoaded()
     {
         if (_lyricsStageLoaded) return;
-        if (RootGrid.FindName("LyricsStage") is not null)
+        if (LyricsStage is not null)
         {
             _lyricsStageLoaded = true;
             if (_currentTrack is not null)
@@ -354,7 +354,7 @@ public sealed partial class MainWindow : Window
     private void EnsureQueueStageLoaded()
     {
         if (_queueStageLoaded) return;
-        if (RootGrid.FindName("QueueStage") is not null)
+        if (QueueStage is not null)
         {
             _queueStageLoaded = true;
             QueueHeaderText.Text = _queue.Count > 0
@@ -367,7 +367,7 @@ public sealed partial class MainWindow : Window
     private void EnsureCompactPlayerBarLoaded()
     {
         if (_compactPlayerBarLoaded) return;
-        if (RootGrid.FindName("CompactPlayerBar") is not null)
+        if (CompactPlayerBar is not null)
         {
             _compactPlayerBarLoaded = true;
             if (_currentTrack is not null)
@@ -397,21 +397,21 @@ public sealed partial class MainWindow : Window
     private void EnsureToastHostLoaded()
     {
         if (_toastHostLoaded) return;
-        if (RootGrid.FindName("ToastHost") is not null)
+        if (ToastHost is not null)
             _toastHostLoaded = true;
     }
 
     private void EnsureArtistHeroLoaded()
     {
         if (_artistHeroLoaded) return;
-        if (RootGrid.FindName("ArtistHeroBackdropLayer") is not null)
+        if (ArtistHeroBackdropLayer is not null)
             _artistHeroLoaded = true;
     }
 
     private void EnsurePlaybackErrorBarLoaded()
     {
         if (_playbackErrorBarLoaded) return;
-        if (RootGrid.FindName("PlaybackErrorBar") is not null)
+        if (PlaybackErrorBar is not null)
         {
             _playbackErrorBarLoaded = true;
             PlaybackErrorBar.Title = L10n.Get("playback_error");
@@ -421,14 +421,14 @@ public sealed partial class MainWindow : Window
     private void EnsureContentErrorBarLoaded()
     {
         if (_contentErrorBarLoaded) return;
-        if (RootGrid.FindName("ContentErrorBar") is not null)
+        if (ContentErrorBar is not null)
             _contentErrorBarLoaded = true;
     }
 
     private void EnsureSearchFilterBarLoaded()
     {
         if (_searchFilterBarLoaded) return;
-        if (RootGrid.FindName("SearchFilterBar") is not null)
+        if (SearchFilterBar is not null)
         {
             _searchFilterBarLoaded = true;
             FilterAll = SearchFilterBar.AddTab(L10n.Get("filter_all"), tag: "all", isSelected: true);
@@ -445,7 +445,7 @@ public sealed partial class MainWindow : Window
     private void EnsureLibrarySubBarLoaded()
     {
         if (_librarySubBarLoaded) return;
-        if (RootGrid.FindName("LibrarySubBar") is not null)
+        if (LibrarySubBar is not null)
         {
             _librarySubBarLoaded = true;
             LibPlaylistsItem = LibrarySubBar.AddTab(L10n.Get("playlists"), isSelected: _selectedLibraryTabIndex == 0);
@@ -460,7 +460,7 @@ public sealed partial class MainWindow : Window
     private void EnsureLibraryActionsLoaded()
     {
         if (_libraryActionsLoaded) return;
-        if (RootGrid.FindName("LibraryActionsPanel") is not null)
+        if (LibraryActionsPanel is not null)
         {
             _libraryActionsLoaded = true;
             LibraryNewPlaylistLabel.Text = L10n.Get("new_playlist");
@@ -485,55 +485,92 @@ public sealed partial class MainWindow : Window
     private void EnsureMiniPlayerLoaded()
     {
         if (_miniPlayerLoaded) return;
-        if (RootGrid.FindName("MiniPlayerOverlay") is not null)
-        {
-            _miniPlayerLoaded = true;
-            MiniSeekSlider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(MiniSeekSlider_PointerPressed), true);
-            MiniSeekSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(MiniSeekSlider_PointerReleased), true);
-            MiniSeekSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(MiniSeekSlider_PointerCaptureLost), true);
+        _miniView = new MiniPlayerOverlayView();
+        Grid.SetRowSpan(_miniView, 2);
+        Grid.SetColumnSpan(_miniView, 3);
+        Canvas.SetZIndex(_miniView, 95);
+        RootGrid.Children.Add(_miniView);
+        _miniPlayerLoaded = true;
 
-            ToolTipService.SetToolTip(MiniExpandButton, L10n.Get("exit_mini_player"));
-            MiniTabPlayerLabel.Text = L10n.Get("player");
-            MiniTabLyricsLabel.Text = L10n.Get("lyrics");
-            MiniTabQueueLabel.Text = L10n.Get("queue");
-            if (_currentTrack is null)
-            {
-                MiniTitleText.Text = L10n.Get("not_playing");
-                MiniArtistText.Text = L10n.Get("select_song");
-                MiniCompactTitleText.Text = L10n.Get("not_playing");
-                MiniCompactArtistText.Text = L10n.Get("select_song");
-            }
-            UpdateLikeButtonState();
-            UpdateTransportUi(_playbackStatus, _currentQualityLabel, null);
-            ApplyPersonalizationAccent();
-            ApplyCoverStyleVisuals();
+        MiniPlayerOverlay.PointerPressed += MiniPlayerOverlay_PointerPressed;
+        MiniPlayerOverlay.PointerMoved += MiniPlayerOverlay_PointerMoved;
+        MiniPlayerOverlay.PointerReleased += MiniPlayerOverlay_PointerReleased;
+        MiniPlayerOverlay.PointerCaptureLost += MiniPlayerOverlay_PointerCaptureLost;
+        MiniTabPlayerBtn.Click += MiniTabPlayerBtn_Click;
+        MiniTabLyricsBtn.Click += MiniTabLyricsBtn_Click;
+        MiniTabQueueBtn.Click += MiniTabQueueBtn_Click;
+        MiniLikeButton.Click += LikeButton_Click;
+        MiniExpandButton.Click += MiniExpandButton_Click;
+        MiniSeekSlider.ValueChanged += MiniSeekSlider_ValueChanged;
+        _miniView.MiniPrevButton.Click += PrevButton_Click;
+        MiniPlayPauseButton.Click += PlayPauseButton_Click;
+        _miniView.MiniNextButton.Click += NextButton_Click;
+
+        MiniSeekSlider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(MiniSeekSlider_PointerPressed), true);
+        MiniSeekSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(MiniSeekSlider_PointerReleased), true);
+        MiniSeekSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(MiniSeekSlider_PointerCaptureLost), true);
+
+        ToolTipService.SetToolTip(MiniExpandButton, L10n.Get("exit_mini_player"));
+        MiniTabPlayerLabel.Text = L10n.Get("player");
+        MiniTabLyricsLabel.Text = L10n.Get("lyrics");
+        MiniTabQueueLabel.Text = L10n.Get("queue");
+        if (_currentTrack is null)
+        {
+            MiniTitleText.Text = L10n.Get("not_playing");
+            MiniArtistText.Text = L10n.Get("select_song");
+            MiniCompactTitleText.Text = L10n.Get("not_playing");
+            MiniCompactArtistText.Text = L10n.Get("select_song");
         }
+        UpdateLikeButtonState();
+        UpdateTransportUi(_playbackStatus, _currentQualityLabel, null);
+        ApplyPersonalizationAccent();
+        ApplyCoverStyleVisuals();
     }
 
     private void EnsureFullScreenLoaded()
     {
         if (_fullScreenLoaded) return;
-        if (RootGrid.FindName("FullScreenOverlay") is not null)
-        {
-            _fullScreenLoaded = true;
-            FsSeekSlider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(FsSeekSlider_PointerPressed), true);
-            FsSeekSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(FsSeekSlider_PointerReleased), true);
-            FsSeekSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(FsSeekSlider_PointerCaptureLost), true);
+        _fsView = new FullScreenOverlayView();
+        Grid.SetRowSpan(_fsView, 2);
+        Grid.SetColumnSpan(_fsView, 3);
+        Canvas.SetZIndex(_fsView, 100);
+        RootGrid.Children.Add(_fsView);
+        _fullScreenLoaded = true;
 
-            ToolTipService.SetToolTip(FsSleepTimerButton, L10n.Get("sleep_timer"));
-            ToolTipService.SetToolTip(FsAddPlaylistButton, L10n.Get("ctx_add_playlist"));
-            ToolTipService.SetToolTip(FsStartRadioButton, L10n.Get("ctx_start_radio"));
-            ToolTipService.SetToolTip(FsShareButton, L10n.Get("share"));
-            ToolTipService.SetToolTip(FsExitButton, L10n.Get("exit_fullscreen"));
-            FsLyricsToggleLabel.Text = L10n.Get("lyrics");
-            FsQueueToggleLabel.Text = L10n.Get("queue");
+        FsSleepTimerButton.Click += SleepTimerButton_Click;
+        FsLyricsToggleButton.Click += FsLyricsToggleButton_Click;
+        FsQueueToggleButton.Click += FsQueueToggleButton_Click;
+        FsExitButton.Click += FsExitButton_Click;
+        FsLikeButton.Click += LikeButton_Click;
+        FsAddPlaylistButton.Click += AddCurrentToPlaylistButton_Click;
+        FsStartRadioButton.Click += StartCurrentRadioButton_Click;
+        FsShareButton.Click += ShareButton_Click;
+        FsSeekSlider.ValueChanged += FsSeekSlider_ValueChanged;
+        FsShuffleButton.Click += ShuffleButton_Click;
+        _fsView.FsPrevButton.Click += PrevButton_Click;
+        FsPlayPauseButton.Click += PlayPauseButton_Click;
+        _fsView.FsNextButton.Click += NextButton_Click;
+        FsRepeatButton.Click += RepeatButton_Click;
+        _fsView.FsMuteButton.Click += MuteButton_Click;
+        FsVolumeSlider.ValueChanged += FsVolumeSlider_ValueChanged;
 
-            UpdateLikeButtonState();
-            UpdateSleepTimerUi();
-            UpdateTransportUi(_playbackStatus, _currentQualityLabel, null);
-            ApplyPersonalizationAccent();
-            ApplyCoverStyleVisuals();
-        }
+        FsSeekSlider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(FsSeekSlider_PointerPressed), true);
+        FsSeekSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(FsSeekSlider_PointerReleased), true);
+        FsSeekSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(FsSeekSlider_PointerCaptureLost), true);
+
+        ToolTipService.SetToolTip(FsSleepTimerButton, L10n.Get("sleep_timer"));
+        ToolTipService.SetToolTip(FsAddPlaylistButton, L10n.Get("ctx_add_playlist"));
+        ToolTipService.SetToolTip(FsStartRadioButton, L10n.Get("ctx_start_radio"));
+        ToolTipService.SetToolTip(FsShareButton, L10n.Get("share"));
+        ToolTipService.SetToolTip(FsExitButton, L10n.Get("exit_fullscreen"));
+        FsLyricsToggleLabel.Text = L10n.Get("lyrics");
+        FsQueueToggleLabel.Text = L10n.Get("queue");
+
+        UpdateLikeButtonState();
+        UpdateSleepTimerUi();
+        UpdateTransportUi(_playbackStatus, _currentQualityLabel, null);
+        ApplyPersonalizationAccent();
+        ApplyCoverStyleVisuals();
     }
 
     private sealed record StartupPrefetchResult(

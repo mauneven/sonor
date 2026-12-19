@@ -1842,9 +1842,10 @@ pub async fn get_audio_candidates(
     let mut candidates = Vec::new();
     let mut last_status: Option<(String, String)> = None;
 
-    // 1 + 2. Run authenticated VISIONOS (Premium 256k) and unauthenticated VISIONOS concurrently
-    //        when signed in on high/max quality, saving a full 150-400ms HTTP round-trip!
-    let try_auth_visionos = session.is_some() && (quality == "max" || quality == "high");
+    // 1 + 2. Run authenticated VISIONOS (Premium 256k) only when the account actually has Premium,
+    //        otherwise go straight to clean unauthenticated VISIONOS (avoids cookie-bound 403s!).
+    let try_auth_visionos =
+        session.map(|s| s.is_premium).unwrap_or(false) && (quality == "max" || quality == "high");
     let (auth_vis_res, unauth_vis_res) = tokio::join!(
         async {
             if try_auth_visionos {
@@ -1932,11 +1933,17 @@ pub async fn get_audio_candidates_fresh(
     let vd = refresh_visitor_data(client).await;
     let mut candidates = Vec::new();
 
-    let (vis_res, and_res) = tokio::join!(
+    // Try fresh anonymous visitorData VISIONOS, empty-visitorData VISIONOS (bypasses flagged buckets),
+    // and ANDROID (adaptive + progressive itag 18) concurrently for bulletproof 403 recovery.
+    let (vis_fresh_res, vis_novd_res, and_res) = tokio::join!(
         fetch_visionos_candidates(client, video_id, quality, &vd, None),
+        fetch_visionos_candidates(client, video_id, quality, "", None),
         fetch_android_candidates(client, video_id, quality, &vd),
     );
-    if let Ok((vis_cands, _)) = vis_res {
+    if let Ok((vis_cands, _)) = vis_fresh_res {
+        candidates.extend(vis_cands);
+    }
+    if let Ok((vis_cands, _)) = vis_novd_res {
         candidates.extend(vis_cands);
     }
     if let Ok((and_cands, _)) = and_res {

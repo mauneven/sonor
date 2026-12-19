@@ -1,0 +1,449 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Sonor.FullScreenOverlayView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Sonor"
+    HorizontalAlignment="Stretch"
+    VerticalAlignment="Stretch"
+    HorizontalContentAlignment="Stretch"
+    VerticalContentAlignment="Stretch">
+
+    <!-- ==================== IMMERSIVE FULL SCREEN PLAYER OVERLAY (lazy UserControl!) ==================== -->
+    <Grid x:Name="FullScreenOverlay"
+          x:FieldModifier="internal"
+          RequestedTheme="Dark"
+          Background="#0E0E14"
+          Visibility="Collapsed"
+          Opacity="0">
+        <!-- Dedicated opaque Full Screen canvas + ambient cover glow + frosted blur veil -->
+        <Image x:Name="FsBackdropImage"
+               x:FieldModifier="internal"
+               Stretch="UniformToFill"
+               Opacity="0.30"
+               IsHitTestVisible="False" />
+        <Grid x:Name="FsScrimGrid" x:FieldModifier="internal" IsHitTestVisible="False">
+            <Grid.Background>
+                <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                    <GradientStop Color="#990C0C12" Offset="0.0" />
+                    <GradientStop Color="#CC0E0E14" Offset="0.55" />
+                    <GradientStop Color="#F00A0A0F" Offset="1.0" />
+                </LinearGradientBrush>
+            </Grid.Background>
+        </Grid>
+        <Grid x:Name="FsAcrylicVeil" x:FieldModifier="internal" IsHitTestVisible="False">
+            <Grid.Background>
+                <AcrylicBrush TintColor="#121218"
+                              TintOpacity="0.56"
+                              TintLuminosityOpacity="0.72"
+                              AlwaysUseFallback="False"
+                              FallbackColor="#D9121218" />
+            </Grid.Background>
+        </Grid>
+
+        <Grid x:Name="FsContentRoot" x:FieldModifier="internal" Padding="36,24,36,28" RowSpacing="20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Top Bar: Brand + Lyrics Toggle + Queue Toggle + Exit Full Screen -->
+            <Grid Grid.Row="0" Canvas.ZIndex="2">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Image Source="ms-appx:///Assets/Store/Square44x44Logo.png"
+                           Width="20" Height="20"
+                           VerticalAlignment="Center" />
+                    <TextBlock Text="Sonor"
+                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                               Foreground="#CCFFFFFF"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal"
+                            HorizontalAlignment="Right"
+                            Spacing="8"
+                            VerticalAlignment="Center">
+                    <Button x:Name="FsSleepTimerButton"
+                            x:FieldModifier="internal"
+                            Height="36"
+                            MinWidth="36"
+                            Padding="10,0"
+                            CornerRadius="8">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <FontIcon x:Name="FsSleepTimerIcon" x:FieldModifier="internal" Glyph="&#xE916;" FontSize="14" />
+                            <TextBlock x:Name="FsSleepTimerBadgeText"
+                                       x:FieldModifier="internal"
+                                       Text=""
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Visibility="Collapsed" />
+                        </StackPanel>
+                    </Button>
+
+                    <ToggleButton x:Name="FsLyricsToggleButton"
+                                  x:FieldModifier="internal"
+                                  Height="36"
+                                  Padding="12,0"
+                                  CornerRadius="8"
+                                  Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xE8D2;" FontSize="14" />
+                            <TextBlock x:Name="FsLyricsToggleLabel"
+                                       x:FieldModifier="internal"
+                                       Text="Lyrics"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <ToggleButton x:Name="FsQueueToggleButton"
+                                  x:FieldModifier="internal"
+                                  Height="36"
+                                  Padding="12,0"
+                                  CornerRadius="8">
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xE90B;" FontSize="14" />
+                            <TextBlock x:Name="FsQueueToggleLabel"
+                                       x:FieldModifier="internal"
+                                       Text="Queue"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <Button x:Name="FsExitButton"
+                            x:FieldModifier="internal"
+                            Width="36" Height="36"
+                            Padding="0"
+                            CornerRadius="8">
+                        <FontIcon Glyph="&#xE73F;" FontSize="14" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- Center Stage: Cover + Metadata on Left, Optional Lyrics or Queue Panel on Right -->
+            <Grid Grid.Row="1" Canvas.ZIndex="1" ColumnSpacing="48">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="FsSidePanelColumn" x:FieldModifier="internal" Width="0" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left/Center Cover & Track Details -->
+                <StackPanel x:Name="FsCoverMetaStack"
+                            x:FieldModifier="internal"
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Center"
+                            Spacing="20"
+                            MaxWidth="640">
+                    <Grid x:Name="FsCoverHost"
+                          x:FieldModifier="internal"
+                          Width="480" Height="480"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center">
+                        <Canvas x:Name="FsCoverGlowCanvas"
+                                x:FieldModifier="internal"
+                                Width="480" Height="480"
+                                IsHitTestVisible="False">
+                            <Image x:Name="FsCoverGlowImage"
+                                   x:FieldModifier="internal"
+                                   Canvas.Left="-164"
+                                   Canvas.Top="-164"
+                                   Width="808" Height="808"
+                                   Stretch="Fill"
+                                   IsHitTestVisible="False"
+                                   Visibility="Collapsed"
+                                   Opacity="0" />
+                        </Canvas>
+                        <Border x:Name="FsCoverBorder"
+                                x:FieldModifier="internal"
+                                Width="480" Height="480"
+                                CornerRadius="16"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="#26FFFFFF"
+                                BorderThickness="1">
+                            <Grid>
+                                <FontIcon x:Name="FsCoverPlaceholder"
+                                          x:FieldModifier="internal"
+                                          Glyph="&#xEC4F;"
+                                          FontSize="84"
+                                          Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                                <Image x:Name="FsCoverImage" x:FieldModifier="internal" Stretch="UniformToFill" />
+                                <Border x:Name="FsCoverVinylCenterRing"
+                                        x:FieldModifier="internal"
+                                        Width="64" Height="64"
+                                        CornerRadius="32"
+                                        Background="#D0141418"
+                                        BorderBrush="#66FFFFFF"
+                                        BorderThickness="2"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Visibility="Collapsed"
+                                        IsHitTestVisible="False">
+                                    <Border Width="14" Height="14"
+                                            CornerRadius="7"
+                                            Background="#FF0A0A0D"
+                                            BorderBrush="#55FFFFFF"
+                                            BorderThickness="1"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <StackPanel Spacing="6" HorizontalAlignment="Center" MaxWidth="560">
+                        <TextBlock x:Name="FsTitleText"
+                                   x:FieldModifier="internal"
+                                   Text="Nothing playing"
+                                   Style="{StaticResource TitleTextBlockStyle}"
+                                   Foreground="White"
+                                   TextAlignment="Center"
+                                   HorizontalAlignment="Center"
+                                   MaxLines="2"
+                                   TextTrimming="CharacterEllipsis" />
+                        <Grid x:Name="FsAlbumHost"
+                              x:FieldModifier="internal"
+                              HorizontalAlignment="Center"
+                              Visibility="Collapsed" />
+                        <local:FlowWrapPanel x:Name="FsArtistsPanel"
+                                             x:FieldModifier="internal"
+                                             CenterLines="True"
+                                             HorizontalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    Spacing="10"
+                                    Margin="0,6,0,0">
+                            <Button x:Name="FsLikeButton"
+                                    x:FieldModifier="internal"
+                                    Width="38" Height="38"
+                                    Padding="0"
+                                    CornerRadius="8"
+                                    Background="#22FFFFFF"
+                                    BorderThickness="0">
+                                <FontIcon x:Name="FsLikeIcon"
+                                          x:FieldModifier="internal"
+                                          Glyph="&#xEB51;"
+                                          FontSize="16"
+                                          Foreground="White" />
+                            </Button>
+                            <Button x:Name="FsAddPlaylistButton"
+                                    x:FieldModifier="internal"
+                                    Width="38" Height="38"
+                                    Padding="0"
+                                    CornerRadius="8"
+                                    Background="#22FFFFFF"
+                                    BorderThickness="0">
+                                <FontIcon Glyph="&#xE8F1;"
+                                          FontSize="16"
+                                          Foreground="White" />
+                            </Button>
+                            <Button x:Name="FsStartRadioButton"
+                                    x:FieldModifier="internal"
+                                    Width="38" Height="38"
+                                    Padding="0"
+                                    CornerRadius="8"
+                                    Background="#22FFFFFF"
+                                    BorderThickness="0">
+                                <FontIcon Glyph="&#xE93E;"
+                                          FontSize="16"
+                                          Foreground="White" />
+                            </Button>
+                            <Button x:Name="FsShareButton"
+                                    x:FieldModifier="internal"
+                                    Width="38" Height="38"
+                                    Padding="0"
+                                    CornerRadius="8"
+                                    Background="#22FFFFFF"
+                                    BorderThickness="0">
+                                <FontIcon Glyph="&#xE72D;"
+                                          FontSize="16"
+                                          Foreground="White" />
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Right Side Panel: Synced Lyrics or Interactive Queue -->
+                <Grid x:Name="FsSidePanelHost"
+                      x:FieldModifier="internal"
+                      Grid.Column="1"
+                      Visibility="Collapsed"
+                      VerticalAlignment="Stretch">
+                    <!-- Full Screen Lyrics -->
+                    <Grid x:Name="FsLyricsContainer" x:FieldModifier="internal" Visibility="Collapsed">
+                        <TextBlock x:Name="FsLyricsEmptyText"
+                                   x:FieldModifier="internal"
+                                   Text="No lyrics available for this track."
+                                   Style="{StaticResource SubtitleTextBlockStyle}"
+                                   Foreground="#CCFFFFFF"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Margin="24" />
+                        <ScrollView x:Name="FsLyricsScrollView"
+                                    x:FieldModifier="internal"
+                                    Background="Transparent"
+                                    ContentOrientation="Vertical"
+                                    VerticalScrollBarVisibility="Auto"
+                                    HorizontalScrollBarVisibility="Hidden"
+                                    Visibility="Collapsed">
+                            <StackPanel x:Name="FsLyricsLinesPanel"
+                                        x:FieldModifier="internal"
+                                        Background="Transparent"
+                                        Spacing="22"
+                                        Padding="8,80,36,280" />
+                        </ScrollView>
+                    </Grid>
+
+                    <!-- Full Screen Queue -->
+                    <Grid x:Name="FsQueueContainer" x:FieldModifier="internal" Visibility="Collapsed" RowSpacing="12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Name="FsQueueHeaderText"
+                                   x:FieldModifier="internal"
+                                   Grid.Row="0"
+                                   Text="Up next"
+                                   Style="{StaticResource SubtitleTextBlockStyle}"
+                                   Foreground="White"
+                                   Margin="6,0" />
+                        <ScrollView x:Name="FsQueueScrollView"
+                                    x:FieldModifier="internal"
+                                    Grid.Row="1"
+                                    Background="Transparent"
+                                    ContentOrientation="Vertical"
+                                    VerticalScrollBarVisibility="Auto"
+                                    HorizontalScrollBarVisibility="Hidden">
+                            <StackPanel x:Name="FsQueueItemsPanel"
+                                        x:FieldModifier="internal"
+                                        Background="Transparent"
+                                        Spacing="6"
+                                        Padding="2,4,10,24" />
+                        </ScrollView>
+                    </Grid>
+                </Grid>
+            </Grid>
+
+            <!-- Bottom Transport Bar -->
+            <Grid Grid.Row="2" Canvas.ZIndex="2" MaxWidth="920" HorizontalAlignment="Stretch" RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Spacing="0">
+                    <Slider x:Name="FsSeekSlider"
+                            x:FieldModifier="internal"
+                            Minimum="0"
+                            Maximum="100"
+                            Value="0"
+                            IsThumbToolTipEnabled="False" />
+                    <Grid Margin="0,-4,0,0">
+                        <TextBlock x:Name="FsCurrentTimeText"
+                                   x:FieldModifier="internal"
+                                   Text="0:00"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="#CCFFFFFF" />
+                        <TextBlock x:Name="FsTotalTimeText"
+                                   x:FieldModifier="internal"
+                                   Text="0:00"
+                                   HorizontalAlignment="Right"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="#CCFFFFFF" />
+                    </Grid>
+                </StackPanel>
+
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="1"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Center"
+                                Spacing="14">
+                        <ToggleButton x:Name="FsShuffleButton"
+                                      x:FieldModifier="internal"
+                                      Width="38" Height="38"
+                                      Padding="0"
+                                      CornerRadius="19">
+                            <FontIcon Glyph="&#xE8B1;" FontSize="14" />
+                        </ToggleButton>
+                        <Button x:Name="FsPrevButton"
+                                x:FieldModifier="internal"
+                                Width="42" Height="42"
+                                Padding="0"
+                                CornerRadius="21">
+                            <FontIcon Glyph="&#xE892;" FontSize="16" />
+                        </Button>
+                        <Button x:Name="FsPlayPauseButton"
+                                x:FieldModifier="internal"
+                                Width="52" Height="52"
+                                Padding="0"
+                                CornerRadius="26"
+                                Style="{StaticResource AccentButtonStyle}">
+                            <Grid>
+                                <FontIcon x:Name="FsPlayPauseIcon" x:FieldModifier="internal" Glyph="&#xE768;" FontSize="20" />
+                                <ProgressRing x:Name="FsPlayLoadingRing"
+                                              x:FieldModifier="internal"
+                                              Width="22" Height="22"
+                                              IsActive="False"
+                                              Visibility="Collapsed"
+                                              Foreground="White" />
+                            </Grid>
+                        </Button>
+                        <Button x:Name="FsNextButton"
+                                x:FieldModifier="internal"
+                                Width="42" Height="42"
+                                Padding="0"
+                                CornerRadius="21">
+                            <FontIcon Glyph="&#xE893;" FontSize="16" />
+                        </Button>
+                        <ToggleButton x:Name="FsRepeatButton"
+                                      x:FieldModifier="internal"
+                                      Width="38" Height="38"
+                                      Padding="0"
+                                      CornerRadius="19">
+                            <FontIcon x:Name="FsRepeatIcon" x:FieldModifier="internal" Glyph="&#xE8EE;" FontSize="14" />
+                        </ToggleButton>
+                    </StackPanel>
+
+                    <Grid Grid.Column="2"
+                          Width="180"
+                          HorizontalAlignment="Right"
+                          VerticalAlignment="Center"
+                          ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="FsMuteButton"
+                                x:FieldModifier="internal"
+                                Width="32" Height="32"
+                                Padding="0"
+                                Background="Transparent"
+                                BorderThickness="0">
+                            <FontIcon x:Name="FsVolumeIcon" x:FieldModifier="internal" Glyph="&#xE767;" FontSize="15" />
+                        </Button>
+                        <Slider x:Name="FsVolumeSlider"
+                                x:FieldModifier="internal"
+                                Grid.Column="1"
+                                Minimum="0"
+                                Maximum="100"
+                                Value="85"
+                                VerticalAlignment="Center" />
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>
