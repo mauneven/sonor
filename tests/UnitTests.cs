@@ -444,6 +444,27 @@ public class CoreBridgeIntegrationTests
     }
 
     [Fact]
+    public void LayoutPreferences_NormalizeAndDefaultCleanly_FreeSettings()
+    {
+        Assert.Equal("left", LayoutPreferencesHelper.NormalizePlayerLayout(null));
+        Assert.Equal("left", LayoutPreferencesHelper.NormalizePlayerLayout(""));
+        Assert.Equal("left", LayoutPreferencesHelper.NormalizePlayerLayout("invalid"));
+        Assert.Equal("left", LayoutPreferencesHelper.NormalizePlayerLayout("LEFT"));
+        Assert.Equal("right", LayoutPreferencesHelper.NormalizePlayerLayout(" right "));
+        Assert.Equal("bottom", LayoutPreferencesHelper.NormalizePlayerLayout("BOTTOM"));
+
+        Assert.Equal("right", LayoutPreferencesHelper.NormalizeAccountPosition(null));
+        Assert.Equal("right", LayoutPreferencesHelper.NormalizeAccountPosition(""));
+        Assert.Equal("right", LayoutPreferencesHelper.NormalizeAccountPosition("center"));
+        Assert.Equal("right", LayoutPreferencesHelper.NormalizeAccountPosition("RIGHT"));
+        Assert.Equal("left", LayoutPreferencesHelper.NormalizeAccountPosition(" Left "));
+
+        var defaults = new AppSettingsDto("en", "max");
+        Assert.Equal("left", defaults.PlayerLayout);
+        Assert.Equal("right", defaults.AccountPosition);
+    }
+
+    [Fact]
     public async Task LiveSearch_AllAndArtists_ReturnsArtistsAndSongs()
     {
         CoreBridge.Init();

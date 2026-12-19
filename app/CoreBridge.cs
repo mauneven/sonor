@@ -10,7 +10,9 @@ public record AppSettingsDto(
     [property: JsonPropertyName("sidebar_width")] double SidebarWidth = 392.0,
     [property: JsonPropertyName("close_to_tray")] bool CloseToTray = true,
     [property: JsonPropertyName("discord_rpc")] bool DiscordRpc = false,
-    [property: JsonPropertyName("discord_client_id")] string DiscordClientId = ""
+    [property: JsonPropertyName("discord_client_id")] string DiscordClientId = "",
+    [property: JsonPropertyName("player_layout")] string PlayerLayout = "left",
+    [property: JsonPropertyName("account_position")] string AccountPosition = "right"
 );
 
 public record ArtistRefDto(

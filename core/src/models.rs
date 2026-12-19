@@ -47,6 +47,12 @@ pub struct AppSettings {
     pub discord_rpc: bool,
     #[serde(default)]
     pub discord_client_id: String,
+    /// "left" (default) | "right" (reversed) | "bottom" (Spotify-style bottom bar)
+    #[serde(default = "default_player_layout")]
+    pub player_layout: String,
+    /// "right" (default) | "left" (above playing cover)
+    #[serde(default = "default_account_position")]
+    pub account_position: String,
 }
 
 fn default_language() -> String {
@@ -65,6 +71,28 @@ fn default_close_to_tray() -> bool {
     true
 }
 
+fn default_player_layout() -> String {
+    "left".into()
+}
+
+fn default_account_position() -> String {
+    "right".into()
+}
+
+impl AppSettings {
+    pub fn normalize(&mut self) {
+        self.player_layout = match self.player_layout.trim().to_ascii_lowercase().as_str() {
+            "right" => "right".into(),
+            "bottom" => "bottom".into(),
+            _ => "left".into(),
+        };
+        self.account_position = match self.account_position.trim().to_ascii_lowercase().as_str() {
+            "left" => "left".into(),
+            _ => "right".into(),
+        };
+    }
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
@@ -74,6 +102,8 @@ impl Default for AppSettings {
             close_to_tray: default_close_to_tray(),
             discord_rpc: false,
             discord_client_id: String::new(),
+            player_layout: default_player_layout(),
+            account_position: default_account_position(),
         }
     }
 }

@@ -769,6 +769,7 @@ public sealed partial class MainWindow
                 CompactPlayerBar.Background = GetCachedColorBrush(255, 8, 8, 10);
                 CompactPlayerBar.BorderBrush = GetCachedColorBrush(32, 255, 255, 255);
             }
+            SyncBottomBarThemeAndCoverStyle();
             ApplyMainNavBarPillStyle(overArtistBanner: overArtistBanner);
             return;
         }
@@ -792,6 +793,7 @@ public sealed partial class MainWindow
             CompactPlayerBar.ClearValue(Border.BackgroundProperty);
             CompactPlayerBar.ClearValue(Border.BorderBrushProperty);
         }
+        SyncBottomBarThemeAndCoverStyle();
     }
 
     private static WriteableBitmap CreateWriteableBitmapFromBgra(byte[] bgra, int width, int height)
@@ -1485,6 +1487,7 @@ public sealed partial class MainWindow
         double size = CoverBorder.Width > 10 ? CoverBorder.Width : 280.0;
         CoverBorder.CornerRadius = isVinyl ? new CornerRadius(size / 2.0) : new CornerRadius(10);
         CoverVinylCenterRing.Visibility = (isVinyl && hasTrack) ? Visibility.Visible : Visibility.Collapsed;
+        SyncBottomBarThemeAndCoverStyle();
 
         // 2. Fullscreen Cover (if realized)
         if (_fullScreenLoaded && FsCoverBorder is not null)

@@ -38,10 +38,12 @@ fn settings_file_path() -> Option<PathBuf> {
 }
 
 fn load_settings() -> AppSettings {
-    settings_file_path()
+    let mut s = settings_file_path()
         .and_then(|p| fs::read_to_string(p).ok())
         .and_then(|s| serde_json::from_str::<AppSettings>(&s).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    s.normalize();
+    s
 }
 
 fn save_settings(settings: &AppSettings) {
@@ -183,7 +185,8 @@ pub extern "C" fn sonor_get_settings() -> *mut c_char {
 pub unsafe extern "C" fn sonor_set_settings(json_ptr: *const c_char) -> *mut c_char {
     let raw = from_c_str(json_ptr);
     ffi_guard(move || match serde_json::from_str::<AppSettings>(&raw) {
-        Ok(s) => {
+        Ok(mut s) => {
+            s.normalize();
             let c = ctx();
             let quality_changed = if let Ok(mut guard) = c.settings.lock() {
                 let changed = guard.audio_quality != s.audio_quality;
@@ -967,6 +970,20 @@ mod tests {
             r#"{"language":"en","audio_quality":"high","sidebar_width":392.0,"close_to_tray":false}"#;
         let disabled: AppSettings = serde_json::from_str(disabled_json).expect("disabled json");
         assert!(!disabled.close_to_tray);
+        assert_eq!(disabled.player_layout, "left");
+        assert_eq!(disabled.account_position, "right");
+
+        let custom_json = r#"{"language":"en","audio_quality":"max","sidebar_width":392.0,"player_layout":"BOTTOM","account_position":"LEFT"}"#;
+        let mut custom: AppSettings = serde_json::from_str(custom_json).expect("custom layout json");
+        custom.normalize();
+        assert_eq!(custom.player_layout, "bottom");
+        assert_eq!(custom.account_position, "left");
+
+        let invalid_json = r#"{"language":"en","audio_quality":"max","player_layout":"weird","account_position":"center"}"#;
+        let mut invalid: AppSettings = serde_json::from_str(invalid_json).expect("invalid layout json");
+        invalid.normalize();
+        assert_eq!(invalid.player_layout, "left");
+        assert_eq!(invalid.account_position, "right");
     }
 
     #[test]

@@ -10,6 +10,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition x:Name="BottomBarRow" Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="SidebarColumn" Width="392" />
@@ -19,7 +20,7 @@
 
         <!-- Dynamic Album Ambient Glow Layer (Sonor Supporter Personalization â€” lazy-loaded on demand!) -->
         <Grid x:Name="AmbientGlowBackdrop"
-              Grid.RowSpan="2"
+              Grid.RowSpan="3"
               Grid.ColumnSpan="3"
               Canvas.ZIndex="0"
               IsHitTestVisible="False"
@@ -52,9 +53,9 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <!-- Full-Width Drag Backdrop spanning left, center gap, AND right gap between SearchBox and Account/Settings -->
@@ -584,7 +585,8 @@
             </StackPanel>
 
             <!-- Centered Native Transport Controls -->
-            <StackPanel Grid.Row="4"
+            <StackPanel x:Name="SidebarTransportRow"
+                        Grid.Row="4"
                         Orientation="Horizontal"
                         HorizontalAlignment="Center"
                         Spacing="12"

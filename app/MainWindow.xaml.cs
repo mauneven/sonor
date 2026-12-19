@@ -493,7 +493,7 @@ public sealed partial class MainWindow : Window
     {
         if (_miniPlayerLoaded) return;
         _miniView = new MiniPlayerOverlayView();
-        Grid.SetRowSpan(_miniView, 2);
+        Grid.SetRowSpan(_miniView, 3);
         Grid.SetColumnSpan(_miniView, 3);
         Canvas.SetZIndex(_miniView, 95);
         RootGrid.Children.Add(_miniView);
@@ -538,7 +538,7 @@ public sealed partial class MainWindow : Window
     {
         if (_fullScreenLoaded) return;
         _fsView = new FullScreenOverlayView();
-        Grid.SetRowSpan(_fsView, 2);
+        Grid.SetRowSpan(_fsView, 3);
         Grid.SetColumnSpan(_fsView, 3);
         Canvas.SetZIndex(_fsView, 100);
         RootGrid.Children.Add(_fsView);
@@ -893,6 +893,7 @@ public sealed partial class MainWindow : Window
 
                         // Restore queue, active track & listening history BEFORE loading Home so taste signals apply immediately!
                         RestoreSavedPlaybackState(savedPlayback);
+                        ApplyResponsiveLayout(_windowWidth > 100 ? _windowWidth : 1280.0);
 
                         if (cachedHome is { Count: > 0 })
                         {
@@ -1409,6 +1410,7 @@ public sealed partial class MainWindow : Window
                 ApplyCoverStyleVisuals();
                 UpdateAmbientColorFromCoverUrl(coverUrl);
                 SyncQueueIndexAndRender();
+                SyncBottomBarFullState();
                 _ = LoadLyricsForTrackAsync(track, _playGeneration);
             }
         }
@@ -1510,6 +1512,12 @@ public sealed partial class MainWindow : Window
         if (width < 760)
         {
             _isCompactMode = true;
+            if (_bottomBarLoaded && _bottomBarView is not null)
+                _bottomBarView.BottomPlayerBarBorder.Visibility = Visibility.Collapsed;
+            Grid.SetColumn(LeftSidebarGrid, 0);
+            Grid.SetColumn(SidebarSplitter, 1);
+            Grid.SetColumn(RightWorkspaceGrid, 2);
+            ApplySidebarShellMode(drawerOnly: false, "none");
             SplitterColumn.Width = new GridLength(0);
             SidebarSplitter.Visibility = Visibility.Collapsed;
 
@@ -1553,10 +1561,7 @@ public sealed partial class MainWindow : Window
                 {
                     TopTitleBarRow0.Height = new GridLength(46);
                     TopTitleBarGrid.Padding = GetTitleBarPaddingWithCaptionInsets();
-                    Grid.SetColumn(TopRightActionsPanel, 0);
-                    Grid.SetColumnSpan(TopRightActionsPanel, 3);
-                    TopRightActionsPanel.Margin = new Thickness(0);
-                    CompactTitleBarBrandText.Visibility = Visibility.Visible;
+                    ApplyTopBarAccountPosition(width, isUltraNarrow: true);
 
                     Grid.SetRow(SearchBox, 1);
                     Grid.SetColumn(SearchBox, 0);
@@ -1569,17 +1574,7 @@ public sealed partial class MainWindow : Window
                 {
                     TopTitleBarRow0.Height = new GridLength(52);
                     TopTitleBarGrid.Padding = GetTitleBarPaddingWithCaptionInsets();
-                    Grid.SetColumn(TopRightActionsPanel, 2);
-                    Grid.SetColumnSpan(TopRightActionsPanel, 1);
-                    TopRightActionsPanel.Margin = new Thickness(0);
-                    CompactTitleBarBrandText.Visibility = Visibility.Collapsed;
-
-                    Grid.SetRow(SearchBox, 0);
-                    Grid.SetColumn(SearchBox, 1);
-                    Grid.SetColumnSpan(SearchBox, 1);
-                    SearchBox.HorizontalAlignment = HorizontalAlignment.Center;
-                    SearchBox.Margin = new Thickness(0);
-                    SearchBox.Width = Math.Clamp(width - 456, 220, 320);
+                    ApplyTopBarAccountPosition(width, isUltraNarrow: false);
                 }
             }
 
@@ -1593,95 +1588,129 @@ public sealed partial class MainWindow : Window
             MainNavBarPill.HorizontalAlignment = HorizontalAlignment.Left;
             MainNavBarPill.Margin = new Thickness(0, 4, 0, 0);
         }
-        else if (width < 1020)
-        {
-            _isCompactMode = false;
-            _compactShowPlayer = false;
-            if (_compactPlayerBarLoaded && CompactPlayerBar is not null)
-                CompactPlayerBar.Visibility = Visibility.Collapsed;
-            CompactClosePlayerButton.Visibility = Visibility.Collapsed;
-            LeftSidebarGrid.Visibility = Visibility.Visible;
-            RightWorkspaceGrid.Visibility = Visibility.Visible;
-            LeftSidebarGrid.Padding = new Thickness(12, 0, 6, 14);
-            SearchBox.Visibility = Visibility.Visible;
-            TopRightActionsPanel.Visibility = Visibility.Visible;
-            SetTitleBar(TitleBarDragRegion);
-
-            double sideW = Math.Clamp(width * 0.36, 328.0, 356.0);
-            SidebarColumn.Width = new GridLength(sideW);
-            SplitterColumn.Width = new GridLength(6);
-            MainColumn.Width = new GridLength(1, GridUnitType.Star);
-            SidebarSplitter.Visibility = Visibility.Visible;
-            UpdateResponsiveCoverSize(sideW);
-
-            MainContentBorder.CornerRadius = new CornerRadius(8, 0, 0, 0);
-            MainContentBorder.BorderThickness = new Thickness(1, 1, 0, 0);
-            MainWorkspaceInnerGrid.Padding = new Thickness(18, 12, 12, 12);
-            TopTitleBarRow0.Height = new GridLength(52);
-            TopTitleBarGrid.Padding = GetTitleBarPaddingWithCaptionInsets();
-            Grid.SetColumn(TopRightActionsPanel, 2);
-            Grid.SetColumnSpan(TopRightActionsPanel, 1);
-            TopRightActionsPanel.Margin = new Thickness(0);
-            CompactTitleBarBrandText.Visibility = Visibility.Collapsed;
-            AccountLabel.Visibility = Visibility.Collapsed;
-            AccountButton.Padding = new Thickness(4);
-            Grid.SetRow(SearchBox, 0);
-            Grid.SetColumn(SearchBox, 1);
-            Grid.SetColumnSpan(SearchBox, 1);
-            SearchBox.HorizontalAlignment = HorizontalAlignment.Center;
-            SearchBox.Margin = new Thickness(0);
-            SearchBox.Width = Math.Clamp(width - 460, 240, 420);
-
-            Grid.SetRow(MainNavBarPill, 1);
-            MainNavBarPill.HorizontalAlignment = HorizontalAlignment.Left;
-            MainNavBarPill.Margin = new Thickness(0, 4, 0, 0);
-        }
         else
         {
+            bool isMedium = width < 1020;
             _isCompactMode = false;
             _compactShowPlayer = false;
             if (_compactPlayerBarLoaded && CompactPlayerBar is not null)
                 CompactPlayerBar.Visibility = Visibility.Collapsed;
             CompactClosePlayerButton.Visibility = Visibility.Collapsed;
-            LeftSidebarGrid.Visibility = Visibility.Visible;
             RightWorkspaceGrid.Visibility = Visibility.Visible;
-            LeftSidebarGrid.Padding = new Thickness(14, 0, 8, 14);
             SearchBox.Visibility = Visibility.Visible;
             TopRightActionsPanel.Visibility = Visibility.Visible;
             SetTitleBar(TitleBarDragRegion);
 
-            double maxSide = Math.Min(580.0, width * 0.42);
-            double savedW = Math.Clamp(_settings.SidebarWidth > 100 ? _settings.SidebarWidth : 392.0, 328.0, maxSide);
-            if (!_isResizingSidebar)
-            {
-                SidebarColumn.Width = new GridLength(savedW);
-                UpdateResponsiveCoverSize(savedW);
-            }
-            SplitterColumn.Width = new GridLength(8);
-            MainColumn.Width = new GridLength(1, GridUnitType.Star);
-            SidebarSplitter.Visibility = Visibility.Visible;
+            double maxSide = isMedium ? 356.0 : Math.Min(580.0, width * 0.42);
+            double sideW = isMedium
+                ? Math.Clamp(width * 0.36, 328.0, 356.0)
+                : Math.Clamp(_settings.SidebarWidth > 100 ? _settings.SidebarWidth : 392.0, 328.0, maxSide);
+            double splitterW = isMedium ? 6.0 : 8.0;
 
-            MainContentBorder.CornerRadius = new CornerRadius(8, 0, 0, 0);
-            MainContentBorder.BorderThickness = new Thickness(1, 1, 0, 0);
-            MainWorkspaceInnerGrid.Padding = new Thickness(28, 16, 20, 16);
+            if (IsBottomBarLayout)
+            {
+                EnsureBottomBarLoaded();
+                if (_bottomBarView is not null)
+                {
+                    _bottomBarView.BottomPlayerBarBorder.Visibility = Visibility.Visible;
+                    bool lyricsOpen = _bottomDrawerMode == "lyrics";
+                    bool queueOpen = _bottomDrawerMode == "queue";
+                    _bottomBarView.BottomLyricsToggleBtn.IsChecked = lyricsOpen;
+                    _bottomBarView.BottomQueueToggleBtn.IsChecked = queueOpen;
+                    if (lyricsOpen)
+                        _bottomBarView.BottomLyricsIcon.ClearValue(FontIcon.ForegroundProperty);
+                    else
+                        _bottomBarView.BottomLyricsIcon.Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary);
+                    if (queueOpen)
+                        _bottomBarView.BottomQueueIcon.ClearValue(FontIcon.ForegroundProperty);
+                    else
+                        _bottomBarView.BottomQueueIcon.Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary);
+                }
+
+                bool drawerOpen = _bottomDrawerMode is "lyrics" or "queue";
+                Grid.SetColumn(RightWorkspaceGrid, 0);
+                Grid.SetColumn(SidebarSplitter, 1);
+                Grid.SetColumn(LeftSidebarGrid, 2);
+
+                SidebarColumn.Width = new GridLength(1, GridUnitType.Star);
+                if (drawerOpen)
+                {
+                    SplitterColumn.Width = new GridLength(splitterW);
+                    if (!_isResizingSidebar)
+                        MainColumn.Width = new GridLength(sideW);
+                    SidebarSplitter.Visibility = Visibility.Visible;
+                    LeftSidebarGrid.Visibility = Visibility.Visible;
+                    LeftSidebarGrid.Padding = new Thickness(8, 0, 14, 10);
+                    ApplySidebarShellMode(drawerOnly: true, _bottomDrawerMode);
+                    MainContentBorder.CornerRadius = new CornerRadius(0, 8, 0, 0);
+                    MainContentBorder.BorderThickness = new Thickness(0, 1, 1, 0);
+                }
+                else
+                {
+                    SplitterColumn.Width = new GridLength(0);
+                    MainColumn.Width = new GridLength(0);
+                    SidebarSplitter.Visibility = Visibility.Collapsed;
+                    LeftSidebarGrid.Visibility = Visibility.Collapsed;
+                    MainContentBorder.CornerRadius = new CornerRadius(0);
+                    MainContentBorder.BorderThickness = new Thickness(0, 1, 0, 0);
+                }
+            }
+            else if (IsReversedSidebarLayout)
+            {
+                if (_bottomBarLoaded && _bottomBarView is not null)
+                    _bottomBarView.BottomPlayerBarBorder.Visibility = Visibility.Collapsed;
+                ApplySidebarShellMode(drawerOnly: false, "none");
+                LeftSidebarGrid.Visibility = Visibility.Visible;
+                LeftSidebarGrid.Padding = isMedium ? new Thickness(6, 0, 12, 14) : new Thickness(8, 0, 14, 14);
+
+                Grid.SetColumn(RightWorkspaceGrid, 0);
+                Grid.SetColumn(SidebarSplitter, 1);
+                Grid.SetColumn(LeftSidebarGrid, 2);
+                SidebarColumn.Width = new GridLength(1, GridUnitType.Star);
+                SplitterColumn.Width = new GridLength(splitterW);
+                if (!_isResizingSidebar)
+                {
+                    MainColumn.Width = new GridLength(sideW);
+                    UpdateResponsiveCoverSize(sideW);
+                }
+                SidebarSplitter.Visibility = Visibility.Visible;
+                MainContentBorder.CornerRadius = new CornerRadius(0, 8, 0, 0);
+                MainContentBorder.BorderThickness = new Thickness(0, 1, 1, 0);
+            }
+            else
+            {
+                if (_bottomBarLoaded && _bottomBarView is not null)
+                    _bottomBarView.BottomPlayerBarBorder.Visibility = Visibility.Collapsed;
+                ApplySidebarShellMode(drawerOnly: false, "none");
+                LeftSidebarGrid.Visibility = Visibility.Visible;
+                LeftSidebarGrid.Padding = isMedium ? new Thickness(12, 0, 6, 14) : new Thickness(14, 0, 8, 14);
+
+                Grid.SetColumn(LeftSidebarGrid, 0);
+                Grid.SetColumn(SidebarSplitter, 1);
+                Grid.SetColumn(RightWorkspaceGrid, 2);
+                if (!_isResizingSidebar)
+                {
+                    SidebarColumn.Width = new GridLength(sideW);
+                    UpdateResponsiveCoverSize(sideW);
+                }
+                SplitterColumn.Width = new GridLength(splitterW);
+                MainColumn.Width = new GridLength(1, GridUnitType.Star);
+                SidebarSplitter.Visibility = Visibility.Visible;
+                MainContentBorder.CornerRadius = new CornerRadius(8, 0, 0, 0);
+                MainContentBorder.BorderThickness = new Thickness(1, 1, 0, 0);
+            }
+
+            MainWorkspaceInnerGrid.Padding = isMedium ? new Thickness(18, 12, 12, 12) : new Thickness(28, 16, 20, 16);
             TopTitleBarRow0.Height = new GridLength(52);
             TopTitleBarGrid.Padding = GetTitleBarPaddingWithCaptionInsets();
-            Grid.SetColumn(TopRightActionsPanel, 2);
-            Grid.SetColumnSpan(TopRightActionsPanel, 1);
-            TopRightActionsPanel.Margin = new Thickness(0);
-            CompactTitleBarBrandText.Visibility = Visibility.Collapsed;
-            AccountLabel.Visibility = Visibility.Visible;
-            AccountButton.Padding = new Thickness(6, 4, 12, 4);
-            Grid.SetRow(SearchBox, 0);
-            Grid.SetColumn(SearchBox, 1);
-            Grid.SetColumnSpan(SearchBox, 1);
-            SearchBox.HorizontalAlignment = HorizontalAlignment.Center;
-            SearchBox.Margin = new Thickness(0);
-            SearchBox.Width = Math.Clamp(width - 660, 340, 460);
+            ApplyTopBarAccountPosition(width, isUltraNarrow: false);
 
-            Grid.SetRow(MainNavBarPill, 0);
-            MainNavBarPill.HorizontalAlignment = HorizontalAlignment.Right;
-            MainNavBarPill.Margin = new Thickness(0);
+            AccountLabel.Visibility = isMedium ? Visibility.Collapsed : Visibility.Visible;
+            AccountButton.Padding = isMedium ? new Thickness(4) : new Thickness(6, 4, 12, 4);
+
+            Grid.SetRow(MainNavBarPill, isMedium ? 1 : 0);
+            MainNavBarPill.HorizontalAlignment = isMedium ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            MainNavBarPill.Margin = isMedium ? new Thickness(0, 4, 0, 0) : new Thickness(0);
         }
 
         // Re-layout Settings cards cleanly when crossing Compact <-> Medium/Wide breakpoint
@@ -1746,7 +1775,8 @@ public sealed partial class MainWindow : Window
     {
         _isResizingSidebar = true;
         _resizeStartX = e.GetCurrentPoint(null).Position.X;
-        _resizeStartWidth = SidebarColumn.ActualWidth;
+        bool sideOnRight = IsReversedSidebarLayout || IsBottomBarLayout;
+        _resizeStartWidth = sideOnRight ? MainColumn.ActualWidth : SidebarColumn.ActualWidth;
         SidebarSplitter.CapturePointer(e.Pointer);
         SplitterLine.Opacity = 0.85;
     }
@@ -1755,10 +1785,15 @@ public sealed partial class MainWindow : Window
     {
         if (!_isResizingSidebar) return;
         double currentX = e.GetCurrentPoint(null).Position.X;
-        double delta = currentX - _resizeStartX;
+        bool sideOnRight = IsReversedSidebarLayout || IsBottomBarLayout;
+        double delta = sideOnRight ? (_resizeStartX - currentX) : (currentX - _resizeStartX);
         double newWidth = Math.Clamp(_resizeStartWidth + delta, 320.0, 660.0);
-        SidebarColumn.Width = new GridLength(newWidth);
-        UpdateResponsiveCoverSize(newWidth);
+        if (sideOnRight)
+            MainColumn.Width = new GridLength(newWidth);
+        else
+            SidebarColumn.Width = new GridLength(newWidth);
+        if (!IsBottomBarLayout)
+            UpdateResponsiveCoverSize(newWidth);
     }
 
     private void SidebarSplitter_PointerReleased(object sender, PointerRoutedEventArgs e)
@@ -1768,7 +1803,8 @@ public sealed partial class MainWindow : Window
         SidebarSplitter.ReleasePointerCaptures();
         SplitterLine.Opacity = 0;
 
-        double finalW = Math.Round(SidebarColumn.ActualWidth);
+        bool sideOnRight = IsReversedSidebarLayout || IsBottomBarLayout;
+        double finalW = Math.Round(sideOnRight ? MainColumn.ActualWidth : SidebarColumn.ActualWidth);
         if (Math.Abs(finalW - _settings.SidebarWidth) >= 2)
         {
             SaveSettingsBackground(_settings with { SidebarWidth = finalW });
@@ -1881,6 +1917,7 @@ public sealed partial class MainWindow : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(NextButton, L10n.Get("next"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(BackButton, L10n.Get("back"));
         UpdateRepeatTooltip();
+        SyncBottomBarLocalization();
 
         if (_playbackErrorBarLoaded && PlaybackErrorBar is not null)
             PlaybackErrorBar.Title = L10n.Get("playback_error");
@@ -2471,6 +2508,8 @@ public sealed partial class MainWindow : Window
                     if (secChanged) MiniCurrentTimeText.Text = posText!;
                     _syncingMiniSlider = false;
                 }
+                if (_bottomBarLoaded && IsBottomBarLayout)
+                    SyncBottomBarTimeline(clamped, _durationSecs, forceDuration: durationChanged);
             }
         }
 
@@ -2517,6 +2556,7 @@ public sealed partial class MainWindow : Window
         PlayLoadingRing.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
         PlayPauseIcon.Visibility = loading ? Visibility.Collapsed : Visibility.Visible;
         PlayPauseIcon.Glyph = playing ? "\uE769" : "\uE768";
+        SyncBottomBarTransport(status);
 
         if (_compactPlayerBarLoaded)
         {
@@ -6841,6 +6881,64 @@ public sealed partial class MainWindow : Window
             }
         };
 
+        // 3c. Player Layout Card (100% Free — Left / Right Reversed / Bottom Bar Spotify-style)
+        var layoutCombo = new ComboBox
+        {
+            MinWidth = 180,
+            MaxWidth = 320,
+            HorizontalAlignment = compactSettings ? HorizontalAlignment.Stretch : HorizontalAlignment.Right
+        };
+        if (!compactSettings) layoutCombo.Width = 260;
+        layoutCombo.Items.Add(new ComboBoxItem { Content = L10n.Get("layout_left"), Tag = LayoutPreferencesHelper.LayoutLeft });
+        layoutCombo.Items.Add(new ComboBoxItem { Content = L10n.Get("layout_right"), Tag = LayoutPreferencesHelper.LayoutRight });
+        layoutCombo.Items.Add(new ComboBoxItem { Content = L10n.Get("layout_bottom"), Tag = LayoutPreferencesHelper.LayoutBottom });
+        layoutCombo.SelectedIndex = ActivePlayerLayout switch
+        {
+            LayoutPreferencesHelper.LayoutRight => 1,
+            LayoutPreferencesHelper.LayoutBottom => 2,
+            _ => 0
+        };
+        layoutCombo.SelectionChanged += (_, _) =>
+        {
+            if (layoutCombo.SelectedItem is ComboBoxItem item && item.Tag is string mode && mode != ActivePlayerLayout)
+            {
+                SaveSettingsBackground(_settings with { PlayerLayout = mode });
+                ApplyResponsiveLayout(_windowWidth > 100 ? _windowWidth : 1280.0);
+            }
+        };
+        MainContentStack.Children.Add(BuildSettingsCard(
+            "\uE8A9",
+            L10n.Get("settings_layout"),
+            L10n.Get("settings_layout_desc"),
+            layoutCombo,
+            compactSettings));
+
+        // 3d. Top Bar Account & Settings Position Card (100% Free — Top Right / Top Left)
+        var accountPosCombo = new ComboBox
+        {
+            MinWidth = 180,
+            MaxWidth = 320,
+            HorizontalAlignment = compactSettings ? HorizontalAlignment.Stretch : HorizontalAlignment.Right
+        };
+        if (!compactSettings) accountPosCombo.Width = 260;
+        accountPosCombo.Items.Add(new ComboBoxItem { Content = L10n.Get("account_pos_right"), Tag = LayoutPreferencesHelper.AccountRight });
+        accountPosCombo.Items.Add(new ComboBoxItem { Content = L10n.Get("account_pos_left"), Tag = LayoutPreferencesHelper.AccountLeft });
+        accountPosCombo.SelectedIndex = ActiveAccountPosition == LayoutPreferencesHelper.AccountLeft ? 1 : 0;
+        accountPosCombo.SelectionChanged += (_, _) =>
+        {
+            if (accountPosCombo.SelectedItem is ComboBoxItem item && item.Tag is string pos && pos != ActiveAccountPosition)
+            {
+                SaveSettingsBackground(_settings with { AccountPosition = pos });
+                ApplyResponsiveLayout(_windowWidth > 100 ? _windowWidth : 1280.0);
+            }
+        };
+        MainContentStack.Children.Add(BuildSettingsCard(
+            "\uE77B",
+            L10n.Get("settings_account_pos"),
+            L10n.Get("settings_account_pos_desc"),
+            accountPosCombo,
+            compactSettings));
+
         // 2nd Section: Personalization (Sonor Supporter $2.99 lifetime visual themes & polish)
         AppendPersonalizationSettingsSection(compactSettings);
 
@@ -8708,6 +8806,7 @@ public sealed partial class MainWindow : Window
 
         LikeIcon.Glyph = glyph;
         LikeIcon.Foreground = brush;
+        SyncBottomBarLike();
 
         string tip = L10n.Get(isLiked ? "unlike" : "like");
         ToolTipService.SetToolTip(LikeButton, tip);
@@ -8940,6 +9039,8 @@ public sealed partial class MainWindow : Window
             ModeLyricsItem.IsVisible = true;
             if (_miniPlayerLoaded) MiniTabLyricsBtn.Visibility = Visibility.Visible;
             if (_fullScreenLoaded) FsLyricsToggleButton.Visibility = Visibility.Visible;
+            if (_bottomBarLoaded && _bottomBarView is not null)
+                _bottomBarView.BottomLyricsToggleBtn.Visibility = Visibility.Visible;
             return;
         }
 
@@ -9842,6 +9943,7 @@ public sealed partial class MainWindow : Window
         SleepTimerIcon.Foreground = active ? accentBrush : secondaryBrush;
         SleepTimerBadgeText.Text = badge;
         SleepTimerBadgeText.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        SyncBottomBarSleepTimer();
 
         string tip = active
             ? $"{L10n.Get("sleep_timer")} ({(_sleepTimer.Mode == SleepTimerMode.EndOfTrack ? L10n.Get("sleep_end_of_track") : badge)})"
@@ -12652,6 +12754,8 @@ public sealed partial class MainWindow : Window
             PlaybackErrorBar.IsOpen = false;
         UpdateSmtcMetadata(track);
         UpdateLikeButtonState();
+        SyncBottomBarTrackMeta(title, artist, CoverImage.Source);
+        SyncBottomBarTimeline(clampedPos, _durationSecs, forceDuration: true);
         if (_isFullScreen)
             SyncFullScreenState();
         if (_isMiniPlayer)
@@ -13653,12 +13757,19 @@ public sealed partial class MainWindow : Window
             _shuffle = FsShuffleButton.IsChecked == true;
             ShuffleButton.IsChecked = _shuffle;
         }
+        else if (_bottomBarLoaded && _bottomBarView is not null && ReferenceEquals(sender, _bottomBarView.BottomShuffleButton))
+        {
+            _shuffle = _bottomBarView.BottomShuffleButton.IsChecked == true;
+            ShuffleButton.IsChecked = _shuffle;
+            if (_fullScreenLoaded) FsShuffleButton.IsChecked = _shuffle;
+        }
         else
         {
             _shuffle = ShuffleButton.IsChecked == true;
             if (_fullScreenLoaded)
                 FsShuffleButton.IsChecked = _shuffle;
         }
+        SyncBottomBarShuffleRepeat();
         SavePlaybackSession();
         ScheduleNextTrackPreload();
     }
@@ -13673,6 +13784,7 @@ public sealed partial class MainWindow : Window
             FsRepeatButton.IsChecked = _repeatMode != 0;
             FsRepeatIcon.Glyph = _repeatMode == 2 ? "\uE8ED" : "\uE8EE";
         }
+        SyncBottomBarShuffleRepeat();
         UpdateRepeatTooltip();
         SavePlaybackSession();
         ScheduleNextTrackPreload();
@@ -13720,6 +13832,7 @@ public sealed partial class MainWindow : Window
             FsVolumeIcon.Glyph = VolumeIcon.Glyph;
             _syncingFsSliders = false;
         }
+        SyncBottomBarVolume();
         CoreBridge.SetVolume((float)(_volume / 100.0));
         _ = SyncPremiumAudioVolumeAsync();
         SavePlaybackSession();
@@ -13738,6 +13851,7 @@ public sealed partial class MainWindow : Window
         VolumeIcon.Glyph = _isMuted ? "\uE74F" : "\uE767";
         if (_fullScreenLoaded)
             FsVolumeIcon.Glyph = VolumeIcon.Glyph;
+        SyncBottomBarVolume();
         VolumePercentText.Text = _isMuted ? "0%" : $"{(int)Math.Round(_volume)}%";
         CoreBridge.SetVolume(_isMuted ? 0f : (float)(_volume / 100.0));
         _ = SyncPremiumAudioVolumeAsync();

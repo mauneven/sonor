@@ -29,6 +29,7 @@
     <Compile Include="..\app\HomePersonalizationHelper.cs" Link="HomePersonalizationHelper.cs" />
     <Compile Include="..\app\NavigationHistory.cs" Link="NavigationHistory.cs" />
     <Compile Include="..\app\BoundedCacheHelper.cs" Link="BoundedCacheHelper.cs" />
+    <Compile Include="..\app\LayoutPreferencesHelper.cs" Link="LayoutPreferencesHelper.cs" />
     <Compile Include="..\app\CoreBridge.cs" Link="CoreBridge.cs" />
   </ItemGroup>
 

@@ -400,6 +400,15 @@ public static class L10n
             ["home_from_your_library"] = "De tu biblioteca",
             ["sign_in_to_save_album"] = "Inicia sesión para guardar álbumes",
             ["album_save_error"] = "No se pudo actualizar el estado del álbum",
+            ["settings_layout"] = "Diseño del reproductor",
+            ["settings_layout_desc"] = "Elige dónde aparece el reproductor en la ventana. El buscador siempre se mantiene centrado en el espacio libre.",
+            ["layout_left"] = "Barra lateral izquierda (predeterminado)",
+            ["layout_right"] = "Barra lateral derecha (invertido)",
+            ["layout_bottom"] = "Barra inferior (estilo Spotify)",
+            ["settings_account_pos"] = "Posición de cuenta y configuración",
+            ["settings_account_pos_desc"] = "Mueve los botones de cuenta y configuración en la barra superior.",
+            ["account_pos_right"] = "Arriba a la derecha (predeterminado)",
+            ["account_pos_left"] = "Arriba a la izquierda (sobre el reproductor)",
     };
 
     private static Dictionary<string, string> BuildEn() => new(StringComparer.Ordinal)
@@ -632,6 +641,15 @@ public static class L10n
             ["home_from_your_library"] = "From your library",
             ["sign_in_to_save_album"] = "Sign in to save albums",
             ["album_save_error"] = "Could not update album library status",
+            ["settings_layout"] = "Player layout",
+            ["settings_layout_desc"] = "Choose where the player sits in the window. Search stays cleanly centered in the free space.",
+            ["layout_left"] = "Left sidebar (default)",
+            ["layout_right"] = "Right sidebar (reversed)",
+            ["layout_bottom"] = "Bottom bar (Spotify style)",
+            ["settings_account_pos"] = "Account & settings position",
+            ["settings_account_pos_desc"] = "Move the account and settings buttons in the top bar.",
+            ["account_pos_right"] = "Top right (default)",
+            ["account_pos_left"] = "Top left (above player)",
     };
 
     private static Dictionary<string, string> BuildPt() => new(StringComparer.Ordinal)
@@ -827,6 +845,15 @@ public static class L10n
             ["home_from_your_library"] = "Da sua biblioteca",
             ["sign_in_to_save_album"] = "Entre para salvar álbuns",
             ["album_save_error"] = "Não foi possível atualizar o álbum na biblioteca",
+            ["settings_layout"] = "Layout do reprodutor",
+            ["settings_layout_desc"] = "Escolha onde o reprodutor aparece na janela. A busca permanece centralizada no espaço livre.",
+            ["layout_left"] = "Barra lateral esquerda (padrão)",
+            ["layout_right"] = "Barra lateral direita (invertido)",
+            ["layout_bottom"] = "Barra inferior (estilo Spotify)",
+            ["settings_account_pos"] = "Posição da conta e configurações",
+            ["settings_account_pos_desc"] = "Mova os botões de conta e configurações na barra superior.",
+            ["account_pos_right"] = "Superior direita (padrão)",
+            ["account_pos_left"] = "Superior esquerda (acima do reprodutor)",
     };
 
     private static Dictionary<string, string> BuildZhCn() => new(StringComparer.Ordinal)
@@ -1022,6 +1049,15 @@ public static class L10n
             ["home_from_your_library"] = "来自你的媒体库",
             ["sign_in_to_save_album"] = "登录后即可收藏专辑",
             ["album_save_error"] = "无法更新专辑收藏状态",
+            ["settings_layout"] = "播放器布局",
+            ["settings_layout_desc"] = "选择播放器在窗口中的位置。搜索栏始终居中显示在空白区域。",
+            ["layout_left"] = "左侧边栏（默认）",
+            ["layout_right"] = "右侧边栏（反转）",
+            ["layout_bottom"] = "底部播放栏（Spotify 风格）",
+            ["settings_account_pos"] = "账号与设置位置",
+            ["settings_account_pos_desc"] = "调整顶部栏中账号与设置按钮的位置。",
+            ["account_pos_right"] = "右上角（默认）",
+            ["account_pos_left"] = "左上角（播放器上方）",
     };
 
     private static Dictionary<string, string> BuildZhTw() => new(StringComparer.Ordinal)
@@ -1217,6 +1253,15 @@ public static class L10n
             ["home_from_your_library"] = "來自你的媒體庫",
             ["sign_in_to_save_album"] = "登入後即可收藏專輯",
             ["album_save_error"] = "無法更新專輯收藏狀態",
+            ["settings_layout"] = "播放器版面配置",
+            ["settings_layout_desc"] = "選擇播放器在視窗中的位置。搜尋列會保持在空白區域正中央。",
+            ["layout_left"] = "左側邊欄（預設）",
+            ["layout_right"] = "右側邊欄（反轉）",
+            ["layout_bottom"] = "底部播放列（Spotify 風格）",
+            ["settings_account_pos"] = "帳號與設定位置",
+            ["settings_account_pos_desc"] = "移動頂部列中的帳號與設定按鈕位置。",
+            ["account_pos_right"] = "右上角（預設）",
+            ["account_pos_left"] = "左上角（播放器上方）",
     };
 
     private static Dictionary<string, string> BuildFr() => new(StringComparer.Ordinal)
@@ -1412,6 +1457,15 @@ public static class L10n
             ["home_from_your_library"] = "De votre bibliothèque",
             ["sign_in_to_save_album"] = "Connectez-vous pour enregistrer des albums",
             ["album_save_error"] = "Impossible de mettre à jour l'album",
+            ["settings_layout"] = "Disposition du lecteur",
+            ["settings_layout_desc"] = "Choisissez l'emplacement du lecteur dans la fenêtre. La recherche reste centrée dans l'espace libre.",
+            ["layout_left"] = "Barre latérale gauche (par défaut)",
+            ["layout_right"] = "Barre latérale droite (inversée)",
+            ["layout_bottom"] = "Barre inférieure (style Spotify)",
+            ["settings_account_pos"] = "Position du compte et des paramètres",
+            ["settings_account_pos_desc"] = "Déplacez les boutons de compte et de paramètres dans la barre supérieure.",
+            ["account_pos_right"] = "En haut à droite (par défaut)",
+            ["account_pos_left"] = "En haut à gauche (au-dessus du lecteur)",
     };
 
     private static Dictionary<string, string> BuildDe() => new(StringComparer.Ordinal)
@@ -1607,6 +1661,15 @@ public static class L10n
             ["home_from_your_library"] = "Aus deiner Mediathek",
             ["sign_in_to_save_album"] = "Zum Speichern von Alben anmelden",
             ["album_save_error"] = "Albumstatus konnte nicht aktualisiert werden",
+            ["settings_layout"] = "Player-Layout",
+            ["settings_layout_desc"] = "Wähle, wo der Player im Fenster angezeigt wird. Die Suche bleibt zentriert im freien Bereich.",
+            ["layout_left"] = "Linke Seitenleiste (Standard)",
+            ["layout_right"] = "Rechte Seitenleiste (umgekehrt)",
+            ["layout_bottom"] = "Untere Leiste (Spotify-Stil)",
+            ["settings_account_pos"] = "Position von Konto & Einstellungen",
+            ["settings_account_pos_desc"] = "Verschiebe die Konto- und Einstellungs-Schaltflächen in der oberen Leiste.",
+            ["account_pos_right"] = "Oben rechts (Standard)",
+            ["account_pos_left"] = "Oben links (über dem Player)",
     };
 
     private static Dictionary<string, string> BuildIt() => new(StringComparer.Ordinal)
@@ -1802,6 +1865,15 @@ public static class L10n
             ["home_from_your_library"] = "Dalla tua libreria",
             ["sign_in_to_save_album"] = "Accedi per salvare gli album",
             ["album_save_error"] = "Impossibile aggiornare lo stato dell'album",
+            ["settings_layout"] = "Layout del lettore",
+            ["settings_layout_desc"] = "Scegli dove posizionare il lettore nella finestra. La ricerca resta centrata nello spazio libero.",
+            ["layout_left"] = "Barra laterale sinistra (predefinito)",
+            ["layout_right"] = "Barra laterale destra (invertito)",
+            ["layout_bottom"] = "Barra inferiore (stile Spotify)",
+            ["settings_account_pos"] = "Posizione account e impostazioni",
+            ["settings_account_pos_desc"] = "Sposta i pulsanti di account e impostazioni nella barra superiore.",
+            ["account_pos_right"] = "In alto a destra (predefinito)",
+            ["account_pos_left"] = "In alto a sinistra (sopra il lettore)",
     };
 
     private static Dictionary<string, string> BuildJa() => new(StringComparer.Ordinal)
@@ -1997,6 +2069,15 @@ public static class L10n
             ["home_from_your_library"] = "ライブラリから",
             ["sign_in_to_save_album"] = "アルバムを保存するにはログインしてください",
             ["album_save_error"] = "アルバムの保存状態を更新できませんでした",
+            ["settings_layout"] = "プレーヤーのレイアウト",
+            ["settings_layout_desc"] = "ウィンドウ内のプレーヤー位置を選択します。検索バーは空きスペースの中央に保たれます。",
+            ["layout_left"] = "左サイドバー（既定）",
+            ["layout_right"] = "右サイドバー（反転）",
+            ["layout_bottom"] = "下部バー（Spotify スタイル）",
+            ["settings_account_pos"] = "アカウントと設定の位置",
+            ["settings_account_pos_desc"] = "上部バーのアカウントと設定ボタンの位置を移動します。",
+            ["account_pos_right"] = "右上（既定）",
+            ["account_pos_left"] = "左上（プレーヤーの上）",
     };
 
     private static Dictionary<string, string> BuildKo() => new(StringComparer.Ordinal)
@@ -2192,6 +2273,15 @@ public static class L10n
             ["home_from_your_library"] = "보관함에서",
             ["sign_in_to_save_album"] = "앨범을 저장하려면 로그인하세요",
             ["album_save_error"] = "앨범 저장 상태를 업데이트할 수 없습니다",
+            ["settings_layout"] = "플레이어 레이아웃",
+            ["settings_layout_desc"] = "창에서 플레이어 위치를 선택합니다. 검색창은 빈 공간의 중앙에 유지됩니다.",
+            ["layout_left"] = "왼쪽 사이드바 (기본값)",
+            ["layout_right"] = "오른쪽 사이드바 (반전)",
+            ["layout_bottom"] = "하단 바 (Spotify 스타일)",
+            ["settings_account_pos"] = "계정 및 설정 위치",
+            ["settings_account_pos_desc"] = "상단 바에서 계정 및 설정 버튼의 위치를 이동합니다.",
+            ["account_pos_right"] = "오른쪽 상단 (기본값)",
+            ["account_pos_left"] = "왼쪽 상단 (플레이어 위)",
     };
 
     private static Dictionary<string, string> BuildRu() => new(StringComparer.Ordinal)
@@ -2387,6 +2477,15 @@ public static class L10n
             ["home_from_your_library"] = "Из вашей медиатеки",
             ["sign_in_to_save_album"] = "Войдите, чтобы сохранять альбомы",
             ["album_save_error"] = "Не удалось обновить статус альбома",
+            ["settings_layout"] = "Расположение плеера",
+            ["settings_layout_desc"] = "Выберите, где отображается плеер в окне. Поиск всегда остаётся по центру свободного пространства.",
+            ["layout_left"] = "Левая боковая панель (по умолчанию)",
+            ["layout_right"] = "Правая боковая панель (инверсия)",
+            ["layout_bottom"] = "Нижняя панель (стиль Spotify)",
+            ["settings_account_pos"] = "Расположение аккаунта и настроек",
+            ["settings_account_pos_desc"] = "Переместите кнопки аккаунта и настроек на верхней панели.",
+            ["account_pos_right"] = "Сверху справа (по умолчанию)",
+            ["account_pos_left"] = "Сверху слева (над плеером)",
     };
 
     private static Dictionary<string, string> BuildAr() => new(StringComparer.Ordinal)
@@ -2582,6 +2681,15 @@ public static class L10n
             ["home_from_your_library"] = "من مكتبتك",
             ["sign_in_to_save_album"] = "سجّل الدخول لحفظ الألبومات",
             ["album_save_error"] = "تعذّر تحديث حالة حفظ الألبوم",
+            ["settings_layout"] = "تخطيط المشغّل",
+            ["settings_layout_desc"] = "اختر موضع المشغّل في النافذة. يظل شريط البحث متمركزاً في المساحة الحرة.",
+            ["layout_left"] = "الشريط الجانبي الأيسر (افتراضي)",
+            ["layout_right"] = "الشريط الجانبي الأيمن (معكوس)",
+            ["layout_bottom"] = "الشريط السفلي (بأسلوب Spotify)",
+            ["settings_account_pos"] = "موضع الحساب والإعدادات",
+            ["settings_account_pos_desc"] = "انقل أزرار الحساب والإعدادات في الشريط العلوي.",
+            ["account_pos_right"] = "أعلى اليمين (افتراضي)",
+            ["account_pos_left"] = "أعلى اليسار (فوق المشغّل)",
     };
 
     private static Dictionary<string, string> BuildHi() => new(StringComparer.Ordinal)
@@ -2777,6 +2885,15 @@ public static class L10n
             ["home_from_your_library"] = "आपकी लाइब्रेरी से",
             ["sign_in_to_save_album"] = "एल्बम सहेजने के लिए साइन इन करें",
             ["album_save_error"] = "एल्बम की स्थिति अपडेट नहीं हो सकी",
+            ["settings_layout"] = "प्लेयर लेआउट",
+            ["settings_layout_desc"] = "चुनें कि विंडो में प्लेयर कहाँ दिखे। खोज बार हमेशा खाली जगह के केंद्र में रहता है।",
+            ["layout_left"] = "बायाँ साइडबार (डिफ़ॉल्ट)",
+            ["layout_right"] = "दायाँ साइडबार (उल्टा)",
+            ["layout_bottom"] = "निचला बार (Spotify शैली)",
+            ["settings_account_pos"] = "खाता और सेटिंग्स की स्थिति",
+            ["settings_account_pos_desc"] = "शीर्ष बार में खाता और सेटिंग्स बटन की स्थिति बदलें।",
+            ["account_pos_right"] = "ऊपर दाएँ (डिफ़ॉल्ट)",
+            ["account_pos_left"] = "ऊपर बाएँ (प्लेयर के ऊपर)",
     };
 
     private static Dictionary<string, string> BuildTr() => new(StringComparer.Ordinal)
@@ -2972,6 +3089,15 @@ public static class L10n
             ["home_from_your_library"] = "Kitaplığından",
             ["sign_in_to_save_album"] = "Albüm kaydetmek için oturum açın",
             ["album_save_error"] = "Albüm kitaplık durumu güncellenemedi",
+            ["settings_layout"] = "Oynatıcı düzeni",
+            ["settings_layout_desc"] = "Oynatıcının pencerede nerede görüneceğini seçin. Arama çubuğu boş alanda ortalanmış kalır.",
+            ["layout_left"] = "Sol kenar çubuğu (varsayılan)",
+            ["layout_right"] = "Sağ kenar çubuğu (ters)",
+            ["layout_bottom"] = "Alt çubuk (Spotify stili)",
+            ["settings_account_pos"] = "Hesap ve ayarlar konumu",
+            ["settings_account_pos_desc"] = "Üst çubuktaki hesap ve ayarlar düğmelerini taşıyın.",
+            ["account_pos_right"] = "Sağ üst (varsayılan)",
+            ["account_pos_left"] = "Sol üst (oynatıcının üstünde)",
     };
 
     private static Dictionary<string, string> BuildPl() => new(StringComparer.Ordinal)
@@ -3167,6 +3293,15 @@ public static class L10n
             ["home_from_your_library"] = "Z Twojej biblioteki",
             ["sign_in_to_save_album"] = "Zaloguj się, aby zapisywać albumy",
             ["album_save_error"] = "Nie udało się zaktualizować stanu albumu",
+            ["settings_layout"] = "Układ odtwarzacza",
+            ["settings_layout_desc"] = "Wybierz miejsce odtwarzacza w oknie. Wyszukiwarka pozostaje wyśrodkowana w wolnej przestrzeni.",
+            ["layout_left"] = "Lewy pasek boczny (domyślny)",
+            ["layout_right"] = "Prawy pasek boczny (odwrócony)",
+            ["layout_bottom"] = "Dolny pasek (styl Spotify)",
+            ["settings_account_pos"] = "Pozycja konta i ustawień",
+            ["settings_account_pos_desc"] = "Przenieś przyciski konta i ustawień na górnym pasku.",
+            ["account_pos_right"] = "Prawy górny róg (domyślnie)",
+            ["account_pos_left"] = "Lewy górny róg (nad odtwarzaczem)",
     };
 
     private static Dictionary<string, string> BuildNl() => new(StringComparer.Ordinal)
@@ -3362,6 +3497,15 @@ public static class L10n
             ["home_from_your_library"] = "Uit je bibliotheek",
             ["sign_in_to_save_album"] = "Log in om albums op te slaan",
             ["album_save_error"] = "Kan albumstatus niet bijwerken",
+            ["settings_layout"] = "Spelerindeling",
+            ["settings_layout_desc"] = "Kies waar de speler in het venster staat. De zoekbalk blijft gecentreerd in de vrije ruimte.",
+            ["layout_left"] = "Linkerzijbalk (standaard)",
+            ["layout_right"] = "Rechterzijbalk (omgekeerd)",
+            ["layout_bottom"] = "Onderste balk (Spotify-stijl)",
+            ["settings_account_pos"] = "Positie van account en instellingen",
+            ["settings_account_pos_desc"] = "Verplaats de knoppen voor account en instellingen in de bovenste balk.",
+            ["account_pos_right"] = "Rechtsboven (standaard)",
+            ["account_pos_left"] = "Linksboven (boven de speler)",
     };
 
     private static Dictionary<string, string> BuildId() => new(StringComparer.Ordinal)
@@ -3557,6 +3701,15 @@ public static class L10n
             ["home_from_your_library"] = "Dari pustakamu",
             ["sign_in_to_save_album"] = "Masuk untuk menyimpan album",
             ["album_save_error"] = "Gagal memperbarui status album",
+            ["settings_layout"] = "Tata letak pemutar",
+            ["settings_layout_desc"] = "Pilih posisi pemutar di jendela. Pencarian tetap berada di tengah ruang kosong.",
+            ["layout_left"] = "Bilah sisi kiri (default)",
+            ["layout_right"] = "Bilah sisi kanan (terbalik)",
+            ["layout_bottom"] = "Bilah bawah (gaya Spotify)",
+            ["settings_account_pos"] = "Posisi akun & pengaturan",
+            ["settings_account_pos_desc"] = "Pindahkan tombol akun dan pengaturan di bilah atas.",
+            ["account_pos_right"] = "Kanan atas (default)",
+            ["account_pos_left"] = "Kiri atas (di atas pemutar)",
     };
 
     private static Dictionary<string, string> BuildVi() => new(StringComparer.Ordinal)
@@ -3752,6 +3905,15 @@ public static class L10n
             ["home_from_your_library"] = "Từ thư viện của bạn",
             ["sign_in_to_save_album"] = "Đăng nhập để lưu album",
             ["album_save_error"] = "Không thể cập nhật trạng thái album",
+            ["settings_layout"] = "Bố cục trình phát",
+            ["settings_layout_desc"] = "Chọn vị trí của trình phát trong cửa sổ. Ô tìm kiếm luôn nằm giữa khoảng trống.",
+            ["layout_left"] = "Thanh bên trái (mặc định)",
+            ["layout_right"] = "Thanh bên phải (đảo ngược)",
+            ["layout_bottom"] = "Thanh dưới cùng (kiểu Spotify)",
+            ["settings_account_pos"] = "Vị trí tài khoản & cài đặt",
+            ["settings_account_pos_desc"] = "Di chuyển nút tài khoản và cài đặt trên thanh trên cùng.",
+            ["account_pos_right"] = "Trên bên phải (mặc định)",
+            ["account_pos_left"] = "Trên bên trái (phía trên trình phát)",
     };
 
     private static Dictionary<string, string> BuildTh() => new(StringComparer.Ordinal)
@@ -3947,6 +4109,15 @@ public static class L10n
             ["home_from_your_library"] = "จากคลังเพลงของคุณ",
             ["sign_in_to_save_album"] = "ลงชื่อเข้าใช้เพื่อบันทึกอัลบั้ม",
             ["album_save_error"] = "ไม่สามารถอัปเดตสถานะอัลบั้มได้",
+            ["settings_layout"] = "เค้าโครงเครื่องเล่น",
+            ["settings_layout_desc"] = "เลือกตำแหน่งของเครื่องเล่นในหน้าต่าง ช่องค้นหาจะอยู่กึ่งกลางพื้นที่ว่างเสมอ",
+            ["layout_left"] = "แถบด้านซ้าย (ค่าเริ่มต้น)",
+            ["layout_right"] = "แถบด้านขวา (สลับฝั่ง)",
+            ["layout_bottom"] = "แถบด้านล่าง (สไตล์ Spotify)",
+            ["settings_account_pos"] = "ตำแหน่งบัญชีและการตั้งค่า",
+            ["settings_account_pos_desc"] = "ย้ายปุ่มบัญชีและการตั้งค่าบนแถบด้านบน",
+            ["account_pos_right"] = "มุมขวาบน (ค่าเริ่มต้น)",
+            ["account_pos_left"] = "มุมซ้ายบน (เหนือเครื่องเล่น)",
     };
 
     private static Dictionary<string, string> BuildUk() => new(StringComparer.Ordinal)
@@ -4142,5 +4313,14 @@ public static class L10n
             ["home_from_your_library"] = "З вашої медіатеки",
             ["sign_in_to_save_album"] = "Увійдіть, щоб зберігати альбоми",
             ["album_save_error"] = "Не вдалося оновити стан альбому",
+            ["settings_layout"] = "Розташування плеєра",
+            ["settings_layout_desc"] = "Виберіть розташування плеєра у вікні. Пошук завжди залишається по центру вільного простору.",
+            ["layout_left"] = "Ліва бічна панель (за замовчуванням)",
+            ["layout_right"] = "Права бічна панель (інвертовано)",
+            ["layout_bottom"] = "Нижня панель (стиль Spotify)",
+            ["settings_account_pos"] = "Розташування облікового запису та налаштувань",
+            ["settings_account_pos_desc"] = "Перемістіть кнопки облікового запису та налаштувань на верхній панелі.",
+            ["account_pos_right"] = "Зверху справа (за замовчуванням)",
+            ["account_pos_left"] = "Зверху зліва (над плеєром)",
     };
 }
