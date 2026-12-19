@@ -82,6 +82,12 @@ fn ctx() -> &'static CoreContext {
         let audio = AudioEngine::new();
         let saved = auth::load_saved_session();
         let settings = load_settings();
+        // Pre-warm clean anonymous visitorData in background so first play has zero extra round-trip
+        // and never uses a signed-in WEB_REMIX cookie-bound visitorData!
+        let warm_client = client.clone();
+        rt.spawn(async move {
+            innertube::warm_visitor_data(&warm_client).await;
+        });
         CoreContext {
             rt,
             client,
@@ -567,8 +573,15 @@ pub unsafe extern "C" fn sonor_play(video_id: *const c_char, duration_hint: f64)
                         duration_hint
                     },
                 };
-                c.audio
-                    .load_candidates_async(&c.rt, c.client.clone(), cands, track_gen);
+                c.audio.load_candidates_async(
+                    &c.rt,
+                    c.client.clone(),
+                    vid,
+                    settings.audio_quality,
+                    sess,
+                    cands,
+                    track_gen,
+                );
                 Ok(info)
             }
             Err(e) => {

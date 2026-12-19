@@ -2353,6 +2353,7 @@ public sealed partial class MainWindow : Window
 
         if (snap.Status != _playbackStatus)
         {
+            AudioQualityHelper.LogDiagnostic($"Native status [{_currentTrack?.VideoId}] {_playbackStatus} => {snap.Status} (pos={snap.PositionSecs:0.0}/{snap.DurationSecs:0.0}s, kbps={snap.BitrateKbps}, err='{snap.Error}')");
             _playbackStatus = snap.Status;
             var qLabel = snap.BitrateKbps > 0 ? $"AAC {snap.BitrateKbps} kbps" : "";
             UpdateTransportUi(_playbackStatus, qLabel, snap.Error);
@@ -5077,6 +5078,7 @@ public sealed partial class MainWindow : Window
 
     private void RebuildLibrarySortUi()
     {
+        if (!_libraryActionsLoaded || LibrarySortLabel is null || LibrarySortButton is null) return;
         string GetSortLabel(string mode) => mode switch
         {
             "az" => L10n.Get("sort_az"),
@@ -12571,11 +12573,13 @@ public sealed partial class MainWindow : Window
 
             if (!string.IsNullOrEmpty(playErr))
             {
+                AudioQualityHelper.LogDiagnostic($"Native PlayAsync ERROR [{videoId}]: {playErr}");
                 _playbackStatus = "error";
                 UpdateTransportUi("error", "", playErr);
                 UpdateSmtcStatus("stopped");
                 return;
             }
+            AudioQualityHelper.LogDiagnostic($"Native PlayAsync OK [{videoId}]: itag={streamInfo?.Itag}, kbps={streamInfo?.BitrateKbps}, dur={streamInfo?.DurationSecs:0.0}s");
 
             if (streamInfo is not null && streamInfo.DurationSecs > 0.5)
                 _durationSecs = streamInfo.DurationSecs;

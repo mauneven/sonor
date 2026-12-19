@@ -1,4 +1,4 @@
-use crate::models::{AudioStreamCandidate, PlaybackSnapshot};
+use crate::models::{AccountSession, AudioStreamCandidate, PlaybackSnapshot};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, Stream, StreamConfig};
 use reqwest::Client;
@@ -362,6 +362,9 @@ impl AudioEngine {
         &self,
         rt: &tokio::runtime::Runtime,
         client: Client,
+        video_id: String,
+        quality: String,
+        session: Option<AccountSession>,
         candidates: Vec<AudioStreamCandidate>,
         track_gen: u64,
     ) {
@@ -395,94 +398,119 @@ impl AudioEngine {
                 return;
             }
 
-            for cand in candidates {
-                if generation.load(Ordering::SeqCst) != track_gen {
-                    return;
-                }
+            let mut attempt_queue = candidates;
+            let mut did_recovery_refresh = false;
 
-                let downloaded =
-                    download_candidate(&client, &cand, track_gen, &generation, MAX_DOWNLOAD_BYTES)
-                        .await;
-                let bytes = match downloaded {
-                    Ok(b) if b.len() > 8192 => b,
-                    Ok(_) => {
-                        last_err = "Empty audio stream".into();
-                        continue;
-                    }
-                    Err(e) => {
-                        last_err = e;
-                        continue;
-                    }
-                };
-
-                if generation.load(Ordering::SeqCst) != track_gen {
-                    return;
-                }
-
-                if cand.duration_secs.is_finite() && cand.duration_secs > 0.0 {
-                    duration_ms
-                        .store((cand.duration_secs * 1000.0) as u64, Ordering::Relaxed);
-                }
-                if let Ok(mut m) = meta.lock() {
+            loop {
+                for cand in attempt_queue {
                     if generation.load(Ordering::SeqCst) != track_gen {
                         return;
                     }
-                    m.bitrate_kbps = cand.bitrate_kbps;
-                    m.error = None;
-                }
 
-                let pcm_c = pcm.clone();
-                let played_c = played_frames.clone();
-                let meta_c = meta.clone();
-                let is_playing_c = is_playing.clone();
-                let user_paused_c = user_paused.clone();
-                let gen_c = generation.clone();
-                let dur_c = duration_ms.clone();
-                let rate_c = output_sample_rate.clone();
-                let seek_c = seek_target_ms.clone();
-                let wake_c = wake_signal.clone();
-                let ctrl_c = controller.clone();
+                    let downloaded =
+                        download_candidate(&client, &cand, track_gen, &generation, MAX_DOWNLOAD_BYTES)
+                            .await;
+                    let bytes = match downloaded {
+                        Ok(b) if b.len() > 8192 => b,
+                        Ok(_) => {
+                            last_err = "Empty audio stream".into();
+                            continue;
+                        }
+                        Err(e) => {
+                            last_err = e;
+                            continue;
+                        }
+                    };
 
-                let decode_res = tokio::task::spawn_blocking(move || {
-                    decode_mp4_audio_track(
-                        bytes,
-                        track_gen,
-                        gen_c,
-                        pcm_c,
-                        played_c,
-                        meta_c,
-                        is_playing_c,
-                        user_paused_c,
-                        dur_c,
-                        rate_c,
-                        seek_c,
-                        wake_c,
-                        ctrl_c,
-                    )
-                })
-                .await;
+                    if generation.load(Ordering::SeqCst) != track_gen {
+                        return;
+                    }
 
-                match decode_res {
-                    Ok(Ok(())) => return, // Success!
-                    Ok(Err(e)) => {
-                        last_err = e;
-                        // Only clear partial ring if we are still the active generation!
+                    if cand.duration_secs.is_finite() && cand.duration_secs > 0.0 {
+                        duration_ms
+                            .store((cand.duration_secs * 1000.0) as u64, Ordering::Relaxed);
+                    }
+                    if let Ok(mut m) = meta.lock() {
                         if generation.load(Ordering::SeqCst) != track_gen {
                             return;
                         }
-                        played_frames.store(0, Ordering::SeqCst);
-                        if let Ok(mut buf) = pcm.lock() {
-                            if generation.load(Ordering::SeqCst) == track_gen {
-                                buf.ring.clear();
-                                buf.decode_finished = false;
-                                buf.had_audio = false;
+                        m.bitrate_kbps = cand.bitrate_kbps;
+                        m.error = None;
+                    }
+
+                    let pcm_c = pcm.clone();
+                    let played_c = played_frames.clone();
+                    let meta_c = meta.clone();
+                    let is_playing_c = is_playing.clone();
+                    let user_paused_c = user_paused.clone();
+                    let gen_c = generation.clone();
+                    let dur_c = duration_ms.clone();
+                    let rate_c = output_sample_rate.clone();
+                    let seek_c = seek_target_ms.clone();
+                    let wake_c = wake_signal.clone();
+                    let ctrl_c = controller.clone();
+
+                    let decode_res = tokio::task::spawn_blocking(move || {
+                        decode_mp4_audio_track(
+                            bytes,
+                            track_gen,
+                            gen_c,
+                            pcm_c,
+                            played_c,
+                            meta_c,
+                            is_playing_c,
+                            user_paused_c,
+                            dur_c,
+                            rate_c,
+                            seek_c,
+                            wake_c,
+                            ctrl_c,
+                        )
+                    })
+                    .await;
+
+                    match decode_res {
+                        Ok(Ok(())) => return, // Success!
+                        Ok(Err(e)) => {
+                            last_err = e;
+                            // Only clear partial ring if we are still the active generation!
+                            if generation.load(Ordering::SeqCst) != track_gen {
+                                return;
+                            }
+                            played_frames.store(0, Ordering::SeqCst);
+                            if let Ok(mut buf) = pcm.lock() {
+                                if generation.load(Ordering::SeqCst) == track_gen {
+                                    buf.ring.clear();
+                                    buf.decode_finished = false;
+                                    buf.had_audio = false;
+                                }
                             }
                         }
-                    }
-                    Err(e) => {
-                        last_err = format!("Decoding error: {e}");
+                        Err(e) => {
+                            last_err = format!("Decoding error: {e}");
+                        }
                     }
                 }
+
+                // Automatic one-shot recovery: if all initial candidates failed (e.g. stale visitorData -> 403),
+                // refresh anonymous visitorData and try fresh VISIONOS + ANDROID candidates once!
+                if !did_recovery_refresh && generation.load(Ordering::SeqCst) == track_gen {
+                    did_recovery_refresh = true;
+                    if let Ok(fresh) = crate::innertube::get_audio_candidates_fresh(
+                        &client,
+                        &video_id,
+                        &quality,
+                        session.as_ref(),
+                    )
+                    .await
+                    {
+                        if !fresh.is_empty() && generation.load(Ordering::SeqCst) == track_gen {
+                            attempt_queue = fresh;
+                            continue;
+                        }
+                    }
+                }
+                break;
             }
 
             // All candidates failed
@@ -831,7 +859,7 @@ pub(crate) async fn download_candidate(
     max_bytes: usize,
 ) -> Result<Vec<u8>, String> {
     if cand.prefer_chunked {
-        let chunk_size: u64 = 2_097_152; // 2 MB Range chunks -> halves HTTP round-trips vs 1 MB, safely below YouTube's ~10 MB throttle
+        let chunk_size: u64 = 1_048_576; // 1 MB Range chunks -> proven zero-403 on YouTube CDN
         if let Some(total) = cand.content_length {
             if total > 0 && (total as usize) <= max_bytes {
                 let mut out = Vec::with_capacity(total as usize);

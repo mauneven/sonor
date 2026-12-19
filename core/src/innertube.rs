@@ -120,19 +120,8 @@ fn web_remix_context_for(lang: &str, visitor_data: Option<&str>, signed_in: bool
     json!({ "client": client })
 }
 
-fn seed_visitor_data_from_response(data: &Value) {
-    if let Some(vd) = data
-        .pointer("/responseContext/visitorData")
-        .and_then(|v| v.as_str())
-    {
-        if !vd.is_empty() {
-            if let Ok(mut guard) = CACHED_VISITOR_DATA.lock() {
-                if guard.is_none() {
-                    *guard = Some(vd.to_string());
-                }
-            }
-        }
-    }
+pub async fn warm_visitor_data(client: &Client) {
+    let _ = get_visitor_data(client).await;
 }
 
 async fn refresh_visitor_data(client: &Client) -> String {
@@ -279,7 +268,6 @@ async fn search_single_request(
         .json()
         .await
         .map_err(|e| format!("Failed to read search response: {e}"))?;
-    seed_visitor_data_from_response(&json);
 
     let mut ranked_tracks: Vec<(u8, Track)> = Vec::new();
     let mut seen_ids = HashSet::new();
@@ -592,7 +580,6 @@ pub async fn get_home(
         .json()
         .await
         .map_err(|e| format!("Failed to read Home response: {e}"))?;
-    seed_visitor_data_from_response(&data);
 
     let vd = data
         .pointer("/responseContext/visitorData")
@@ -688,7 +675,6 @@ pub async fn get_explore(
         .json()
         .await
         .map_err(|e| format!("Failed to parse Explore response: {e}"))?;
-    seed_visitor_data_from_response(&data);
 
     let mut moods = Vec::new();
     let mut shelves = Vec::new();
@@ -1932,6 +1918,42 @@ pub async fn get_audio_candidates(
         return Err("No playable stream found for this track".into());
     }
 
+    Ok(candidates)
+}
+
+/// Recovery resolver invoked if initial audio candidates fail during download (e.g. stale visitorData -> HTTP 403).
+/// Forces a fresh anonymous visitorData and returns unauthenticated VISIONOS + ANDROID fallback candidates.
+pub async fn get_audio_candidates_fresh(
+    client: &Client,
+    video_id: &str,
+    quality: &str,
+    session: Option<&AccountSession>,
+) -> Result<Vec<AudioStreamCandidate>, String> {
+    let vd = refresh_visitor_data(client).await;
+    let mut candidates = Vec::new();
+
+    let (vis_res, and_res) = tokio::join!(
+        fetch_visionos_candidates(client, video_id, quality, &vd, None),
+        fetch_android_candidates(client, video_id, quality, &vd),
+    );
+    if let Ok((vis_cands, _)) = vis_res {
+        candidates.extend(vis_cands);
+    }
+    if let Ok((and_cands, _)) = and_res {
+        candidates.extend(and_cands);
+    }
+    if candidates.is_empty() {
+        if let Some(sess) = session {
+            if let Ok(auth_cands) =
+                fetch_authenticated_adaptive(client, video_id, quality, &vd, sess).await
+            {
+                candidates.extend(auth_cands);
+            }
+        }
+    }
+    if candidates.is_empty() {
+        return Err("No playable stream found after refresh".into());
+    }
     Ok(candidates)
 }
 
