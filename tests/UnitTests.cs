@@ -465,6 +465,23 @@ public class CoreBridgeIntegrationTests
     }
 
     [Fact]
+    public void LibraryDataDto_DeserializesUploadedTracksAndLegacyPayload()
+    {
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<LibraryDataDto>(
+            """{"playlists":[],"albums":[],"liked_tracks":[]}""");
+        Assert.NotNull(legacy);
+        Assert.Null(legacy!.UploadedTracks);
+
+        var withUploads = System.Text.Json.JsonSerializer.Deserialize<LibraryDataDto>(
+            """{"playlists":[],"albums":[],"liked_tracks":[],"uploaded_tracks":[{"video_id":"t_demo123456","title":"My Demo","artist":"Me","duration_secs":180,"duration_text":"3:00","thumbnail_url":"","high_res_thumbnail_url":""}]}""");
+        Assert.NotNull(withUploads);
+        Assert.NotNull(withUploads!.UploadedTracks);
+        Assert.Single(withUploads.UploadedTracks!);
+        Assert.Equal("t_demo123456", withUploads.UploadedTracks![0].VideoId);
+        Assert.Equal("My Demo", withUploads.UploadedTracks![0].Title);
+    }
+
+    [Fact]
     public async Task LiveSearch_AllAndArtists_ReturnsArtistsAndSongs()
     {
         CoreBridge.Init();

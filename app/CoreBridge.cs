@@ -114,7 +114,8 @@ public record ExploreDataDto(
 public record LibraryDataDto(
     [property: JsonPropertyName("playlists")] List<MediaItemDto> Playlists,
     [property: JsonPropertyName("albums")] List<MediaItemDto> Albums,
-    [property: JsonPropertyName("liked_tracks")] List<TrackDto> LikedTracks
+    [property: JsonPropertyName("liked_tracks")] List<TrackDto> LikedTracks,
+    [property: JsonPropertyName("uploaded_tracks")] List<TrackDto>? UploadedTracks = null
 );
 
 public record CollectionDetailDto(

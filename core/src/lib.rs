@@ -1122,4 +1122,69 @@ mod tests {
         });
         assert!(innertube::has_explicit_badge(&real_badge));
     }
+
+    #[test]
+    fn unit_library_uploaded_tracks_parsing_and_serde() {
+        // Legacy LibraryData JSON without uploaded_tracks deserializes cleanly with empty vec
+        let legacy = r#"{"playlists":[],"albums":[],"liked_tracks":[]}"#;
+        let parsed: crate::models::LibraryData = serde_json::from_str(legacy).expect("legacy library json");
+        assert!(parsed.uploaded_tracks.is_empty());
+
+        // Realistic FEmusic_library_privately_owned_tracks item (t_ locker videoId in overlay play button)
+        let uploaded_item = serde_json::json!({
+            "overlay": {
+                "musicItemThumbnailOverlayRenderer": {
+                    "content": {
+                        "musicPlayButtonRenderer": {
+                            "playNavigationEndpoint": {
+                                "watchEndpoint": {
+                                    "videoId": "t_abc12345678"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "thumbnail": {
+                "musicThumbnailRenderer": {
+                    "thumbnail": {
+                        "thumbnails": [{ "url": "https://lh3.googleusercontent.com/upload=w120-h120-l90-rj", "width": 120, "height": 120 }]
+                    }
+                }
+            },
+            "flexColumns": [
+                {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": { "runs": [{ "text": "Unreleased Demo (2024)" }] }
+                    }
+                },
+                {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": { "runs": [{ "text": "My Band" }] }
+                    }
+                },
+                {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": { "runs": [{ "text": "Studio Sessions" }] }
+                    }
+                }
+            ],
+            "fixedColumns": [
+                {
+                    "musicResponsiveListItemFixedColumnRenderer": {
+                        "text": { "runs": [{ "text": "4:12" }] }
+                    }
+                }
+            ]
+        });
+
+        let track = innertube::parse_responsive_item(&uploaded_item)
+            .expect("should parse uploaded locker track");
+        assert_eq!(track.video_id, "t_abc12345678");
+        assert_eq!(track.title, "Unreleased Demo (2024)");
+        assert_eq!(track.artist, "My Band");
+        assert_eq!(track.album.as_deref(), Some("Studio Sessions"));
+        assert_eq!(track.duration_secs, 252.0);
+        assert!(track.high_res_thumbnail_url.contains("=w544-h544"));
+    }
 }

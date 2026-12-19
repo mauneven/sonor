@@ -15,6 +15,10 @@ const ANDROID_CLIENT_VERSION: &str = "20.10.38";
 const ANDROID_USER_AGENT: &str =
     "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip";
 
+const ANDROID_MUSIC_CLIENT_VERSION: &str = "7.21.50";
+const ANDROID_MUSIC_USER_AGENT: &str =
+    "com.google.android.apps.youtube.music/7.21.50 (Linux; U; Android 14) gzip";
+
 const ANDROID_VR_CLIENT_VERSION: &str = "1.65.10";
 const ANDROID_VR_USER_AGENT: &str =
     "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
@@ -766,19 +770,22 @@ pub async fn get_library(
             playlists: Vec::new(),
             albums: Vec::new(),
             liked_tracks: Vec::new(),
+            uploaded_tracks: Vec::new(),
         });
     }
 
-    // Fetch user's playlists, saved albums, and Liked Music playlist in parallel
-    let (pl_res, alb_res, liked_res) = tokio::join!(
+    // Fetch user's playlists, saved albums, Liked Music, and privately uploaded songs in parallel
+    let (pl_res, alb_res, liked_res, uploads_res) = tokio::join!(
         browse_media_items(client, "FEmusic_liked_playlists", lang, session),
         browse_media_items(client, "FEmusic_liked_albums", lang, session),
         get_collection(client, "VLLM", lang, session),
+        get_collection(client, "FEmusic_library_privately_owned_tracks", lang, session),
     );
 
     let playlists = pl_res.unwrap_or_default();
     let albums = alb_res.unwrap_or_default();
     let mut liked_tracks = liked_res.map(|c| c.tracks).unwrap_or_default();
+    let uploaded_tracks = uploads_res.map(|c| c.tracks).unwrap_or_default();
 
     // Some YouTube Music accounts return 0 tracks from `VLLM` while their library/liked songs
     // live under `FEmusic_liked_videos`. Fall back cleanly so Liked Songs & Home personalization
@@ -795,6 +802,7 @@ pub async fn get_library(
         playlists,
         albums,
         liked_tracks,
+        uploaded_tracks,
     })
 }
 
@@ -926,13 +934,18 @@ pub async fn get_collection(
         find_object_by_key(&data, "musicShelfRenderer").and_then(find_continuation)
     };
 
-    // Load up to 2 continuation pages so large playlists (100+ tracks) show cleanly
+    // Load continuation pages (up to 4 for user's uploaded songs locker, 2 for standard playlists)
+    let max_cont_pages = if normalized_id == "FEmusic_library_privately_owned_tracks" {
+        4
+    } else {
+        2
+    };
     let vd = data
         .pointer("/responseContext/visitorData")
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
-    for _ in 0..2 {
+    for _ in 0..max_cont_pages {
         let Some(cont) = next_cont.take() else { break };
         let enc = urlencoding::encode(&cont);
         let url = format!(
@@ -1843,10 +1856,12 @@ pub async fn get_audio_candidates(
     let mut last_status: Option<(String, String)> = None;
 
     // 1 + 2. Run authenticated VISIONOS (Premium 256k) only when the account actually has Premium,
+    //        or authenticated ANDROID_MUSIC immediately for `t_` private YouTube Music locker IDs;
     //        otherwise go straight to clean unauthenticated VISIONOS (avoids cookie-bound 403s!).
+    let is_locker_upload = video_id.starts_with("t_");
     let try_auth_visionos =
         session.map(|s| s.is_premium).unwrap_or(false) && (quality == "max" || quality == "high");
-    let (auth_vis_res, unauth_vis_res) = tokio::join!(
+    let (auth_vis_res, locker_res, unauth_vis_res) = tokio::join!(
         async {
             if try_auth_visionos {
                 fetch_visionos_candidates(client, video_id, quality, &vd, session).await
@@ -1854,8 +1869,26 @@ pub async fn get_audio_candidates(
                 Ok((Vec::new(), None))
             }
         },
-        fetch_visionos_candidates(client, video_id, quality, &vd, None),
+        async {
+            if is_locker_upload {
+                if let Some(sess) = session {
+                    return fetch_authenticated_music_candidates(client, video_id, quality, &vd, sess).await;
+                }
+            }
+            Ok(Vec::new())
+        },
+        async {
+            if is_locker_upload && session.is_some() {
+                Ok((Vec::new(), None))
+            } else {
+                fetch_visionos_candidates(client, video_id, quality, &vd, None).await
+            }
+        },
     );
+
+    if let Ok(locker_cands) = locker_res {
+        candidates.extend(locker_cands);
+    }
 
     if let Ok((auth_cands, status_info)) = auth_vis_res {
         candidates.extend(auth_cands);
@@ -1888,7 +1921,7 @@ pub async fn get_audio_candidates(
     }
 
     // 3. Fallback: unauthenticated ANDROID adaptive AAC/MP4 + progressive MP4 (if VISIONOS ever returns empty).
-    if candidates.is_empty() {
+    if candidates.is_empty() && !(is_locker_upload && session.is_some()) {
         if let Ok((android_cands, status_info)) =
             fetch_android_candidates(client, video_id, quality, &vd).await
         {
@@ -1899,13 +1932,30 @@ pub async fn get_audio_candidates(
         }
     }
 
-    // 4. Final fallback for signed-in accounts if all unauthenticated clients failed: authenticated ANDROID_VR.
+    // 4. Final fallback for signed-in accounts (especially privately uploaded tracks in the user's
+    //    YouTube Music locker, which return LOGIN_REQUIRED/UNPLAYABLE to anonymous clients):
+    //    try authenticated ANDROID_MUSIC (music.youtube.com), authenticated VISIONOS, and ANDROID_VR concurrently.
     if candidates.is_empty() {
         if let Some(sess) = session {
-            if let Ok(auth_cands) =
-                fetch_authenticated_adaptive(client, video_id, quality, &vd, sess).await
-            {
-                candidates.extend(auth_cands);
+            let (ym_res, auth_vis_fb_res, vr_res) = tokio::join!(
+                fetch_authenticated_music_candidates(client, video_id, quality, &vd, sess),
+                async {
+                    if try_auth_visionos {
+                        Ok((Vec::new(), None))
+                    } else {
+                        fetch_visionos_candidates(client, video_id, quality, &vd, Some(sess)).await
+                    }
+                },
+                fetch_authenticated_adaptive(client, video_id, quality, &vd, sess),
+            );
+            if let Ok(ym_cands) = ym_res {
+                candidates.extend(ym_cands);
+            }
+            if let Ok((vis_cands, _)) = auth_vis_fb_res {
+                candidates.extend(vis_cands);
+            }
+            if let Ok(vr_cands) = vr_res {
+                candidates.extend(vr_cands);
             }
         }
     }
@@ -1951,10 +2001,19 @@ pub async fn get_audio_candidates_fresh(
     }
     if candidates.is_empty() {
         if let Some(sess) = session {
-            if let Ok(auth_cands) =
-                fetch_authenticated_adaptive(client, video_id, quality, &vd, sess).await
-            {
-                candidates.extend(auth_cands);
+            let (ym_res, auth_vis_res, vr_res) = tokio::join!(
+                fetch_authenticated_music_candidates(client, video_id, quality, &vd, sess),
+                fetch_visionos_candidates(client, video_id, quality, &vd, Some(sess)),
+                fetch_authenticated_adaptive(client, video_id, quality, &vd, sess),
+            );
+            if let Ok(ym_cands) = ym_res {
+                candidates.extend(ym_cands);
+            }
+            if let Ok((vis_cands, _)) = auth_vis_res {
+                candidates.extend(vis_cands);
+            }
+            if let Ok(vr_cands) = vr_res {
+                candidates.extend(vr_cands);
             }
         }
     }
@@ -2379,6 +2438,164 @@ async fn fetch_authenticated_adaptive(
                     prefer_chunked: true,
                 },
             ));
+        }
+    }
+
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok(found.into_iter().take(2).map(|(_, c)| c).collect())
+}
+
+/// Authenticated `ANDROID_MUSIC` player request against `music.youtube.com/youtubei/v1/player`.
+/// Purpose-built for privately uploaded songs in the user's YouTube Music locker (both Free & Premium accounts).
+async fn fetch_authenticated_music_candidates(
+    client: &Client,
+    video_id: &str,
+    quality: &str,
+    vd: &str,
+    sess: &AccountSession,
+) -> Result<Vec<AudioStreamCandidate>, String> {
+    let mut client_ctx = json!({
+        "clientName": "ANDROID_MUSIC",
+        "clientVersion": ANDROID_MUSIC_CLIENT_VERSION,
+        "androidSdkVersion": 34,
+        "osName": "Android",
+        "osVersion": "14",
+        "hl": "en",
+        "gl": "US"
+    });
+    if !vd.is_empty() {
+        client_ctx["visitorData"] = Value::String(vd.to_string());
+    }
+    let body = json!({
+        "videoId": video_id,
+        "context": {
+            "client": client_ctx
+        },
+        "contentCheckOk": true,
+        "racyCheckOk": true
+    });
+
+    let mut req = client
+        .post("https://music.youtube.com/youtubei/v1/player?prettyPrint=false")
+        .header("Content-Type", "application/json")
+        .header("User-Agent", ANDROID_MUSIC_USER_AGENT)
+        .header("Cookie", &sess.cookie)
+        .header("Authorization", compute_authorization_header(&sess.cookie, &sess.sapisid))
+        .header("Origin", "https://music.youtube.com")
+        .header("X-Origin", "https://music.youtube.com")
+        .header("X-Goog-AuthUser", "0");
+    if !vd.is_empty() {
+        req = req.header("X-Goog-Visitor-Id", vd);
+    }
+
+    let resp = req
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !resp.status().is_success() {
+        return Ok(Vec::new());
+    }
+    let data: Value = resp.json().await.map_err(|e| e.to_string())?;
+    if data.pointer("/playabilityStatus/status").and_then(|v| v.as_str()) != Some("OK") {
+        return Ok(Vec::new());
+    }
+
+    let duration_secs = data
+        .pointer("/videoDetails/lengthSeconds")
+        .and_then(|v| v.as_str())
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0);
+
+    let mut found: Vec<(u64, AudioStreamCandidate)> = Vec::new();
+    if let Some(adapt) = data
+        .pointer("/streamingData/adaptiveFormats")
+        .and_then(|v| v.as_array())
+    {
+        for fmt in adapt {
+            let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
+            if !mime.starts_with("audio/mp4") || !mime.contains("mp4a") {
+                continue;
+            }
+            let Some(url) = fmt.get("url").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(0);
+            let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            let len = fmt
+                .get("contentLength")
+                .and_then(|v| v.as_str())
+                .and_then(|s| s.parse::<u64>().ok());
+
+            let priority: u64 = match quality {
+                "low" => match itag {
+                    139 => 1_000_000,
+                    140 => 500_000,
+                    _ => bitrate.min(400_000),
+                },
+                "high" => {
+                    if bitrate > 165_000 {
+                        200_000 + bitrate
+                    } else {
+                        1_000_000 + bitrate
+                    }
+                }
+                _ => 1_000_000 + bitrate,
+            };
+
+            found.push((
+                priority,
+                AudioStreamCandidate {
+                    url: url.to_string(),
+                    user_agent: ANDROID_MUSIC_USER_AGENT.to_string(),
+                    cookie: Some(sess.cookie.clone()),
+                    origin: Some("https://music.youtube.com".into()),
+                    bitrate_kbps: (bitrate / 1000).max(48) as u32,
+                    itag,
+                    duration_secs,
+                    content_length: len,
+                    prefer_chunked: true,
+                },
+            ));
+        }
+    }
+
+    // Fallback to progressive MP4/AAC formats if adaptiveFormats had no direct MP4 audio URL
+    if found.is_empty() {
+        if let Some(fmts) = data
+            .pointer("/streamingData/formats")
+            .and_then(|v| v.as_array())
+        {
+            for fmt in fmts {
+                let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
+                if !mime.contains("mp4") || !mime.contains("mp4a") {
+                    continue;
+                }
+                let Some(url) = fmt.get("url").and_then(|v| v.as_str()) else {
+                    continue;
+                };
+                let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(96_000);
+                let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(18) as u32;
+                let len = fmt
+                    .get("contentLength")
+                    .and_then(|v| v.as_str())
+                    .and_then(|s| s.parse::<u64>().ok());
+                found.push((
+                    bitrate,
+                    AudioStreamCandidate {
+                        url: url.to_string(),
+                        user_agent: ANDROID_MUSIC_USER_AGENT.to_string(),
+                        cookie: Some(sess.cookie.clone()),
+                        origin: Some("https://music.youtube.com".into()),
+                        bitrate_kbps: (bitrate / 1000).max(48) as u32,
+                        itag,
+                        duration_secs,
+                        content_length: len,
+                        prefer_chunked: false,
+                    },
+                ));
+            }
         }
     }
 
@@ -3381,7 +3598,7 @@ fn parse_browsable_search_item(item: &Value) -> Option<Track> {
     })
 }
 
-fn parse_responsive_item(item: &Value) -> Option<Track> {
+pub(crate) fn parse_responsive_item(item: &Value) -> Option<Track> {
     let video_id = item
         .pointer("/playlistItemData/videoId")
         .or_else(|| item.pointer("/navigationEndpoint/watchEndpoint/videoId"))

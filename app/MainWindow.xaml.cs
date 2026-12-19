@@ -202,6 +202,7 @@ public sealed partial class MainWindow : Window
     private FluentTabItem? LibPlaylistsItem;
     private FluentTabItem? LibAlbumsItem;
     private FluentTabItem? LibLikedItem;
+    private FluentTabItem? LibUploadsItem;
     private int _selectedLibraryTabIndex;
     private List<string> _plainLyricsLines = new();
     private string _lyricsEmptyMessage = string.Empty;
@@ -458,6 +459,7 @@ public sealed partial class MainWindow : Window
             LibPlaylistsItem = LibrarySubBar.AddTab(L10n.Get("playlists"), isSelected: _selectedLibraryTabIndex == 0);
             LibAlbumsItem = LibrarySubBar.AddTab(L10n.Get("albums"), isSelected: _selectedLibraryTabIndex == 1);
             LibLikedItem = LibrarySubBar.AddTab(L10n.Get("liked_songs"), isSelected: _selectedLibraryTabIndex == 2);
+            LibUploadsItem = LibrarySubBar.AddTab(L10n.Get("uploads"), isSelected: _selectedLibraryTabIndex == 3);
             LibrarySubBar.SelectionChanged += LibrarySubBar_SelectionChanged;
             LibrarySubBar.SetThemeOverride(IsDarkTheme);
             LibrarySubBar.SetIndicatorBrush(_activeAccentBrush);
@@ -1899,6 +1901,7 @@ public sealed partial class MainWindow : Window
             LibPlaylistsItem.Text = L10n.Get("playlists");
             LibAlbumsItem!.Text = L10n.Get("albums");
             LibLikedItem!.Text = L10n.Get("liked_songs");
+            LibUploadsItem!.Text = L10n.Get("uploads");
         }
         if (_libraryActionsLoaded)
         {
@@ -3676,6 +3679,7 @@ public sealed partial class MainWindow : Window
         {
             1 => "library:albums",
             2 => "library:liked",
+            3 => "library:uploads",
             _ => "library:playlists"
         },
         "search" when !string.IsNullOrWhiteSpace(_currentSearchQuery)
@@ -4414,6 +4418,7 @@ public sealed partial class MainWindow : Window
         {
             _selectedLibraryTabIndex = LibrarySubBar.SelectedItem == LibAlbumsItem ? 1
                 : LibrarySubBar.SelectedItem == LibLikedItem ? 2
+                : LibrarySubBar.SelectedItem == LibUploadsItem ? 3
                 : 0;
         }
         return _selectedLibraryTabIndex;
@@ -4506,6 +4511,7 @@ public sealed partial class MainWindow : Window
                     {
                         1 => LibAlbumsItem,
                         2 => LibLikedItem,
+                        3 => LibUploadsItem,
                         _ => LibPlaylistsItem
                     };
                     if (libItem is not null) LibrarySubBar.SelectItem(libItem, animate: false);
@@ -4576,6 +4582,7 @@ public sealed partial class MainWindow : Window
         {
             1 => "library:albums",
             2 => "library:liked",
+            3 => "library:uploads",
             _ => "library:playlists"
         };
         if (!_suppressScrollSave)
@@ -5320,6 +5327,23 @@ public sealed partial class MainWindow : Window
             var sortedLiked = SortLibraryTracks(lib.LikedTracks);
             MainContentStack.Children.Add(BuildPlayShuffleToolbar(sortedLiked));
             RenderTrackListSection(null, sortedLiked, queueContext: sortedLiked);
+            TryRestoreLibScroll();
+            PlayPageContentEntrance(transition);
+            return;
+        }
+
+        if (LibrarySubBar.SelectedItem == LibUploadsItem)
+        {
+            var uploads = lib.UploadedTracks ?? new List<TrackDto>();
+            if (uploads.Count == 0)
+            {
+                RenderEmptyMessage(L10n.Get("uploads_empty"));
+                PlayPageContentEntrance(transition);
+                return;
+            }
+            var sortedUploads = SortLibraryTracks(uploads);
+            MainContentStack.Children.Add(BuildPlayShuffleToolbar(sortedUploads));
+            RenderTrackListSection(null, sortedUploads, queueContext: sortedUploads);
             TryRestoreLibScroll();
             PlayPageContentEntrance(transition);
             return;

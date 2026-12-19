@@ -409,6 +409,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "Mueve los botones de cuenta y configuración en la barra superior.",
             ["account_pos_right"] = "Arriba a la derecha (predeterminado)",
             ["account_pos_left"] = "Arriba a la izquierda (sobre el reproductor)",
+            ["uploads"] = "Subidas",
+            ["uploads_empty"] = "No hay canciones subidas en tu cuenta de YouTube Music.",
     };
 
     private static Dictionary<string, string> BuildEn() => new(StringComparer.Ordinal)
@@ -650,6 +652,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "Move the account and settings buttons in the top bar.",
             ["account_pos_right"] = "Top right (default)",
             ["account_pos_left"] = "Top left (above player)",
+            ["uploads"] = "Uploads",
+            ["uploads_empty"] = "No uploaded songs found in your YouTube Music account.",
     };
 
     private static Dictionary<string, string> BuildPt() => new(StringComparer.Ordinal)
@@ -854,6 +858,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "Mova os botões de conta e configurações na barra superior.",
             ["account_pos_right"] = "Superior direita (padrão)",
             ["account_pos_left"] = "Superior esquerda (acima do reprodutor)",
+            ["uploads"] = "Envios",
+            ["uploads_empty"] = "Nenhuma música enviada encontrada na sua conta do YouTube Music.",
     };
 
     private static Dictionary<string, string> BuildZhCn() => new(StringComparer.Ordinal)
@@ -1058,6 +1064,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "调整顶部栏中账号与设置按钮的位置。",
             ["account_pos_right"] = "右上角（默认）",
             ["account_pos_left"] = "左上角（播放器上方）",
+            ["uploads"] = "已上传",
+            ["uploads_empty"] = "你的 YouTube Music 账号中没有已上传的歌曲。",
     };
 
     private static Dictionary<string, string> BuildZhTw() => new(StringComparer.Ordinal)
@@ -1262,6 +1270,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "移動頂部列中的帳號與設定按鈕位置。",
             ["account_pos_right"] = "右上角（預設）",
             ["account_pos_left"] = "左上角（播放器上方）",
+            ["uploads"] = "已上傳",
+            ["uploads_empty"] = "你的 YouTube Music 帳號中沒有已上傳的歌曲。",
     };
 
     private static Dictionary<string, string> BuildFr() => new(StringComparer.Ordinal)
@@ -1466,6 +1476,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "Déplacez les boutons de compte et de paramètres dans la barre supérieure.",
             ["account_pos_right"] = "En haut à droite (par défaut)",
             ["account_pos_left"] = "En haut à gauche (au-dessus du lecteur)",
+            ["uploads"] = "Importations",
+            ["uploads_empty"] = "Aucun titre importé trouvé dans votre compte YouTube Music.",
     };
 
     private static Dictionary<string, string> BuildDe() => new(StringComparer.Ordinal)
@@ -1670,6 +1682,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "Verschiebe die Konto- und Einstellungs-Schaltflächen in der oberen Leiste.",
             ["account_pos_right"] = "Oben rechts (Standard)",
             ["account_pos_left"] = "Oben links (über dem Player)",
+            ["uploads"] = "Uploads",
+            ["uploads_empty"] = "Keine hochgeladenen Titel in deinem YouTube Music-Konto gefunden.",
     };
 
     private static Dictionary<string, string> BuildIt() => new(StringComparer.Ordinal)
@@ -1874,6 +1888,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "Sposta i pulsanti di account e impostazioni nella barra superiore.",
             ["account_pos_right"] = "In alto a destra (predefinito)",
             ["account_pos_left"] = "In alto a sinistra (sopra il lettore)",
+            ["uploads"] = "Caricamenti",
+            ["uploads_empty"] = "Nessun brano caricato trovato nel tuo account YouTube Music.",
     };
 
     private static Dictionary<string, string> BuildJa() => new(StringComparer.Ordinal)
@@ -2078,6 +2094,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "上部バーのアカウントと設定ボタンの位置を移動します。",
             ["account_pos_right"] = "右上（既定）",
             ["account_pos_left"] = "左上（プレーヤーの上）",
+            ["uploads"] = "アップロード",
+            ["uploads_empty"] = "YouTube Music アカウントにアップロードされた曲はありません。",
     };
 
     private static Dictionary<string, string> BuildKo() => new(StringComparer.Ordinal)
@@ -2282,6 +2300,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "상단 바에서 계정 및 설정 버튼의 위치를 이동합니다.",
             ["account_pos_right"] = "오른쪽 상단 (기본값)",
             ["account_pos_left"] = "왼쪽 상단 (플레이어 위)",
+            ["uploads"] = "업로드",
+            ["uploads_empty"] = "YouTube Music 계정에 업로드된 노래가 없습니다.",
     };
 
     private static Dictionary<string, string> BuildRu() => new(StringComparer.Ordinal)
@@ -2486,6 +2506,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "Переместите кнопки аккаунта и настроек на верхней панели.",
             ["account_pos_right"] = "Сверху справа (по умолчанию)",
             ["account_pos_left"] = "Сверху слева (над плеером)",
+            ["uploads"] = "Загруженные",
+            ["uploads_empty"] = "В вашем аккаунте YouTube Music нет загруженных треков.",
     };
 
     private static Dictionary<string, string> BuildAr() => new(StringComparer.Ordinal)
@@ -2690,6 +2712,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "انقل أزرار الحساب والإعدادات في الشريط العلوي.",
             ["account_pos_right"] = "أعلى اليمين (افتراضي)",
             ["account_pos_left"] = "أعلى اليسار (فوق المشغّل)",
+            ["uploads"] = "التحميلات",
+            ["uploads_empty"] = "لم يتم العثور على أغانٍ محمّلة في حساب YouTube Music الخاص بك.",
     };
 
     private static Dictionary<string, string> BuildHi() => new(StringComparer.Ordinal)
@@ -2894,6 +2918,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "शीर्ष बार में खाता और सेटिंग्स बटन की स्थिति बदलें।",
             ["account_pos_right"] = "ऊपर दाएँ (डिफ़ॉल्ट)",
             ["account_pos_left"] = "ऊपर बाएँ (प्लेयर के ऊपर)",
+            ["uploads"] = "अपलोड",
+            ["uploads_empty"] = "आपके YouTube Music खाते में कोई अपलोड किया गया गाना नहीं मिला।",
     };
 
     private static Dictionary<string, string> BuildTr() => new(StringComparer.Ordinal)
@@ -3098,6 +3124,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "Üst çubuktaki hesap ve ayarlar düğmelerini taşıyın.",
             ["account_pos_right"] = "Sağ üst (varsayılan)",
             ["account_pos_left"] = "Sol üst (oynatıcının üstünde)",
+            ["uploads"] = "Yüklemeler",
+            ["uploads_empty"] = "YouTube Music hesabınızda yüklenmiş şarkı bulunamadı.",
     };
 
     private static Dictionary<string, string> BuildPl() => new(StringComparer.Ordinal)
@@ -3302,6 +3330,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "Przenieś przyciski konta i ustawień na górnym pasku.",
             ["account_pos_right"] = "Prawy górny róg (domyślnie)",
             ["account_pos_left"] = "Lewy górny róg (nad odtwarzaczem)",
+            ["uploads"] = "Przesłane",
+            ["uploads_empty"] = "Nie znaleziono przesłanych utworów na Twoim koncie YouTube Music.",
     };
 
     private static Dictionary<string, string> BuildNl() => new(StringComparer.Ordinal)
@@ -3506,6 +3536,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "Verplaats de knoppen voor account en instellingen in de bovenste balk.",
             ["account_pos_right"] = "Rechtsboven (standaard)",
             ["account_pos_left"] = "Linksboven (boven de speler)",
+            ["uploads"] = "Uploads",
+            ["uploads_empty"] = "Geen geüploade nummers gevonden in je YouTube Music-account.",
     };
 
     private static Dictionary<string, string> BuildId() => new(StringComparer.Ordinal)
@@ -3710,6 +3742,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "Pindahkan tombol akun dan pengaturan di bilah atas.",
             ["account_pos_right"] = "Kanan atas (default)",
             ["account_pos_left"] = "Kiri atas (di atas pemutar)",
+            ["uploads"] = "Unggahan",
+            ["uploads_empty"] = "Tidak ada lagu yang diunggah di akun YouTube Music Anda.",
     };
 
     private static Dictionary<string, string> BuildVi() => new(StringComparer.Ordinal)
@@ -3914,6 +3948,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "Di chuyển nút tài khoản và cài đặt trên thanh trên cùng.",
             ["account_pos_right"] = "Trên bên phải (mặc định)",
             ["account_pos_left"] = "Trên bên trái (phía trên trình phát)",
+            ["uploads"] = "Tải lên",
+            ["uploads_empty"] = "Không tìm thấy bài hát nào đã tải lên trong tài khoản YouTube Music của bạn.",
     };
 
     private static Dictionary<string, string> BuildTh() => new(StringComparer.Ordinal)
@@ -4118,6 +4154,8 @@ public static class L10n
             ["settings_account_pos_desc"] = "ย้ายปุ่มบัญชีและการตั้งค่าบนแถบด้านบน",
             ["account_pos_right"] = "มุมขวาบน (ค่าเริ่มต้น)",
             ["account_pos_left"] = "มุมซ้ายบน (เหนือเครื่องเล่น)",
+            ["uploads"] = "อัปโหลด",
+            ["uploads_empty"] = "ไม่พบเพลงที่อัปโหลดในบัญชี YouTube Music ของคุณ",
     };
 
     private static Dictionary<string, string> BuildUk() => new(StringComparer.Ordinal)
@@ -4322,5 +4360,7 @@ public static class L10n
             ["settings_account_pos_desc"] = "Перемістіть кнопки облікового запису та налаштувань на верхній панелі.",
             ["account_pos_right"] = "Зверху справа (за замовчуванням)",
             ["account_pos_left"] = "Зверху зліва (над плеєром)",
+            ["uploads"] = "Завантажені",
+            ["uploads_empty"] = "У вашому обліковому записі YouTube Music не знайдено завантажених треків.",
     };
 }
