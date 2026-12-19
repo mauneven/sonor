@@ -213,6 +213,7 @@ public sealed partial class MainWindow : Window
     private bool _queueRenderPending;
     private bool _suppressQueueSync;
     private readonly List<QueueRowVisual> _queueRows = new();
+    private readonly List<QueueRowVisual> _fsQueueRows = new();
     private readonly List<RenderedTrackRowVisual> _renderedTrackRows = new();
     private bool _autoRadioLoading;
     private DateTime _lastMetaLinkClickAt = DateTime.MinValue;
@@ -222,6 +223,12 @@ public sealed partial class MainWindow : Window
     private double _dragStartY;
     private double _dragRowStride = 58.0;
     private Border? _dragElement;
+    private int _fsDragIndex = -1;
+    private int _fsDragCurrentSlot = -1;
+    private bool _fsDragMoved;
+    private double _fsDragStartY;
+    private double _fsDragRowStride = 66.0;
+    private Border? _fsDragElement;
 
     private sealed class RenderedTrackRowVisual
     {
@@ -10369,9 +10376,17 @@ public sealed partial class MainWindow : Window
     private void RenderFullScreenQueue()
     {
         MemoryHelper.ClearPanelAndReleaseImages(FsQueueItemsPanel);
+        _fsQueueRows.Clear();
+        _fsDragIndex = -1;
+        _fsDragCurrentSlot = -1;
+        _fsDragMoved = false;
+        _fsDragElement = null;
+
         FsQueueHeaderText.Text = _queue.Count > 0
             ? $"{L10n.Get("up_next")} ({_queue.Count})"
             : L10n.Get("up_next");
+
+        var fsDragBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(64, 255, 255, 255));
 
         for (int i = 0; i < _queue.Count; i++)
         {
@@ -10379,10 +10394,22 @@ public sealed partial class MainWindow : Window
             var track = _queue[i];
             bool isCurrent = i == _queueIndex;
 
-            var rowGrid = new Grid { ColumnSpacing = 12 };
+            var rowGrid = new Grid { ColumnSpacing = 12, HorizontalAlignment = HorizontalAlignment.Stretch };
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3) });
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(46) });
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var activeBar = new Border
+            {
+                Width = 3,
+                Height = 26,
+                CornerRadius = new CornerRadius(1.5),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = GetFsAccentBrush(),
+                Opacity = isCurrent ? 1.0 : 0.0
+            };
 
             var thumbBorder = new Border
             {
@@ -10400,15 +10427,17 @@ public sealed partial class MainWindow : Window
                 };
             }
 
-            var meta = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
-            meta.Children.Add(new TextBlock
+            var titleTb = new TextBlock
             {
                 Text = track.Title ?? "",
                 Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
                 Foreground = isCurrent ? GetFsAccentBrush() : FsPrimaryBrush,
                 MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis
-            });
+            };
+
+            var meta = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
+            meta.Children.Add(titleTb);
             meta.Children.Add(new TextBlock
             {
                 Text = track.Artist ?? "",
@@ -10426,34 +10455,173 @@ public sealed partial class MainWindow : Window
                 VerticalAlignment = VerticalAlignment.Center
             };
 
-            Grid.SetColumn(thumbBorder, 0);
-            Grid.SetColumn(meta, 1);
-            Grid.SetColumn(durTb, 2);
+            var gripIcon = new FontIcon
+            {
+                Glyph = "\uE700",
+                FontSize = 12,
+                Foreground = FsSecondaryBrush,
+                Opacity = 0.55,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(4, 0, 0, 0)
+            };
+
+            Grid.SetColumn(activeBar, 0);
+            Grid.SetColumn(thumbBorder, 1);
+            Grid.SetColumn(meta, 2);
+            Grid.SetColumn(durTb, 3);
+            Grid.SetColumn(gripIcon, 4);
+            rowGrid.Children.Add(activeBar);
             rowGrid.Children.Add(thumbBorder);
             rowGrid.Children.Add(meta);
             rowGrid.Children.Add(durTb);
+            rowGrid.Children.Add(gripIcon);
 
-            var btn = new Button
+            var translate = new TranslateTransform();
+            var cardBorder = new Border
             {
-                Content = rowGrid,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Padding = new Thickness(10, 8, 12, 8),
+                Background = isCurrent ? FsSubtleFillBrush : GetTransparentBrush(),
                 CornerRadius = new CornerRadius(8),
-                BorderThickness = new Thickness(0),
-                Background = isCurrent
-                    ? FsSubtleFillBrush
-                    : GetTransparentBrush()
+                Padding = new Thickness(8, 8, 12, 8),
+                RenderTransform = translate,
+                Child = rowGrid
             };
-            btn.Click += (_, _) =>
+
+            // Lazy right-click menu with Remove from Queue
+            cardBorder.RightTapped += (_, args) =>
             {
-                if (idx >= 0 && idx < _queue.Count)
+                var flyout = BuildTrackContextFlyout(track, null);
+                flyout.Items.Add(new MenuFlyoutSeparator());
+                var rem = new MenuFlyoutItem
                 {
-                    _queueIndex = idx;
-                    _ = PlayTrackAsync(_queue[idx], resetQueue: false);
+                    Text = L10n.Get("ctx_remove_queue"),
+                    Icon = new FontIcon { Glyph = "\uE711" }
+                };
+                rem.Click += (_, _) =>
+                {
+                    int removeAt = FindLiveQueueIndex(track, idx);
+                    if (removeAt >= 0) _queue.RemoveAt(removeAt);
+                };
+                flyout.Items.Add(rem);
+                ShowManagedContextMenu(flyout, cardBorder, args.GetPosition(cardBorder));
+                args.Handled = true;
+            };
+
+            cardBorder.PointerEntered += (_, _) =>
+            {
+                if (_fsDragElement is null && idx != _queueIndex)
+                    cardBorder.Background = FsSubtleFillBrush;
+            };
+            cardBorder.PointerExited += (_, _) =>
+            {
+                if (_fsDragElement is null && idx != _queueIndex)
+                    cardBorder.Background = GetTransparentBrush();
+            };
+
+            // Smooth in-place vertical drag-and-drop reorder inside Full Screen Queue!
+            cardBorder.PointerPressed += (_, args) =>
+            {
+                var pt = args.GetCurrentPoint(FsQueueItemsPanel);
+                if (!pt.Properties.IsLeftButtonPressed) return;
+
+                _fsDragIndex = idx;
+                _fsDragCurrentSlot = idx;
+                _fsDragMoved = false;
+                _fsDragStartY = pt.Position.Y;
+                _fsDragRowStride = Math.Max(54.0, cardBorder.ActualHeight + FsQueueItemsPanel.Spacing);
+                _fsDragElement = cardBorder;
+                cardBorder.CapturePointer(args.Pointer);
+            };
+
+            cardBorder.PointerMoved += (_, args) =>
+            {
+                if (_fsDragElement != cardBorder || _fsDragIndex < 0) return;
+
+                double curY = args.GetCurrentPoint(FsQueueItemsPanel).Position.Y;
+                double rawDelta = curY - _fsDragStartY;
+
+                if (!_fsDragMoved && Math.Abs(rawDelta) < 6.0) return;
+                if (!_fsDragMoved)
+                {
+                    _fsDragMoved = true;
+                    Canvas.SetZIndex(cardBorder, 100);
+                    cardBorder.Background = fsDragBrush;
+                }
+
+                double minDelta = -_fsDragIndex * _fsDragRowStride;
+                double maxDelta = (_fsQueueRows.Count - 1 - _fsDragIndex) * _fsDragRowStride;
+                double clampedDelta = Math.Clamp(rawDelta, minDelta, maxDelta);
+                translate.Y = clampedDelta;
+
+                int newSlot = Math.Clamp(
+                    _fsDragIndex + (int)Math.Round(clampedDelta / _fsDragRowStride),
+                    0,
+                    _fsQueueRows.Count - 1);
+
+                if (newSlot != _fsDragCurrentSlot)
+                {
+                    _fsDragCurrentSlot = newSlot;
+                    for (int k = 0; k < _fsQueueRows.Count; k++)
+                    {
+                        if (k == _fsDragIndex) continue;
+                        double targetY = 0;
+                        if (newSlot > _fsDragIndex && k > _fsDragIndex && k <= newSlot)
+                            targetY = -_fsDragRowStride;
+                        else if (newSlot < _fsDragIndex && k >= newSlot && k < _fsDragIndex)
+                            targetY = _fsDragRowStride;
+                        AnimateTranslateY(_fsQueueRows[k].Transform, targetY, 130);
+                    }
                 }
             };
-            FsQueueItemsPanel.Children.Add(btn);
+
+            void FinishFsPointerInteraction(bool isCancel)
+            {
+                if (_fsDragElement != cardBorder) return;
+                int from = _fsDragIndex;
+                int to = _fsDragCurrentSlot;
+                bool moved = _fsDragMoved;
+
+                _fsDragElement = null;
+                _fsDragIndex = -1;
+                _fsDragCurrentSlot = -1;
+                _fsDragMoved = false;
+                cardBorder.ReleasePointerCaptures();
+                Canvas.SetZIndex(cardBorder, 0);
+
+                if (!moved && !isCancel)
+                {
+                    var playIdx = FindLiveQueueIndex(track, idx);
+                    if (playIdx >= 0)
+                    {
+                        _currentTrack = _queue[playIdx];
+                        _currentQualityLabel = string.Empty;
+                        UpdateRenderedTrackRowsNowPlaying();
+                        _queueIndex = playIdx;
+                        UpdateQueueActiveHighlight();
+                        _ = PlayTrackAsync(_queue[playIdx], resetQueue: false);
+                    }
+                    return;
+                }
+
+                if (moved && !isCancel && from >= 0 && to >= 0 && from < _queue.Count && to < _queue.Count && from != to)
+                {
+                    _queue.Move(from, to);
+                }
+                else
+                {
+                    for (int k = 0; k < _fsQueueRows.Count; k++)
+                    {
+                        AnimateTranslateY(_fsQueueRows[k].Transform, 0, 120);
+                        _fsQueueRows[k].Card.Background = k == _queueIndex ? FsSubtleFillBrush : GetTransparentBrush();
+                    }
+                }
+            }
+
+            cardBorder.PointerReleased += (_, _) => FinishFsPointerInteraction(isCancel: false);
+            cardBorder.PointerCanceled += (_, _) => FinishFsPointerInteraction(isCancel: true);
+            cardBorder.PointerCaptureLost += (_, _) => FinishFsPointerInteraction(isCancel: true);
+
+            _fsQueueRows.Add(new QueueRowVisual(track, cardBorder, activeBar, titleTb, translate));
+            FsQueueItemsPanel.Children.Add(cardBorder);
         }
     }
 
