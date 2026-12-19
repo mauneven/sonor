@@ -722,7 +722,7 @@
                         <Grid x:Name="ArtistHeroTextVignette" />
                     </Grid>
 
-                    <Grid x:Name="MainWorkspaceInnerGrid" Padding="28,16,20,16" RowSpacing="12">
+                    <Grid x:Name="MainWorkspaceInnerGrid" Padding="28,16,20,0" RowSpacing="12">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />

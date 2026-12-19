@@ -1541,6 +1541,102 @@ pub async fn set_playlist_thumbnail(
     Ok(())
 }
 
+/// Validates whether a local file path has a YouTube Music supported upload extension.
+pub(crate) fn is_supported_upload_extension(ext: &str) -> bool {
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "mp3" | "m4a" | "wma" | "flac" | "ogg"
+    )
+}
+
+/// Uploads a local audio file (`.mp3`, `.m4a`, `.wma`, `.flac`, `.ogg`, up to 300 MB)
+/// directly to the user's YouTube Music cloud library via Google's resumable Scotty upload endpoint.
+pub async fn upload_song(
+    client: &Client,
+    file_path: &str,
+    session: Option<&AccountSession>,
+) -> Result<String, String> {
+    let sess = session.ok_or("Sign in required to upload songs to YouTube Music")?;
+    let path = std::path::Path::new(file_path);
+    if !path.is_file() {
+        return Err("Audio file not found".into());
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("");
+    if !is_supported_upload_extension(ext) {
+        return Err("Unsupported format. YouTube Music accepts MP3, M4A, FLAC, OGG, and WMA.".into());
+    }
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| !n.trim().is_empty())
+        .ok_or("Invalid audio file name")?
+        .to_string();
+
+    let meta = std::fs::metadata(path).map_err(|e| format!("Failed to read file metadata: {e}"))?;
+    let file_size = meta.len();
+    if file_size == 0 {
+        return Err("Audio file is empty".into());
+    }
+    if file_size >= 314_572_800 {
+        return Err("File exceeds YouTube Music's 300 MB upload limit".into());
+    }
+
+    // Step 1: Start resumable Scotty upload session on upload.youtube.com/upload/usermusic/http
+    let start_body = format!("filename={file_name}");
+    let start_resp = apply_web_remix_auth_headers(
+        client.post("https://upload.youtube.com/upload/usermusic/http?authuser=0"),
+        Some(sess),
+        None,
+    )
+    .header("Content-Type", "application/x-www-form-urlencoded;charset=utf-8")
+    .header("X-Goog-Upload-Command", "start")
+    .header("X-Goog-Upload-Header-Content-Length", file_size.to_string())
+    .header("X-Goog-Upload-Protocol", "resumable")
+    .body(start_body)
+    .send()
+    .await
+    .map_err(|e| format!("Failed to start song upload: {e}"))?;
+
+    if !start_resp.status().is_success() {
+        return Err(format!("Failed to start song upload (HTTP {})", start_resp.status()));
+    }
+
+    let upload_url = start_resp
+        .headers()
+        .get("x-goog-upload-url")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string())
+        .ok_or("YouTube Music did not return an upload URL")?;
+
+    // Step 2: Stream/read the audio bytes off the async runtime and upload + finalize
+    let path_owned = path.to_path_buf();
+    let bytes = tokio::task::spawn_blocking(move || std::fs::read(&path_owned))
+        .await
+        .map_err(|e| format!("Upload read task failed: {e}"))?
+        .map_err(|e| format!("Failed to read audio file: {e}"))?;
+
+    let up_resp = apply_web_remix_auth_headers(client.post(&upload_url), Some(sess), None)
+        .header("Content-Type", "application/octet-stream")
+        .header("X-Goog-Upload-Command", "upload, finalize")
+        .header("X-Goog-Upload-Offset", "0")
+        .body(bytes)
+        .send()
+        .await
+        .map_err(|e| format!("Failed to upload audio data: {e}"))?;
+
+    let status = up_resp.status();
+    if status.is_success() {
+        return Ok("STATUS_SUCCEEDED".into());
+    }
+    if status.as_u16() == 409 {
+        return Ok("STATUS_DUPLICATE".into());
+    }
+    Err(format!("YouTube Music rejected the upload (HTTP {status})"))
+}
+
 pub async fn delete_playlist(
     client: &Client,
     playlist_id: &str,

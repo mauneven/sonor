@@ -315,17 +315,12 @@ public sealed partial class MainWindow
             });
         };
 
-        // Defer Microsoft Store durable add-on entitlement check until after first frame settles.
-        // CRITICAL: StoreContext.GetDefault() + InitializeWithWindow MUST run on the STA UI thread!
-        _ = Task.Run(async () =>
+        // Verify Microsoft Store durable add-on license immediately on the STA UI thread after first frame
+        // (paying Supporters already rendered their saved theme on frame 1 via DPAPI hint, and StoreContext stays authoritative).
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            await Task.Delay(1500);
             if (_isWindowClosed) return;
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (_isWindowClosed) return;
-                _ = _supporterStore.RefreshEntitlementAsync(_mainHwnd);
-            });
+            _ = _supporterStore.RefreshEntitlementAsync(_mainHwnd);
         });
     }
 

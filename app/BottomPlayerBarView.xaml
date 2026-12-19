@@ -5,36 +5,40 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     HorizontalAlignment="Stretch"
     VerticalAlignment="Bottom"
-    HorizontalContentAlignment="Stretch">
+    HorizontalContentAlignment="Stretch"
+    Visibility="Collapsed">
 
-    <!-- ==================== SPOTIFY-STYLE WINDOWS 11 NATIVE BOTTOM PLAYER BAR (lazy UserControl!) ==================== -->
+    <!-- ==================== NATIVE WINDOWS 11 BOTTOM PLAYER BAR (lazy UserControl!) ==================== -->
     <Border x:Name="BottomPlayerBarBorder"
             x:FieldModifier="internal"
-            Height="84"
-            Padding="14,8,14,8"
+            Height="92"
+            Padding="16,10,16,10"
             Background="{ThemeResource LayerFillColorDefaultBrush}"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             BorderThickness="0,1,0,0"
             Visibility="Collapsed">
-        <Grid ColumnSpacing="12">
+        <Grid ColumnSpacing="14">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="150" />
-                <ColumnDefinition Width="1.25*" MinWidth="240" MaxWidth="420" />
+                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- LEFT: Album Cover + Track Title / Artist + Quick Like -->
-            <Grid Grid.Column="0" ColumnSpacing="10" VerticalAlignment="Center">
+            <!-- LEFT: Album Cover + Compact Track Info + Heart right beside Title/Artist -->
+            <Grid Grid.Column="0"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Center"
+                  ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="52" />
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="56" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <Border x:Name="BottomCoverBorder"
                         x:FieldModifier="internal"
                         Grid.Column="0"
-                        Width="52" Height="52"
+                        Width="56" Height="56"
                         CornerRadius="8"
                         Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -53,7 +57,12 @@
                     </Grid>
                 </Border>
 
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <StackPanel x:Name="BottomLeftMetaStack"
+                            x:FieldModifier="internal"
+                            Grid.Column="1"
+                            MaxWidth="210"
+                            VerticalAlignment="Center"
+                            Spacing="2">
                     <TextBlock x:Name="BottomTitleText"
                                x:FieldModifier="internal"
                                Text="Nothing playing"
@@ -72,7 +81,7 @@
                 <Button x:Name="BottomLikeButton"
                         x:FieldModifier="internal"
                         Grid.Column="2"
-                        Width="34" Height="34"
+                        Width="32" Height="32"
                         Padding="0"
                         CornerRadius="8"
                         Background="Transparent"
@@ -86,13 +95,14 @@
                 </Button>
             </Grid>
 
-            <!-- CENTER: Transport Buttons + Seek Bar & Timestamps -->
+            <!-- CENTER: Dead-Center Transport Buttons + Seek Bar & Timestamps -->
             <Grid Grid.Column="1"
                   x:Name="BottomCenterControlsHost"
                   x:FieldModifier="internal"
-                  HorizontalAlignment="Stretch"
+                  Width="420"
+                  HorizontalAlignment="Center"
                   VerticalAlignment="Center"
-                  RowSpacing="2">
+                  RowSpacing="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -102,7 +112,7 @@
                             Orientation="Horizontal"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            Spacing="8">
+                            Spacing="10">
                     <ToggleButton x:Name="BottomShuffleButton"
                                   x:FieldModifier="internal"
                                   Width="32" Height="32"
@@ -114,27 +124,27 @@
                     </ToggleButton>
                     <Button x:Name="BottomPrevButton"
                             x:FieldModifier="internal"
-                            Width="34" Height="34"
+                            Width="32" Height="32"
                             Padding="0"
-                            CornerRadius="17"
+                            CornerRadius="16"
                             Background="Transparent"
                             BorderThickness="0">
                         <FontIcon Glyph="&#xE892;" FontSize="14" />
                     </Button>
                     <Button x:Name="BottomPlayPauseButton"
                             x:FieldModifier="internal"
-                            Width="40" Height="40"
+                            Width="36" Height="36"
                             Padding="0"
-                            CornerRadius="20"
+                            CornerRadius="18"
                             Style="{StaticResource AccentButtonStyle}">
                         <Grid>
                             <FontIcon x:Name="BottomPlayPauseIcon"
                                       x:FieldModifier="internal"
                                       Glyph="&#xE768;"
-                                      FontSize="16" />
+                                      FontSize="15" />
                             <ProgressRing x:Name="BottomPlayLoadingRing"
                                           x:FieldModifier="internal"
-                                          Width="18" Height="18"
+                                          Width="16" Height="16"
                                           IsActive="False"
                                           Visibility="Collapsed"
                                           Foreground="White" />
@@ -142,9 +152,9 @@
                     </Button>
                     <Button x:Name="BottomNextButton"
                             x:FieldModifier="internal"
-                            Width="34" Height="34"
+                            Width="32" Height="32"
                             Padding="0"
-                            CornerRadius="17"
+                            CornerRadius="16"
                             Background="Transparent"
                             BorderThickness="0">
                         <FontIcon Glyph="&#xE893;" FontSize="14" />
@@ -163,7 +173,7 @@
                     </ToggleButton>
                 </StackPanel>
 
-                <Grid Grid.Row="1" ColumnSpacing="8" VerticalAlignment="Center" Margin="0,-2,0,0">
+                <Grid Grid.Row="1" ColumnSpacing="10" VerticalAlignment="Center">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -198,11 +208,13 @@
             </Grid>
 
             <!-- RIGHT: Lyrics Drawer + Queue Drawer + Sleep Timer + Mini Player + Full Screen + Volume -->
-            <StackPanel Grid.Column="2"
+            <StackPanel x:Name="BottomRightActionsPanel"
+                        x:FieldModifier="internal"
+                        Grid.Column="2"
                         Orientation="Horizontal"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center"
-                        Spacing="2">
+                        Spacing="4">
                 <ToggleButton x:Name="BottomLyricsToggleBtn"
                               x:FieldModifier="internal"
                               Width="32" Height="32"
@@ -286,7 +298,7 @@
                 </Button>
                 <Slider x:Name="BottomVolumeSlider"
                         x:FieldModifier="internal"
-                        Width="76"
+                        Width="84"
                         Minimum="0"
                         Maximum="100"
                         Value="85"

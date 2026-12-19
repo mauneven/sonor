@@ -271,6 +271,10 @@ public static class CoreBridge
         [MarshalAs(UnmanagedType.LPUTF8Str)] string imagePath);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr sonor_upload_song(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string filePath);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr sonor_play([MarshalAs(UnmanagedType.LPUTF8Str)] string videoId, double durationHint);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -434,6 +438,9 @@ public static class CoreBridge
 
     public static Task<(bool Data, string? Error)> SetPlaylistThumbnailAsync(string playlistId, string imagePath) =>
         Task.Run(() => Unwrap<bool>(sonor_set_playlist_thumbnail(playlistId, imagePath)));
+
+    public static Task<(string? Data, string? Error)> UploadSongAsync(string filePath) =>
+        Task.Run(() => Unwrap<string>(sonor_upload_song(filePath)));
 
     public static Task<(AudioStreamDto? Data, string? Error)> PlayAsync(string videoId, double durationHint) =>
         Task.Run(() => Unwrap<AudioStreamDto>(sonor_play(videoId, durationHint)));

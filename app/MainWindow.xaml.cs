@@ -1515,7 +1515,10 @@ public sealed partial class MainWindow : Window
         {
             _isCompactMode = true;
             if (_bottomBarLoaded && _bottomBarView is not null)
+            {
+                _bottomBarView.Visibility = Visibility.Collapsed;
                 _bottomBarView.BottomPlayerBarBorder.Visibility = Visibility.Collapsed;
+            }
             Grid.SetColumn(LeftSidebarGrid, 0);
             Grid.SetColumn(SidebarSplitter, 1);
             Grid.SetColumn(RightWorkspaceGrid, 2);
@@ -1582,7 +1585,7 @@ public sealed partial class MainWindow : Window
 
             MainContentBorder.CornerRadius = new CornerRadius(0);
             MainContentBorder.BorderThickness = new Thickness(0, 1, 0, 0);
-            MainWorkspaceInnerGrid.Padding = new Thickness(14, 10, 10, 10);
+            MainWorkspaceInnerGrid.Padding = new Thickness(14, 10, 10, 0);
             AccountLabel.Visibility = Visibility.Collapsed;
             AccountButton.Padding = new Thickness(4);
 
@@ -1614,7 +1617,22 @@ public sealed partial class MainWindow : Window
                 EnsureBottomBarLoaded();
                 if (_bottomBarView is not null)
                 {
+                    _bottomBarView.Visibility = Visibility.Visible;
                     _bottomBarView.BottomPlayerBarBorder.Visibility = Visibility.Visible;
+
+                    // Keep the center transport mathematically dead-center while preventing clipping at 760–960 DIPs
+                    bool tightBottom = width < 960;
+                    _bottomBarView.BottomCenterControlsHost.Width = width >= 1180
+                        ? 460
+                        : (width >= 960 ? 380 : Math.Clamp(width - 540, 240, 310));
+                    _bottomBarView.BottomLeftMetaStack.MaxWidth = width >= 1180
+                        ? 260
+                        : (tightBottom ? 120 : 180);
+                    _bottomBarView.BottomRightActionsPanel.Spacing = tightBottom ? 1 : 4;
+                    _bottomBarView.BottomVolumeSlider.Width = width >= 1100
+                        ? 88
+                        : (tightBottom ? 58 : 74);
+
                     bool lyricsOpen = _bottomDrawerMode == "lyrics";
                     bool queueOpen = _bottomDrawerMode == "queue";
                     _bottomBarView.BottomLyricsToggleBtn.IsChecked = lyricsOpen;
@@ -1660,7 +1678,10 @@ public sealed partial class MainWindow : Window
             else if (IsReversedSidebarLayout)
             {
                 if (_bottomBarLoaded && _bottomBarView is not null)
+                {
+                    _bottomBarView.Visibility = Visibility.Collapsed;
                     _bottomBarView.BottomPlayerBarBorder.Visibility = Visibility.Collapsed;
+                }
                 ApplySidebarShellMode(drawerOnly: false, "none");
                 LeftSidebarGrid.Visibility = Visibility.Visible;
                 LeftSidebarGrid.Padding = isMedium ? new Thickness(6, 0, 12, 14) : new Thickness(8, 0, 14, 14);
@@ -1682,7 +1703,10 @@ public sealed partial class MainWindow : Window
             else
             {
                 if (_bottomBarLoaded && _bottomBarView is not null)
+                {
+                    _bottomBarView.Visibility = Visibility.Collapsed;
                     _bottomBarView.BottomPlayerBarBorder.Visibility = Visibility.Collapsed;
+                }
                 ApplySidebarShellMode(drawerOnly: false, "none");
                 LeftSidebarGrid.Visibility = Visibility.Visible;
                 LeftSidebarGrid.Padding = isMedium ? new Thickness(12, 0, 6, 14) : new Thickness(14, 0, 8, 14);
@@ -1702,7 +1726,7 @@ public sealed partial class MainWindow : Window
                 MainContentBorder.BorderThickness = new Thickness(1, 1, 0, 0);
             }
 
-            MainWorkspaceInnerGrid.Padding = isMedium ? new Thickness(18, 12, 12, 12) : new Thickness(28, 16, 20, 16);
+            MainWorkspaceInnerGrid.Padding = isMedium ? new Thickness(18, 12, 12, 0) : new Thickness(28, 16, 20, 0);
             TopTitleBarRow0.Height = new GridLength(52);
             TopTitleBarGrid.Padding = GetTitleBarPaddingWithCaptionInsets();
             ApplyTopBarAccountPosition(width, isUltraNarrow: false);
@@ -4407,6 +4431,13 @@ public sealed partial class MainWindow : Window
             }
 
             _sidebarStageStoryboard = sb;
+            sb.Completed += (_, _) =>
+            {
+                if (!ReferenceEquals(_sidebarStageStoryboard, sb)) return;
+                stage.Opacity = 1.0;
+                transform.TranslateX = 0;
+                transform.TranslateY = 0;
+            };
             sb.Begin();
         }
         catch { }
@@ -5282,6 +5313,81 @@ public sealed partial class MainWindow : Window
     private void LibraryNewPlaylistButton_Click(object sender, RoutedEventArgs e) =>
         _ = ShowCreatePlaylistDialogAsync(null);
 
+    private async Task UploadSongsToLibraryAsync(Button uploadBtn)
+    {
+        if (!_account.SignedIn)
+        {
+            ShowToast(L10n.Get("library_signin_title"));
+            return;
+        }
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FileOpenPicker
+            {
+                ViewMode = Windows.Storage.Pickers.PickerViewMode.List,
+                SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.MusicLibrary
+            };
+            picker.FileTypeFilter.Add(".mp3");
+            picker.FileTypeFilter.Add(".m4a");
+            picker.FileTypeFilter.Add(".flac");
+            picker.FileTypeFilter.Add(".ogg");
+            picker.FileTypeFilter.Add(".wma");
+            InitializeWithWindow.Initialize(picker, _mainHwnd);
+
+            var files = await picker.PickMultipleFilesAsync();
+            if (files is null || files.Count == 0) return;
+
+            uploadBtn.IsEnabled = false;
+            int uploaded = 0;
+            int duplicates = 0;
+            string? lastError = null;
+
+            for (int i = 0; i < files.Count; i++)
+            {
+                var file = files[i];
+                if (string.IsNullOrWhiteSpace(file.Path)) continue;
+                ShowToast(string.Format(L10n.Get("uploading_song"), i + 1, files.Count, file.Name));
+                var (status, err) = await CoreBridge.UploadSongAsync(file.Path);
+                if (err is not null)
+                {
+                    lastError = err;
+                }
+                else if (string.Equals(status, "STATUS_DUPLICATE", StringComparison.OrdinalIgnoreCase))
+                {
+                    duplicates++;
+                }
+                else
+                {
+                    uploaded++;
+                }
+            }
+
+            if (uploaded > 0)
+            {
+                ShowToast(L10n.Get("upload_success"));
+                _libraryCache = null;
+                if (_activePage == "library")
+                    await LoadLibraryAsync(PageTransitionKind.None);
+            }
+            else if (duplicates > 0 && lastError is null)
+            {
+                ShowToast(L10n.Get("upload_duplicate"));
+            }
+            else
+            {
+                ShowToast(lastError ?? L10n.Get("upload_failed"));
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"{L10n.Get("upload_failed")}: {ex.Message}");
+        }
+        finally
+        {
+            uploadBtn.IsEnabled = true;
+        }
+    }
+
     private void RenderLibraryTab(LibraryDataDto lib, PageTransitionKind transition = PageTransitionKind.DrillIn, bool restoreScroll = false, long? navGenOverride = null, double? explicitScrollY = null)
     {
         long navGen = navGenOverride ?? _pageNavigationGen;
@@ -5335,14 +5441,47 @@ public sealed partial class MainWindow : Window
         if (LibrarySubBar.SelectedItem == LibUploadsItem)
         {
             var uploads = lib.UploadedTracks ?? new List<TrackDto>();
+            var uploadBtn = new Button
+            {
+                CornerRadius = new CornerRadius(18),
+                Padding = new Thickness(16, 8, 16, 8),
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 8,
+                    Children =
+                    {
+                        new FontIcon { Glyph = "\uE898", FontSize = 14 },
+                        new TextBlock { Text = L10n.Get("upload_songs"), VerticalAlignment = VerticalAlignment.Center }
+                    }
+                }
+            };
+            uploadBtn.Click += async (_, _) => await UploadSongsToLibraryAsync(uploadBtn);
+
             if (uploads.Count == 0)
             {
-                RenderEmptyMessage(L10n.Get("uploads_empty"));
+                var emptyBox = new StackPanel
+                {
+                    Spacing = 14,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    Margin = new Thickness(0, 12, 0, 0)
+                };
+                emptyBox.Children.Add(new TextBlock
+                {
+                    Text = L10n.Get("uploads_empty"),
+                    Foreground = GetThemeBrush(ThemeBrushKind.TextSecondary),
+                    TextWrapping = TextWrapping.Wrap
+                });
+                uploadBtn.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+                emptyBox.Children.Add(uploadBtn);
+                MainContentStack.Children.Add(emptyBox);
                 PlayPageContentEntrance(transition);
                 return;
             }
             var sortedUploads = SortLibraryTracks(uploads);
-            MainContentStack.Children.Add(BuildPlayShuffleToolbar(sortedUploads));
+            var toolbar = BuildPlayShuffleToolbar(sortedUploads);
+            toolbar.Children.Add(uploadBtn);
+            MainContentStack.Children.Add(toolbar);
             RenderTrackListSection(null, sortedUploads, queueContext: sortedUploads);
             TryRestoreLibScroll();
             PlayPageContentEntrance(transition);
@@ -9200,6 +9339,13 @@ public sealed partial class MainWindow : Window
             LeftSidebarGrid.Visibility = Visibility.Collapsed;
             SidebarSplitter.Visibility = Visibility.Collapsed;
             RightWorkspaceGrid.Visibility = Visibility.Collapsed;
+            if (_bottomBarLoaded && _bottomBarView is not null)
+            {
+                _bottomBarView.Visibility = Visibility.Collapsed;
+                _bottomBarView.BottomPlayerBarBorder.Visibility = Visibility.Collapsed;
+            }
+            if (_compactPlayerBarLoaded && CompactPlayerBar is not null)
+                CompactPlayerBar.Visibility = Visibility.Collapsed;
 
             SyncMiniPlayerState();
             ApplyMiniPlayerMode("player");
@@ -9317,10 +9463,24 @@ public sealed partial class MainWindow : Window
 
         SetTitleBar(TitleBarDragRegion);
         TopTitleBarGrid.Visibility = Visibility.Visible;
-        ApplyResponsiveLayout(_windowWidth);
+        double restoredDipWidth = _windowWidth;
+        try
+        {
+            uint dpi2 = GetDpiForWindow(_mainHwnd);
+            double scale2 = dpi2 > 0 ? dpi2 / 96.0 : 1.0;
+            if (_preMiniSize.Width > 300)
+                restoredDipWidth = Math.Max(restoredDipWidth, _preMiniSize.Width / scale2);
+        }
+        catch { }
+        ApplyResponsiveLayout(restoredDipWidth);
 
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (Bounds.Width > 200)
+            {
+                _windowWidth = Bounds.Width;
+                ApplyResponsiveLayout(_windowWidth);
+            }
             _wheelRouter?.AttachToWindowTree();
             UpdateTitleBarPassthroughRegions();
         });
@@ -10156,6 +10316,13 @@ public sealed partial class MainWindow : Window
         LeftSidebarGrid.Visibility = Visibility.Collapsed;
         SidebarSplitter.Visibility = Visibility.Collapsed;
         RightWorkspaceGrid.Visibility = Visibility.Collapsed;
+        if (_bottomBarLoaded && _bottomBarView is not null)
+        {
+            _bottomBarView.Visibility = Visibility.Collapsed;
+            _bottomBarView.BottomPlayerBarBorder.Visibility = Visibility.Collapsed;
+        }
+        if (_compactPlayerBarLoaded && CompactPlayerBar is not null)
+            CompactPlayerBar.Visibility = Visibility.Collapsed;
 
         UpdateTitleBarPassthroughRegions();
         SyncFullScreenState();
@@ -13630,6 +13797,7 @@ public sealed partial class MainWindow : Window
     private void PlayerModeBar_SelectionChanged(FluentTabBar sender, FluentTabSelectionChangedEventArgs args)
     {
         if (!_initialized || args.SelectedItem is null) return;
+        if (IsBottomBarLayout && !_isCompactMode) return;
         bool wantLyrics = args.SelectedItem == ModeLyricsItem;
         bool wantQueue = args.SelectedItem == ModeQueueItem;
         if (wantLyrics) EnsureLyricsStageLoaded();

@@ -532,6 +532,16 @@ pub unsafe extern "C" fn sonor_set_playlist_thumbnail(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn sonor_upload_song(file_path: *const c_char) -> *mut c_char {
+    let path = from_c_str(file_path);
+    ffi_guard(move || {
+        let c = ctx();
+        let sess = current_session();
+        c.rt.block_on(innertube::upload_song(&c.client, &path, sess.as_ref()))
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn sonor_play(video_id: *const c_char, duration_hint: f64) -> *mut c_char {
     let vid = from_c_str(video_id);
     ffi_guard(move || {
@@ -933,16 +943,40 @@ mod tests {
                 other => panic!("Expected synced lyrics for Instant Crush, got {other:?}"),
             }
 
-            // 5. Live Audio stream resolution & full Symphonia AAC decode (ZERO 403!)
-            let cands = innertube::get_audio_candidates(&client, "khnokW3Mw24", "max", None)
+            // 5. Live Audio stream resolution & full Symphonia AAC decode (with 403 recovery matching sonor_play!)
+            let mut cands = innertube::get_audio_candidates(&client, "khnokW3Mw24", "max", None)
                 .await
                 .expect("candidates failed");
             assert!(!cands.is_empty());
-            let first = cands.first().unwrap();
             let gen_guard = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(1));
-            let bytes = audio::download_candidate(&client, first, 1, &gen_guard, 80 * 1024 * 1024)
-                .await
-                .expect("VISIONOS chunked download failed");
+            let mut downloaded: Option<Vec<u8>> = None;
+            let mut last_err = String::new();
+            for cand in &cands {
+                match audio::download_candidate(&client, cand, 1, &gen_guard, 80 * 1024 * 1024).await {
+                    Ok(b) if b.len() > 1_000_000 => {
+                        downloaded = Some(b);
+                        break;
+                    }
+                    Ok(b) => last_err = format!("short download ({} bytes)", b.len()),
+                    Err(e) => last_err = e,
+                }
+            }
+            if downloaded.is_none() {
+                if let Ok(fresh) = innertube::get_audio_candidates_fresh(&client, "khnokW3Mw24", "max", None).await {
+                    cands = fresh;
+                    for cand in &cands {
+                        match audio::download_candidate(&client, cand, 1, &gen_guard, 80 * 1024 * 1024).await {
+                            Ok(b) if b.len() > 1_000_000 => {
+                                downloaded = Some(b);
+                                break;
+                            }
+                            Ok(b) => last_err = format!("short download ({} bytes)", b.len()),
+                            Err(e) => last_err = e,
+                        }
+                    }
+                }
+            }
+            let bytes = downloaded.unwrap_or_else(|| panic!("All audio candidates failed: {last_err}"));
             assert!(bytes.len() > 1_500_000, "Expected full track > 1.5 MB, got {} bytes", bytes.len());
             let pcm = audio::decode_mp4_to_pcm_test(bytes).unwrap();
             assert!(pcm > 100_000);
@@ -1186,5 +1220,22 @@ mod tests {
         assert_eq!(track.album.as_deref(), Some("Studio Sessions"));
         assert_eq!(track.duration_secs, 252.0);
         assert!(track.high_res_thumbnail_url.contains("=w544-h544"));
+
+        // Supported YouTube Music upload extensions check
+        assert!(innertube::is_supported_upload_extension("mp3"));
+        assert!(innertube::is_supported_upload_extension("FLAC"));
+        assert!(innertube::is_supported_upload_extension("m4a"));
+        assert!(innertube::is_supported_upload_extension("ogg"));
+        assert!(innertube::is_supported_upload_extension("wma"));
+        assert!(!innertube::is_supported_upload_extension("wav"));
+        assert!(!innertube::is_supported_upload_extension("exe"));
+
+        // Upload requires active Google session
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let client = reqwest::Client::new();
+        let no_sess_err = rt
+            .block_on(innertube::upload_song(&client, "nonexistent.mp3", None))
+            .unwrap_err();
+        assert!(no_sess_err.contains("Sign in"));
     }
 }

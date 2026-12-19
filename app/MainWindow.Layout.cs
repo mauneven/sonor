@@ -236,12 +236,14 @@ public sealed partial class MainWindow
     {
         _bottomDrawerMode = _bottomDrawerMode == "lyrics" ? "none" : "lyrics";
         ApplyResponsiveLayout(_windowWidth);
+        DispatcherQueue.TryEnqueue(() => _wheelRouter?.AttachToWindowTree());
     }
 
     private void BottomQueueToggleBtn_Click(object sender, RoutedEventArgs e)
     {
         _bottomDrawerMode = _bottomDrawerMode == "queue" ? "none" : "queue";
         ApplyResponsiveLayout(_windowWidth);
+        DispatcherQueue.TryEnqueue(() => _wheelRouter?.AttachToWindowTree());
     }
 
     private void BottomSeekSlider_PointerPressed(object sender, PointerRoutedEventArgs e) => _isDraggingBottomSeek = true;
@@ -320,6 +322,24 @@ public sealed partial class MainWindow
     /// or Bottom Bar collapsible drawer mode (ONLY Lyrics or Queue filling the right drawer).
     private void ApplySidebarShellMode(bool drawerOnly, string drawerKind)
     {
+        _sidebarStageStoryboard?.Stop();
+        _sidebarStageStoryboard = null;
+        CoverStage.Opacity = 1.0;
+        CoverStageTransform.TranslateX = 0;
+        CoverStageTransform.TranslateY = 0;
+        if (LyricsStage is not null)
+        {
+            LyricsStage.Opacity = 1.0;
+            LyricsStageTransform.TranslateX = 0;
+            LyricsStageTransform.TranslateY = 0;
+        }
+        if (QueueStage is not null)
+        {
+            QueueStage.Opacity = 1.0;
+            QueueStageTransform.TranslateX = 0;
+            QueueStageTransform.TranslateY = 0;
+        }
+
         if (drawerOnly)
         {
             CoverStage.Visibility = Visibility.Collapsed;
@@ -330,11 +350,33 @@ public sealed partial class MainWindow
 
             bool showLyrics = drawerKind == "lyrics";
             bool showQueue = drawerKind == "queue";
-            if (showLyrics) EnsureLyricsStageLoaded();
-            if (showQueue) EnsureQueueStageLoaded();
+            if (showLyrics)
+            {
+                EnsureLyricsStageLoaded();
+                if (_currentTrack is not null)
+                {
+                    LyricsMiniTitle.Text = _currentTrack.Title ?? "";
+                    LyricsMiniArtist.Text = _currentTrack.Artist ?? "";
+                    LyricsMiniCover.Source = CoverImage.Source;
+                }
+                if (_lyricControls.Count == 0 && (_syncedLines.Count > 0 || _plainLyricsLines.Count > 0 || !string.IsNullOrEmpty(_lyricsEmptyMessage) || _lyricsLoading))
+                {
+                    SyncLoadedLyricsStageUi();
+                }
+            }
+            if (showQueue)
+            {
+                EnsureQueueStageLoaded();
+                if (_queue.Count > 0 && QueueItemsPanel.Children.Count == 0)
+                {
+                    RenderQueuePanel();
+                }
+            }
 
-            LyricsStage.Visibility = showLyrics ? Visibility.Visible : Visibility.Collapsed;
-            QueueStage.Visibility = showQueue ? Visibility.Visible : Visibility.Collapsed;
+            if (LyricsStage is not null)
+                LyricsStage.Visibility = showLyrics ? Visibility.Visible : Visibility.Collapsed;
+            if (QueueStage is not null)
+                QueueStage.Visibility = showQueue ? Visibility.Visible : Visibility.Collapsed;
             if (showLyrics && _syncedLines.Count > 0)
                 UpdateActiveLyricLine(GetCurrentLyricPositionSecs(), forceScroll: true);
         }
@@ -347,9 +389,13 @@ public sealed partial class MainWindow
 
             bool wantLyrics = PlayerModeBar.SelectedItem == ModeLyricsItem;
             bool wantQueue = PlayerModeBar.SelectedItem == ModeQueueItem;
+            if (wantLyrics) EnsureLyricsStageLoaded();
+            if (wantQueue) EnsureQueueStageLoaded();
             CoverStage.Visibility = (!wantLyrics && !wantQueue) ? Visibility.Visible : Visibility.Collapsed;
-            LyricsStage.Visibility = wantLyrics ? Visibility.Visible : Visibility.Collapsed;
-            QueueStage.Visibility = wantQueue ? Visibility.Visible : Visibility.Collapsed;
+            if (LyricsStage is not null)
+                LyricsStage.Visibility = wantLyrics ? Visibility.Visible : Visibility.Collapsed;
+            if (QueueStage is not null)
+                QueueStage.Visibility = wantQueue ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 }
