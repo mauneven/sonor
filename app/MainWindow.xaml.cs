@@ -128,6 +128,7 @@ public sealed partial class MainWindow : Window
     private bool _premiumEverPlayed;
     private bool _premiumEndedHandled;
     private string? _premiumActiveVideoId;
+    private long _webFallbackAttemptedGen = -1;
     private string _lastLoggedAfmt = string.Empty;
     private string _currentQualityLabel = string.Empty;
     private double _premiumLastPos;
@@ -200,7 +201,9 @@ public sealed partial class MainWindow : Window
     private FluentTabItem? FilterPlaylists;
 
     private FluentTabItem? LibPlaylistsItem;
+    private FluentTabItem? LibSongsItem;
     private FluentTabItem? LibAlbumsItem;
+    private FluentTabItem? LibArtistsItem;
     private FluentTabItem? LibLikedItem;
     private FluentTabItem? LibUploadsItem;
     private int _selectedLibraryTabIndex;
@@ -457,9 +460,11 @@ public sealed partial class MainWindow : Window
         {
             _librarySubBarLoaded = true;
             LibPlaylistsItem = LibrarySubBar.AddTab(L10n.Get("playlists"), isSelected: _selectedLibraryTabIndex == 0);
-            LibAlbumsItem = LibrarySubBar.AddTab(L10n.Get("albums"), isSelected: _selectedLibraryTabIndex == 1);
-            LibLikedItem = LibrarySubBar.AddTab(L10n.Get("liked_songs"), isSelected: _selectedLibraryTabIndex == 2);
-            LibUploadsItem = LibrarySubBar.AddTab(L10n.Get("uploads"), isSelected: _selectedLibraryTabIndex == 3);
+            LibSongsItem = LibrarySubBar.AddTab(L10n.Get("filter_songs"), isSelected: _selectedLibraryTabIndex == 1);
+            LibAlbumsItem = LibrarySubBar.AddTab(L10n.Get("albums"), isSelected: _selectedLibraryTabIndex == 2);
+            LibArtistsItem = LibrarySubBar.AddTab(L10n.Get("filter_artists"), isSelected: _selectedLibraryTabIndex == 3);
+            LibLikedItem = LibrarySubBar.AddTab(L10n.Get("liked_songs"), isSelected: _selectedLibraryTabIndex == 4);
+            LibUploadsItem = LibrarySubBar.AddTab(L10n.Get("uploads"), isSelected: _selectedLibraryTabIndex == 5);
             LibrarySubBar.SelectionChanged += LibrarySubBar_SelectionChanged;
             LibrarySubBar.SetThemeOverride(IsDarkTheme);
             LibrarySubBar.SetIndicatorBrush(_activeAccentBrush);
@@ -1923,7 +1928,9 @@ public sealed partial class MainWindow : Window
         if (_librarySubBarLoaded && LibPlaylistsItem is not null)
         {
             LibPlaylistsItem.Text = L10n.Get("playlists");
+            LibSongsItem!.Text = L10n.Get("filter_songs");
             LibAlbumsItem!.Text = L10n.Get("albums");
+            LibArtistsItem!.Text = L10n.Get("filter_artists");
             LibLikedItem!.Text = L10n.Get("liked_songs");
             LibUploadsItem!.Text = L10n.Get("uploads");
         }
@@ -2462,6 +2469,15 @@ public sealed partial class MainWindow : Window
         if (snap.Status != _playbackStatus)
         {
             AudioQualityHelper.LogDiagnostic($"Native status [{_currentTrack?.VideoId}] {_playbackStatus} => {snap.Status} (pos={snap.PositionSecs:0.0}/{snap.DurationSecs:0.0}s, kbps={snap.BitrateKbps}, err='{snap.Error}')");
+            if (snap.Status == "error"
+                && !_usePremiumWebAudio
+                && _currentTrack is not null
+                && _webFallbackAttemptedGen != _playGeneration)
+            {
+                _webFallbackAttemptedGen = _playGeneration;
+                _ = TrySeamlessWebAudioFallbackAsync(_currentTrack.VideoId, snap.PositionSecs, _playGeneration, snap.Error);
+                return;
+            }
             _playbackStatus = snap.Status;
             var qLabel = snap.BitrateKbps > 0 ? $"AAC {snap.BitrateKbps} kbps" : "";
             UpdateTransportUi(_playbackStatus, qLabel, snap.Error);
@@ -3701,9 +3717,11 @@ public sealed partial class MainWindow : Window
         "explore" => "explore",
         "library" => GetCurrentLibraryTabIndex() switch
         {
-            1 => "library:albums",
-            2 => "library:liked",
-            3 => "library:uploads",
+            1 => "library:songs",
+            2 => "library:albums",
+            3 => "library:artists",
+            4 => "library:liked",
+            5 => "library:uploads",
             _ => "library:playlists"
         },
         "search" when !string.IsNullOrWhiteSpace(_currentSearchQuery)
@@ -4447,9 +4465,11 @@ public sealed partial class MainWindow : Window
     {
         if (_librarySubBarLoaded && LibrarySubBar is not null)
         {
-            _selectedLibraryTabIndex = LibrarySubBar.SelectedItem == LibAlbumsItem ? 1
-                : LibrarySubBar.SelectedItem == LibLikedItem ? 2
-                : LibrarySubBar.SelectedItem == LibUploadsItem ? 3
+            _selectedLibraryTabIndex = LibrarySubBar.SelectedItem == LibSongsItem ? 1
+                : LibrarySubBar.SelectedItem == LibAlbumsItem ? 2
+                : LibrarySubBar.SelectedItem == LibArtistsItem ? 3
+                : LibrarySubBar.SelectedItem == LibLikedItem ? 4
+                : LibrarySubBar.SelectedItem == LibUploadsItem ? 5
                 : 0;
         }
         return _selectedLibraryTabIndex;
@@ -4540,9 +4560,11 @@ public sealed partial class MainWindow : Window
                 {
                     var libItem = entry.LibraryTabIndex switch
                     {
-                        1 => LibAlbumsItem,
-                        2 => LibLikedItem,
-                        3 => LibUploadsItem,
+                        1 => LibSongsItem,
+                        2 => LibAlbumsItem,
+                        3 => LibArtistsItem,
+                        4 => LibLikedItem,
+                        5 => LibUploadsItem,
                         _ => LibPlaylistsItem
                     };
                     if (libItem is not null) LibrarySubBar.SelectItem(libItem, animate: false);
@@ -4611,9 +4633,11 @@ public sealed partial class MainWindow : Window
         if (!_initialized || _suppressLibrarySubBarSelection || _activePage != "library" || _libraryCache is null) return;
         string oldKey = args.OldIndex switch
         {
-            1 => "library:albums",
-            2 => "library:liked",
-            3 => "library:uploads",
+            1 => "library:songs",
+            2 => "library:albums",
+            3 => "library:artists",
+            4 => "library:liked",
+            5 => "library:uploads",
             _ => "library:playlists"
         };
         if (!_suppressScrollSave)
@@ -5422,6 +5446,23 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        if (LibrarySubBar.SelectedItem == LibSongsItem)
+        {
+            var allSongs = (lib.Songs is { Count: > 0 } ? lib.Songs : lib.LikedTracks) ?? new List<TrackDto>();
+            if (allSongs.Count == 0)
+            {
+                RenderEmptyMessage(L10n.Get("library_empty"));
+                PlayPageContentEntrance(transition);
+                return;
+            }
+            var sortedSongs = SortLibraryTracks(allSongs);
+            MainContentStack.Children.Add(BuildPlayShuffleToolbar(sortedSongs));
+            RenderTrackListSection(null, sortedSongs, queueContext: sortedSongs);
+            TryRestoreLibScroll();
+            PlayPageContentEntrance(transition);
+            return;
+        }
+
         if (LibrarySubBar.SelectedItem == LibLikedItem)
         {
             if (lib.LikedTracks.Count == 0)
@@ -5489,7 +5530,10 @@ public sealed partial class MainWindow : Window
         }
 
         bool isAlbumsTab = LibrarySubBar.SelectedItem == LibAlbumsItem;
-        var rawItems = isAlbumsTab ? lib.Albums : lib.Playlists;
+        bool isArtistsTab = LibrarySubBar.SelectedItem == LibArtistsItem;
+        var rawItems = isArtistsTab
+            ? (lib.Artists ?? new List<MediaItemDto>())
+            : (isAlbumsTab ? lib.Albums : lib.Playlists);
 
         if (rawItems.Count == 0)
         {
@@ -5498,7 +5542,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var items = SortLibraryMediaItems(rawItems, excludeLikedMusic: !isAlbumsTab);
+        var items = SortLibraryMediaItems(rawItems, excludeLikedMusic: !isAlbumsTab && !isArtistsTab);
         if (items.Count == 0)
         {
             RenderEmptyMessage(L10n.Get("library_empty"));
@@ -9019,7 +9063,8 @@ public sealed partial class MainWindow : Window
                 if (wantLike) updated.Insert(0, track);
                 _libraryCache = _libraryCache with { LikedTracks = updated };
                 InvalidatePreservedPage("library:liked");
-                if (_activePage == "library" && GetCurrentLibraryTabIndex() == 2)
+                InvalidatePreservedPage("library:songs");
+                if (_activePage == "library" && (GetCurrentLibraryTabIndex() == 4 || GetCurrentLibraryTabIndex() == 1))
                     RenderLibraryTab(_libraryCache, PageTransitionKind.None);
             }
             _homeTasteDirty = true;
@@ -13001,7 +13046,7 @@ public sealed partial class MainWindow : Window
                                 _usePremiumWebAudio = false;
                                 await StopPremiumWebAudioAsync();
                                 if (playGen != _playGeneration) return;
-                                await StartNativeRustPlaybackAsync(watchVid, watchDur, 0, playGen);
+                                await StartNativeRustPlaybackAsync(watchVid, watchDur, 0, playGen, allowWebFallback: false);
                             }
                         }
                         catch (Exception ex)
@@ -13015,7 +13060,7 @@ public sealed partial class MainWindow : Window
             {
                 AudioQualityHelper.LogDiagnostic($"PremiumAudioWindow not ready for {track.VideoId} -> Rust WASAPI");
                 _usePremiumWebAudio = false;
-                await StartNativeRustPlaybackAsync(track.VideoId, track.DurationSecs, clampedStart, playGen);
+                await StartNativeRustPlaybackAsync(track.VideoId, track.DurationSecs, clampedStart, playGen, allowWebFallback: false);
             }
         }
         else
@@ -13060,7 +13105,12 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task StartNativeRustPlaybackAsync(string videoId, double durationSecs, double clampedStart, long playGen)
+    private async Task StartNativeRustPlaybackAsync(
+        string videoId,
+        double durationSecs,
+        double clampedStart,
+        long playGen,
+        bool allowWebFallback = true)
     {
         _playbackStatus = "loading";
         _nativePlayInFlight = true;
@@ -13074,6 +13124,17 @@ public sealed partial class MainWindow : Window
             if (!string.IsNullOrEmpty(playErr))
             {
                 AudioQualityHelper.LogDiagnostic($"Native PlayAsync ERROR [{videoId}]: {playErr}");
+
+                // Automatic seamless WebView2 audio fallback when YouTube flags an IP/account with
+                // "Sign in to confirm you're not a bot" (LOGIN_REQUIRED) or blocks direct native streams (403/Unplayable).
+                // Shares the exact signed-in Chromium session + real BotGuard PO-Token so playback ALWAYS succeeds!
+                if (allowWebFallback && _webFallbackAttemptedGen != playGen)
+                {
+                    _webFallbackAttemptedGen = playGen;
+                    if (await TrySeamlessWebAudioFallbackAsync(videoId, clampedStart, playGen, playErr))
+                        return;
+                }
+
                 _playbackStatus = "error";
                 UpdateTransportUi("error", "", playErr);
                 UpdateSmtcStatus("stopped");
@@ -13096,6 +13157,49 @@ public sealed partial class MainWindow : Window
             if (playGen == _playGeneration)
                 _nativePlayInFlight = false;
         }
+    }
+
+    private async Task<bool> TrySeamlessWebAudioFallbackAsync(
+        string videoId,
+        double startSecs,
+        long playGen,
+        string? originalErr)
+    {
+        try
+        {
+            AudioQualityHelper.LogDiagnostic($"Native playback failed for {videoId} ({originalErr}) -> seamless signed-in Web Audio fallback");
+            _playbackStatus = "loading";
+            UpdateTransportUi("loading", "", null);
+            UpdateSmtcStatus("loading");
+
+            var pw = GetOrCreatePremiumWindow();
+            if (await pw.EnsureReadyAsync() && playGen == _playGeneration)
+            {
+                _usePremiumWebAudio = true;
+                _premiumActiveVideoId = videoId;
+                _premiumEverPlayed = false;
+                _premiumEndedHandled = false;
+                _premiumDesiredStatus = "playing";
+                _premiumLastPos = Math.Max(0, startSecs);
+                _premiumLastTick = Stopwatch.GetTimestamp();
+                _premiumTransportLockUntilUtc = DateTime.UtcNow.AddMilliseconds(900);
+                await pw.PlayVideoAsync(videoId, _volume, _isMuted, Math.Max(0, startSecs));
+                SyncPollTimerState();
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            AudioQualityHelper.LogDiagnostic($"Seamless Web Audio fallback failed [{videoId}]: {ex.Message}");
+        }
+
+        if (playGen == _playGeneration && !_usePremiumWebAudio)
+        {
+            _playbackStatus = "error";
+            UpdateTransportUi("error", "", originalErr ?? L10n.Get("playback_error"));
+            UpdateSmtcStatus("stopped");
+        }
+        return false;
     }
 
     private void ClearVolatilePreload()

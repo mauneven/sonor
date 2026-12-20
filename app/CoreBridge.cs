@@ -115,7 +115,9 @@ public record LibraryDataDto(
     [property: JsonPropertyName("playlists")] List<MediaItemDto> Playlists,
     [property: JsonPropertyName("albums")] List<MediaItemDto> Albums,
     [property: JsonPropertyName("liked_tracks")] List<TrackDto> LikedTracks,
-    [property: JsonPropertyName("uploaded_tracks")] List<TrackDto>? UploadedTracks = null
+    [property: JsonPropertyName("uploaded_tracks")] List<TrackDto>? UploadedTracks = null,
+    [property: JsonPropertyName("songs")] List<TrackDto>? Songs = null,
+    [property: JsonPropertyName("artists")] List<MediaItemDto>? Artists = null
 );
 
 public record CollectionDetailDto(

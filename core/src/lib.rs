@@ -1237,5 +1237,45 @@ mod tests {
             .block_on(innertube::upload_song(&client, "nonexistent.mp3", None))
             .unwrap_err();
         assert!(no_sess_err.contains("Sign in"));
+
+        // Origin-specific SAPISIDHASH produces distinct valid hashes for www.youtube.com vs music.youtube.com
+        let h_music = auth::compute_authorization_header_for_origin(
+            "SAPISID=abc123; __Secure-1PAPISID=p1; __Secure-3PAPISID=p3",
+            "abc123",
+            "https://music.youtube.com",
+        );
+        let h_www = auth::compute_authorization_header_for_origin(
+            "SAPISID=abc123; __Secure-1PAPISID=p1; __Secure-3PAPISID=p3",
+            "abc123",
+            "https://www.youtube.com",
+        );
+        assert!(h_www.contains("SAPISIDHASH ") && h_www.contains("SAPISID1PHASH "));
+        assert_ne!(h_music, h_www, "www.youtube.com SAPISIDHASH must differ from music.youtube.com");
+
+        // Library artist MPLAUC normalization & parsing
+        assert_eq!(
+            innertube::normalize_library_artist_browse_id("MPLAUC_x5XG1OV2P6uZZ5FSM9Ttw"),
+            "UC_x5XG1OV2P6uZZ5FSM9Ttw"
+        );
+        let lib_artist = serde_json::json!({
+            "navigationEndpoint": {
+                "browseEndpoint": { "browseId": "MPLAUC_testArtist123" }
+            },
+            "thumbnail": {
+                "musicThumbnailRenderer": {
+                    "thumbnail": { "thumbnails": [{ "url": "https://lh3.googleusercontent.com/a=w120-h120-l90-rj", "width": 120, "height": 120 }] }
+                }
+            },
+            "flexColumns": [
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Daft Punk" }] } } },
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "24 songs" }] } } }
+            ]
+        });
+        let artist_item = innertube::parse_library_artist_responsive_item(&lib_artist)
+            .expect("should parse library artist");
+        assert_eq!(artist_item.browse_id, "UC_testArtist123");
+        assert_eq!(artist_item.title, "Daft Punk");
+        assert_eq!(artist_item.subtitle, "24 songs");
+        assert_eq!(artist_item.kind, "artist");
     }
 }

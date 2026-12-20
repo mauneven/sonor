@@ -1,4 +1,4 @@
-use crate::auth::compute_authorization_header;
+use crate::auth::{compute_authorization_header, compute_authorization_header_for_origin};
 use crate::models::{
     AccountSession, ArtistDetail, ArtistRef, AudioStreamCandidate, CollectionDetail, ExploreData,
     LibraryData, LyricsState, MediaItem, MoodChip, SearchFilter, Shelf, Track, parse_duration_text,
@@ -26,6 +26,10 @@ const ANDROID_VR_USER_AGENT: &str =
 const VISIONOS_CLIENT_VERSION: &str = "1.02";
 const VISIONOS_USER_AGENT: &str =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
+
+const TV_EMBEDDED_USER_AGENT: &str =
+    "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version";
+const YT_WWW_ORIGIN: &str = "https://www.youtube.com";
 
 static CACHED_VISITOR_DATA: Mutex<Option<String>> = Mutex::new(None);
 
@@ -759,7 +763,8 @@ pub async fn get_explore(
     Ok(ExploreData { moods, shelves })
 }
 
-/// Fetches ONLY the signed-in user's own playlists, saved albums, and liked tracks!
+/// Fetches the signed-in user's full YouTube Music library:
+/// Playlists, All Library Songs (`FEmusic_liked_videos`), Albums, Artists, Liked Music (`VLLM`), and Uploads!
 pub async fn get_library(
     client: &Client,
     lang: &str,
@@ -771,30 +776,51 @@ pub async fn get_library(
             albums: Vec::new(),
             liked_tracks: Vec::new(),
             uploaded_tracks: Vec::new(),
+            songs: Vec::new(),
+            artists: Vec::new(),
         });
     }
 
-    // Fetch user's playlists, saved albums, Liked Music, and privately uploaded songs in parallel
-    let (pl_res, alb_res, liked_res, uploads_res) = tokio::join!(
+    // Fetch ALL 6 YouTube Music library sections in parallel (0 extra round-trips!)
+    let (pl_res, alb_res, liked_res, songs_res, uploads_res, track_artists_res, sub_artists_res) = tokio::join!(
         browse_media_items(client, "FEmusic_liked_playlists", lang, session),
         browse_media_items(client, "FEmusic_liked_albums", lang, session),
         get_collection(client, "VLLM", lang, session),
+        get_collection(client, "FEmusic_liked_videos", lang, session),
         get_collection(client, "FEmusic_library_privately_owned_tracks", lang, session),
+        browse_library_artists(client, "FEmusic_library_corpus_track_artists", lang, session),
+        browse_library_artists(client, "FEmusic_library_corpus_artists", lang, session),
     );
 
     let playlists = pl_res.unwrap_or_default();
     let albums = alb_res.unwrap_or_default();
     let mut liked_tracks = liked_res.map(|c| c.tracks).unwrap_or_default();
+    let mut songs = songs_res.map(|c| c.tracks).unwrap_or_default();
     let uploaded_tracks = uploads_res.map(|c| c.tracks).unwrap_or_default();
 
-    // Some YouTube Music accounts return 0 tracks from `VLLM` while their library/liked songs
-    // live under `FEmusic_liked_videos`. Fall back cleanly so Liked Songs & Home personalization
-    // always see the user's real saved tracks!
-    if liked_tracks.is_empty() {
-        if let Ok(fallback) = get_collection(client, "FEmusic_liked_videos", lang, session).await {
-            if !fallback.tracks.is_empty() {
-                liked_tracks = fallback.tracks;
-            }
+    // Keep Songs and Liked Music resilient across account layouts:
+    if liked_tracks.is_empty() && !songs.is_empty() {
+        liked_tracks = songs.clone();
+    }
+    if songs.is_empty() && !liked_tracks.is_empty() {
+        songs = liked_tracks.clone();
+    }
+
+    // Merge library track artists + subscribed artists (deduplicated by normalized UC channel ID)
+    let mut artists = Vec::new();
+    let mut seen_artists = HashSet::new();
+    for artist in track_artists_res
+        .unwrap_or_default()
+        .into_iter()
+        .chain(sub_artists_res.unwrap_or_default().into_iter())
+    {
+        let key = if !artist.browse_id.is_empty() {
+            artist.browse_id.clone()
+        } else {
+            artist.title.to_lowercase()
+        };
+        if !key.is_empty() && seen_artists.insert(key) {
+            artists.push(artist);
         }
     }
 
@@ -803,7 +829,137 @@ pub async fn get_library(
         albums,
         liked_tracks,
         uploaded_tracks,
+        songs,
+        artists,
     })
+}
+
+/// Fetches Library Artists (`FEmusic_library_corpus_track_artists` / `FEmusic_library_corpus_artists`),
+/// supporting both `musicResponsiveListItemRenderer` rows and `musicTwoRowItemRenderer` cards.
+async fn browse_library_artists(
+    client: &Client,
+    browse_id: &str,
+    lang: &str,
+    session: Option<&AccountSession>,
+) -> Result<Vec<MediaItem>, String> {
+    let body = json!({
+        "context": web_remix_context_for(lang, None, session.is_some()),
+        "browseId": browse_id,
+    });
+    let resp = apply_web_remix_headers(
+        client.post("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"),
+        session,
+        None,
+    )
+    .json(&body)
+    .send()
+    .await
+    .map_err(|e| format!("Network error: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+    let data: Value = resp.json().await.map_err(|e| format!("JSON: {e}"))?;
+
+    let mut items = Vec::new();
+    let mut seen = HashSet::new();
+    collect_library_artists_recursive(&data, &mut items, &mut seen);
+    Ok(items)
+}
+
+pub(crate) fn normalize_library_artist_browse_id(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(stripped) = trimmed.strip_prefix("MPLA") {
+        if stripped.starts_with("UC") {
+            return stripped.to_string();
+        }
+    }
+    trimmed.to_string()
+}
+
+pub(crate) fn parse_library_artist_responsive_item(item: &Value) -> Option<MediaItem> {
+    let raw_bid = item
+        .pointer("/navigationEndpoint/browseEndpoint/browseId")
+        .or_else(|| {
+            item.pointer("/flexColumns/0/musicResponsiveListItemFlexColumnRenderer/text/runs/0/navigationEndpoint/browseEndpoint/browseId")
+        })
+        .and_then(|v| v.as_str())?;
+    let bid = normalize_library_artist_browse_id(raw_bid);
+    if bid.is_empty() {
+        return None;
+    }
+
+    let cols = item.get("flexColumns").and_then(|v| v.as_array())?;
+    let title = cols
+        .first()
+        .and_then(|c| c.pointer("/musicResponsiveListItemFlexColumnRenderer/text"))
+        .and_then(|v| runs_text(Some(v)))?;
+    if title.is_empty() {
+        return None;
+    }
+    let subtitle = cols
+        .get(1)
+        .and_then(|c| c.pointer("/musicResponsiveListItemFlexColumnRenderer/text"))
+        .and_then(|v| runs_text(Some(v)))
+        .unwrap_or_default();
+
+    let (thumb, hi_res) =
+        extract_thumbnails(item.pointer("/thumbnail/musicThumbnailRenderer/thumbnail"));
+
+    Some(MediaItem {
+        kind: "artist".to_string(),
+        video_id: String::new(),
+        browse_id: bid.clone(),
+        artist_browse_id: Some(bid),
+        album_browse_id: None,
+        artists: Vec::new(),
+        artist: title.clone(),
+        title,
+        subtitle,
+        duration_secs: 0.0,
+        duration_text: String::new(),
+        thumbnail_url: thumb,
+        high_res_thumbnail_url: hi_res,
+        is_explicit: false,
+    })
+}
+
+fn collect_library_artists_recursive(
+    val: &Value,
+    items: &mut Vec<MediaItem>,
+    seen: &mut HashSet<String>,
+) {
+    match val {
+        Value::Object(map) => {
+            if let Some(r) = map.get("musicResponsiveListItemRenderer") {
+                if let Some(mi) = parse_library_artist_responsive_item(r) {
+                    if seen.insert(mi.browse_id.clone()) {
+                        items.push(mi);
+                    }
+                }
+                return;
+            }
+            if let Some(r) = map.get("musicTwoRowItemRenderer") {
+                if let Some(mut mi) = parse_two_row_media_item(r) {
+                    mi.browse_id = normalize_library_artist_browse_id(&mi.browse_id);
+                    if !mi.browse_id.is_empty() && seen.insert(mi.browse_id.clone()) {
+                        mi.kind = "artist".to_string();
+                        items.push(mi);
+                    }
+                }
+                return;
+            }
+            for v in map.values() {
+                collect_library_artists_recursive(v, items, seen);
+            }
+        }
+        Value::Array(arr) => {
+            for v in arr {
+                collect_library_artists_recursive(v, items, seen);
+            }
+        }
+        _ => {}
+    }
 }
 
 async fn browse_media_items(
@@ -934,11 +1090,10 @@ pub async fn get_collection(
         find_object_by_key(&data, "musicShelfRenderer").and_then(find_continuation)
     };
 
-    // Load continuation pages (up to 4 for user's uploaded songs locker, 2 for standard playlists)
-    let max_cont_pages = if normalized_id == "FEmusic_library_privately_owned_tracks" {
-        4
-    } else {
-        2
+    // Load continuation pages (up to 6 for Library Songs / Liked Songs / Uploads so large libraries load completely)
+    let max_cont_pages = match normalized_id.as_str() {
+        "FEmusic_liked_videos" | "VLLM" | "FEmusic_library_privately_owned_tracks" => 6,
+        _ => 2,
     };
     let vd = data
         .pointer("/responseContext/visitorData")
@@ -1715,7 +1870,8 @@ pub async fn get_artist(
     lang: &str,
     session: Option<&AccountSession>,
 ) -> Result<ArtistDetail, String> {
-    let trimmed = browse_id.trim();
+    let normalized = normalize_library_artist_browse_id(browse_id);
+    let trimmed = normalized.as_str();
     let resolved_id = if !trimmed.is_empty()
         && (trimmed.starts_with("UC") || trimmed.starts_with("MPAD") || trimmed.starts_with("FEmusic"))
     {
@@ -2016,11 +2172,19 @@ pub async fn get_audio_candidates(
         candidates.extend(vis_cands);
     }
 
-    // 3. Fallback: unauthenticated ANDROID adaptive AAC/MP4 + progressive MP4 (if VISIONOS ever returns empty).
+    // 3. Fallback: unauthenticated ANDROID + TVHTML5_SIMPLY_EMBEDDED_PLAYER (bypasses IP bot-checks!).
     if candidates.is_empty() && !(is_locker_upload && session.is_some()) {
-        if let Ok((android_cands, status_info)) =
-            fetch_android_candidates(client, video_id, quality, &vd).await
-        {
+        let (android_res, tv_res) = tokio::join!(
+            fetch_android_candidates(client, video_id, quality, &vd),
+            fetch_tv_embedded_candidates(client, video_id, quality, &vd, session),
+        );
+        if let Ok((tv_cands, status_info)) = tv_res {
+            candidates.extend(tv_cands);
+            if last_status.is_none() {
+                last_status = status_info;
+            }
+        }
+        if let Ok((android_cands, status_info)) = android_res {
             candidates.extend(android_cands);
             if last_status.is_none() {
                 last_status = status_info;
@@ -2028,12 +2192,12 @@ pub async fn get_audio_candidates(
         }
     }
 
-    // 4. Final fallback for signed-in accounts (especially privately uploaded tracks in the user's
-    //    YouTube Music locker, which return LOGIN_REQUIRED/UNPLAYABLE to anonymous clients):
-    //    try authenticated ANDROID_MUSIC (music.youtube.com), authenticated VISIONOS, and ANDROID_VR concurrently.
+    // 4. Final fallback for signed-in accounts (private locker tracks OR bot-flagged IPs):
+    //    try authenticated ANDROID_MUSIC, authenticated VISIONOS (www.youtube.com origin!),
+    //    authenticated TV_EMBEDDED, and authenticated ANDROID_VR concurrently.
     if candidates.is_empty() {
         if let Some(sess) = session {
-            let (ym_res, auth_vis_fb_res, vr_res) = tokio::join!(
+            let (ym_res, auth_vis_fb_res, vr_res, tv_auth_res) = tokio::join!(
                 fetch_authenticated_music_candidates(client, video_id, quality, &vd, sess),
                 async {
                     if try_auth_visionos {
@@ -2043,6 +2207,7 @@ pub async fn get_audio_candidates(
                     }
                 },
                 fetch_authenticated_adaptive(client, video_id, quality, &vd, sess),
+                fetch_tv_embedded_candidates(client, video_id, quality, &vd, Some(sess)),
             );
             if let Ok(ym_cands) = ym_res {
                 candidates.extend(ym_cands);
@@ -2052,6 +2217,9 @@ pub async fn get_audio_candidates(
             }
             if let Ok(vr_cands) = vr_res {
                 candidates.extend(vr_cands);
+            }
+            if let Ok((tv_cands, _)) = tv_auth_res {
+                candidates.extend(tv_cands);
             }
         }
     }
@@ -2080,10 +2248,11 @@ pub async fn get_audio_candidates_fresh(
     let mut candidates = Vec::new();
 
     // Try fresh anonymous visitorData VISIONOS, empty-visitorData VISIONOS (bypasses flagged buckets),
-    // and ANDROID (adaptive + progressive itag 18) concurrently for bulletproof 403 recovery.
-    let (vis_fresh_res, vis_novd_res, and_res) = tokio::join!(
+    // TVHTML5_SIMPLY_EMBEDDED_PLAYER, and ANDROID concurrently for bulletproof 403 / bot-check recovery.
+    let (vis_fresh_res, vis_novd_res, tv_res, and_res) = tokio::join!(
         fetch_visionos_candidates(client, video_id, quality, &vd, None),
         fetch_visionos_candidates(client, video_id, quality, "", None),
+        fetch_tv_embedded_candidates(client, video_id, quality, &vd, session),
         fetch_android_candidates(client, video_id, quality, &vd),
     );
     if let Ok((vis_cands, _)) = vis_fresh_res {
@@ -2091,6 +2260,9 @@ pub async fn get_audio_candidates_fresh(
     }
     if let Ok((vis_cands, _)) = vis_novd_res {
         candidates.extend(vis_cands);
+    }
+    if let Ok((tv_cands, _)) = tv_res {
+        candidates.extend(tv_cands);
     }
     if let Ok((and_cands, _)) = and_res {
         candidates.extend(and_cands);
@@ -2158,9 +2330,12 @@ async fn fetch_visionos_candidates(
     if let Some(sess) = session {
         req = req
             .header("Cookie", &sess.cookie)
-            .header("Authorization", compute_authorization_header(&sess.cookie, &sess.sapisid))
-            .header("Origin", "https://music.youtube.com")
-            .header("X-Origin", "https://music.youtube.com")
+            .header(
+                "Authorization",
+                compute_authorization_header_for_origin(&sess.cookie, &sess.sapisid, YT_WWW_ORIGIN),
+            )
+            .header("Origin", YT_WWW_ORIGIN)
+            .header("X-Origin", YT_WWW_ORIGIN)
             .header("X-Goog-AuthUser", "0");
     }
 
@@ -2253,7 +2428,7 @@ async fn fetch_visionos_candidates(
                     url: url.to_string(),
                     user_agent: VISIONOS_USER_AGENT.to_string(),
                     cookie: session.map(|s| s.cookie.clone()),
-                    origin: session.map(|_| "https://music.youtube.com".to_string()),
+                    origin: session.map(|_| YT_WWW_ORIGIN.to_string()),
                     bitrate_kbps: (bitrate / 1000).max(48) as u32,
                     itag,
                     duration_secs,
@@ -2447,9 +2622,12 @@ async fn fetch_authenticated_adaptive(
         .header("Content-Type", "application/json")
         .header("User-Agent", ANDROID_VR_USER_AGENT)
         .header("Cookie", &sess.cookie)
-        .header("Authorization", compute_authorization_header(&sess.cookie, &sess.sapisid))
-        .header("Origin", "https://music.youtube.com")
-        .header("X-Origin", "https://music.youtube.com")
+        .header(
+            "Authorization",
+            compute_authorization_header_for_origin(&sess.cookie, &sess.sapisid, YT_WWW_ORIGIN),
+        )
+        .header("Origin", YT_WWW_ORIGIN)
+        .header("X-Origin", YT_WWW_ORIGIN)
         .header("X-Goog-AuthUser", "0");
     if !vd.is_empty() {
         req = req.header("X-Goog-Visitor-Id", vd);
@@ -2526,7 +2704,7 @@ async fn fetch_authenticated_adaptive(
                     url: url.to_string(),
                     user_agent: ANDROID_VR_USER_AGENT.to_string(),
                     cookie: Some(sess.cookie.clone()),
-                    origin: Some("https://music.youtube.com".into()),
+                    origin: Some(YT_WWW_ORIGIN.into()),
                     bitrate_kbps: (bitrate / 1000).max(48) as u32,
                     itag,
                     duration_secs,
@@ -2697,6 +2875,140 @@ async fn fetch_authenticated_music_candidates(
 
     found.sort_by(|a, b| b.0.cmp(&a.0));
     Ok(found.into_iter().take(2).map(|(_, c)| c).collect())
+}
+
+/// `TVHTML5_SIMPLY_EMBEDDED_PLAYER` resolver (works both anonymously and with signed-in `www.youtube.com` SAPISIDHASH).
+/// Resists IP-level bot-checks that block VISIONOS/ANDROID on VPNs and flagged residential ISPs.
+async fn fetch_tv_embedded_candidates(
+    client: &Client,
+    video_id: &str,
+    quality: &str,
+    vd: &str,
+    session: Option<&AccountSession>,
+) -> Result<(Vec<AudioStreamCandidate>, Option<(String, String)>), String> {
+    let mut client_ctx = json!({
+        "clientName": "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+        "clientVersion": "2.0",
+        "hl": "en",
+        "gl": "US"
+    });
+    if !vd.is_empty() {
+        client_ctx["visitorData"] = Value::String(vd.to_string());
+    }
+    let body = json!({
+        "videoId": video_id,
+        "context": {
+            "client": client_ctx,
+            "thirdParty": {
+                "embedUrl": "https://music.youtube.com/"
+            }
+        },
+        "contentCheckOk": true,
+        "racyCheckOk": true
+    });
+
+    let mut req = client
+        .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+        .header("Content-Type", "application/json")
+        .header("User-Agent", TV_EMBEDDED_USER_AGENT);
+    if !vd.is_empty() {
+        req = req.header("X-Goog-Visitor-Id", vd);
+    }
+    if let Some(sess) = session {
+        req = req
+            .header("Cookie", &sess.cookie)
+            .header(
+                "Authorization",
+                compute_authorization_header_for_origin(&sess.cookie, &sess.sapisid, YT_WWW_ORIGIN),
+            )
+            .header("Origin", YT_WWW_ORIGIN)
+            .header("X-Origin", YT_WWW_ORIGIN)
+            .header("X-Goog-AuthUser", "0");
+    }
+
+    let resp = req
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("TV embedded request failed: {e}"))?;
+    if !resp.status().is_success() {
+        let code = resp.status();
+        return Ok((Vec::new(), Some((format!("HTTP_{}", code.as_u16()), code.to_string()))));
+    }
+
+    let data: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let status = data
+        .pointer("/playabilityStatus/status")
+        .and_then(|v| v.as_str())
+        .unwrap_or("UNKNOWN")
+        .to_string();
+    if status != "OK" {
+        let reason = data
+            .pointer("/playabilityStatus/reason")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Track unavailable")
+            .to_string();
+        return Ok((Vec::new(), Some((status, reason))));
+    }
+
+    let duration_secs = data
+        .pointer("/videoDetails/lengthSeconds")
+        .and_then(|v| v.as_str())
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0);
+
+    let mut found: Vec<(u64, AudioStreamCandidate)> = Vec::new();
+    if let Some(adapt) = data
+        .pointer("/streamingData/adaptiveFormats")
+        .and_then(|v| v.as_array())
+    {
+        for fmt in adapt {
+            let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
+            if !mime.starts_with("audio/mp4") || !mime.contains("mp4a") {
+                continue;
+            }
+            let Some(url) = fmt.get("url").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(0);
+            let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            let len = fmt
+                .get("contentLength")
+                .and_then(|v| v.as_str())
+                .and_then(|s| s.parse::<u64>().ok());
+            let priority: u64 = match quality {
+                "low" => match itag {
+                    139 => 1_000_000,
+                    140 => 500_000,
+                    _ => bitrate.min(400_000),
+                },
+                "high" => {
+                    if bitrate > 165_000 { 200_000 + bitrate } else { 1_000_000 + bitrate }
+                }
+                _ => 1_000_000 + bitrate,
+            };
+            found.push((
+                priority,
+                AudioStreamCandidate {
+                    url: url.to_string(),
+                    user_agent: TV_EMBEDDED_USER_AGENT.to_string(),
+                    cookie: session.map(|s| s.cookie.clone()),
+                    origin: Some(YT_WWW_ORIGIN.to_string()),
+                    bitrate_kbps: (bitrate / 1000).max(48) as u32,
+                    itag,
+                    duration_secs,
+                    content_length: len,
+                    prefer_chunked: true,
+                },
+            ));
+        }
+    }
+
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok((
+        found.into_iter().take(2).map(|(_, c)| c).collect(),
+        Some(("OK".into(), String::new())),
+    ))
 }
 
 pub async fn get_up_next(

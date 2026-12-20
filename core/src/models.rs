@@ -215,6 +215,10 @@ pub struct LibraryData {
     pub liked_tracks: Vec<Track>,
     #[serde(default)]
     pub uploaded_tracks: Vec<Track>,
+    #[serde(default)]
+    pub songs: Vec<Track>,
+    #[serde(default)]
+    pub artists: Vec<MediaItem>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

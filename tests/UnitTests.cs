@@ -473,12 +473,18 @@ public class CoreBridgeIntegrationTests
         Assert.Null(legacy!.UploadedTracks);
 
         var withUploads = System.Text.Json.JsonSerializer.Deserialize<LibraryDataDto>(
-            """{"playlists":[],"albums":[],"liked_tracks":[],"uploaded_tracks":[{"video_id":"t_demo123456","title":"My Demo","artist":"Me","duration_secs":180,"duration_text":"3:00","thumbnail_url":"","high_res_thumbnail_url":""}]}""");
+            """{"playlists":[],"albums":[],"liked_tracks":[],"uploaded_tracks":[{"video_id":"t_demo123456","title":"My Demo","artist":"Me","duration_secs":180,"duration_text":"3:00","thumbnail_url":"","high_res_thumbnail_url":""}],"songs":[{"video_id":"abc12345678","title":"Library Song","artist":"Daft Punk","duration_secs":210,"duration_text":"3:30","thumbnail_url":"","high_res_thumbnail_url":""}],"artists":[{"title":"Daft Punk","subtitle":"24 songs","browse_id":"UC_test123","video_id":"","thumbnail_url":"","kind":"artist"}]}""");
         Assert.NotNull(withUploads);
         Assert.NotNull(withUploads!.UploadedTracks);
         Assert.Single(withUploads.UploadedTracks!);
         Assert.Equal("t_demo123456", withUploads.UploadedTracks![0].VideoId);
         Assert.Equal("My Demo", withUploads.UploadedTracks![0].Title);
+        Assert.NotNull(withUploads.Songs);
+        Assert.Single(withUploads.Songs!);
+        Assert.Equal("Library Song", withUploads.Songs![0].Title);
+        Assert.NotNull(withUploads.Artists);
+        Assert.Single(withUploads.Artists!);
+        Assert.Equal("UC_test123", withUploads.Artists![0].BrowseId);
     }
 
     [Fact]

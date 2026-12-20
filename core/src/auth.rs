@@ -46,8 +46,8 @@ pub fn clear_saved_session() {
     }
 }
 
-fn hash_sapisid_token(now: u64, value: &str) -> String {
-    let payload = format!("{now} {value} {ORIGIN}");
+fn hash_sapisid_token(now: u64, value: &str, origin: &str) -> String {
+    let payload = format!("{now} {value} {origin}");
     let mut hasher = Sha1::new();
     hasher.update(payload.as_bytes());
     let digest = hasher.finalize();
@@ -63,12 +63,17 @@ pub fn compute_sapisidhash(sapisid: &str) -> String {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    format!("SAPISIDHASH {}", hash_sapisid_token(now, sapisid))
+    format!("SAPISIDHASH {}", hash_sapisid_token(now, sapisid, ORIGIN))
 }
 
-/// Builds the full YouTube Music `Authorization` header (`SAPISIDHASH`, `SAPISID1PHASH`, `SAPISID3PHASH`)
-/// matching the official `WEB_REMIX` web client so personalized account endpoints authenticate cleanly.
-pub fn compute_authorization_header(cookie_header: &str, fallback_sapisid: &str) -> String {
+/// Builds the full YouTube `Authorization` header (`SAPISIDHASH`, `SAPISID1PHASH`, `SAPISID3PHASH`)
+/// hashed against the EXACT target `origin` (e.g. `https://music.youtube.com` or `https://www.youtube.com`)
+/// so Google's InnerTube endpoints NEVER reject the signature due to origin mismatch.
+pub fn compute_authorization_header_for_origin(
+    cookie_header: &str,
+    fallback_sapisid: &str,
+    origin: &str,
+) -> String {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -78,16 +83,31 @@ pub fn compute_authorization_header(cookie_header: &str, fallback_sapisid: &str)
         .or_else(|| extract_cookie_value(cookie_header, "__Secure-3PAPISID"))
         .unwrap_or_else(|| fallback_sapisid.to_string());
 
-    let mut parts = vec![format!("SAPISIDHASH {}", hash_sapisid_token(now, &sapisid))];
+    let mut parts = vec![format!(
+        "SAPISIDHASH {}",
+        hash_sapisid_token(now, &sapisid, origin)
+    )];
 
     if let Some(p1) = extract_cookie_value(cookie_header, "__Secure-1PAPISID") {
-        parts.push(format!("SAPISID1PHASH {}", hash_sapisid_token(now, &p1)));
+        parts.push(format!(
+            "SAPISID1PHASH {}",
+            hash_sapisid_token(now, &p1, origin)
+        ));
     }
     if let Some(p3) = extract_cookie_value(cookie_header, "__Secure-3PAPISID") {
-        parts.push(format!("SAPISID3PHASH {}", hash_sapisid_token(now, &p3)));
+        parts.push(format!(
+            "SAPISID3PHASH {}",
+            hash_sapisid_token(now, &p3, origin)
+        ));
     }
 
     parts.join(" ")
+}
+
+/// Builds the full YouTube Music `Authorization` header (`SAPISIDHASH`, `SAPISID1PHASH`, `SAPISID3PHASH`)
+/// matching the official `WEB_REMIX` web client so personalized account endpoints authenticate cleanly.
+pub fn compute_authorization_header(cookie_header: &str, fallback_sapisid: &str) -> String {
+    compute_authorization_header_for_origin(cookie_header, fallback_sapisid, ORIGIN)
 }
 
 pub fn parse_cookie_header(cookie_str: &str) -> Result<(String, String), String> {
