@@ -81,6 +81,12 @@ fn default_account_position() -> String {
 
 impl AppSettings {
     pub fn normalize(&mut self) {
+        self.audio_quality = match self.audio_quality.trim().to_ascii_lowercase().as_str() {
+            "low" => "low".into(),
+            "normal" => "normal".into(),
+            "high" => "high".into(),
+            _ => default_audio_quality(),
+        };
         self.player_layout = match self.player_layout.trim().to_ascii_lowercase().as_str() {
             "right" => "right".into(),
             "bottom" => "bottom".into(),
@@ -259,13 +265,7 @@ pub struct AudioStreamCandidate {
     pub duration_secs: f64,
     pub content_length: Option<u64>,
     pub prefer_chunked: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AudioStreamInfo {
-    pub bitrate_kbps: u32,
-    pub itag: u32,
-    pub duration_secs: f64,
+    pub is_default: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

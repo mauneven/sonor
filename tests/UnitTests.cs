@@ -64,15 +64,60 @@ public class LocalizationTests
 public class AudioQualityHelperTests
 {
     [Theory]
-    [InlineData(true, "max", false)]
-    [InlineData(true, "MAX", false)]
-    [InlineData(false, "max", false)]
-    [InlineData(true, "high", false)]
-    [InlineData(true, "normal", false)]
-    [InlineData(true, "low", false)]
-    public void RoutesAllPlaybackToNativeRustEngine(bool signedIn, string quality, bool expected)
+    [InlineData(true, true, "max", "video", true)]
+    [InlineData(true, true, "MAX", "video", true)]
+    [InlineData(true, false, "max", "video", false)]
+    [InlineData(false, true, "max", "video", false)]
+    [InlineData(false, false, "max", "video", false)]
+    [InlineData(true, true, "max", "t_upload", false)]
+    [InlineData(true, true, "high", "video", false)]
+    [InlineData(true, true, "normal", "video", false)]
+    [InlineData(true, true, "low", "video", false)]
+    public void UsesOfficialPlayerOnlyForPremiumMaximum(bool signedIn, bool premium, string quality, string id, bool expected)
     {
-        Assert.Equal(expected, AudioQualityHelper.ShouldUsePremiumMaxAudio(signedIn, quality));
+        Assert.Equal(expected, AudioQualityHelper.ShouldUsePremiumMaxAudio(signedIn, premium, quality, id));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PlaybackRecovery_PreservesPositionAndOnlySwitchesOnce(bool web)
+    {
+        var first = new PlaybackAttempt(web, 12.5, 0);
+        Assert.False(first.TimedOut("loading", 14_999));
+        Assert.True(first.TimedOut("loading", web ? 15_000 : 30_000));
+        var second = first.Fallback(30_000);
+        Assert.NotNull(second);
+        Assert.Equal(!web, second.UseWeb);
+        Assert.Equal(12.5, second.Position);
+        Assert.False(second.TimedOut("loading", 30_001));
+        Assert.Null(second.Fallback(60_000));
+    }
+
+    [Fact]
+    public void PlaybackRecovery_RepeatedPlayingEventsDoNotHideStallOrOverridePause()
+    {
+        var attempt = new PlaybackAttempt(true, 0, 0);
+        attempt.ObservePlaying(12.5, 1000);
+        attempt.ObservePlaying(12.5, 14_000);
+        Assert.True(attempt.TimedOut("playing", 16_000));
+        Assert.False(attempt.TimedOut("paused", 60_000));
+        attempt.Seek(60, 61_000);
+        Assert.False(attempt.TimedOut("loading", 61_001));
+        attempt.ObservePlaying(61, 62_000);
+        Assert.False(attempt.TimedOut("playing", 76_999));
+        Assert.Equal(61, attempt.Fallback(77_000)!.Position);
+    }
+
+    [Theory]
+    [InlineData("251", 119, "Opus 119 kbps")]
+    [InlineData("141", 256, "AAC 256 kbps")]
+    [InlineData("774", 0, "Opus 256 kbps")]
+    [InlineData("", 256, "")]
+    [InlineData("unknown", 256, "")]
+    public void FormatLabelPrefersReportedAverageOnlyForKnownActiveAudio(string itag, int averageKbps, string expected)
+    {
+        Assert.Equal(expected, AudioQualityHelper.ParseAudioFormatLabel(itag, averageKbps));
     }
 
     [Theory]
@@ -84,6 +129,8 @@ public class AudioQualityHelperTests
     [InlineData("250 (opus)", "Opus 70 kbps", 70)]
     [InlineData("139 (mp4a.40.5)", "AAC 48 kbps", 48)]
     [InlineData("18 (mp4)", "AAC 128 kbps", 128)]
+    [InlineData("mp4a.40.2", "", 0)]
+    [InlineData("unknown 999", "", 0)]
     [InlineData("", "", 0)]
     public void ParsesStatsForNerdsAudioFormat(string afmt, string expectedLabel, int expectedKbps)
     {
@@ -94,6 +141,14 @@ public class AudioQualityHelperTests
 
 public class CoreBridgeIntegrationTests
 {
+    [Fact]
+    public void RustBridge_InvalidTrackDoesNotLeavePlayerLoading()
+    {
+        CoreBridge.Init();
+        Assert.False(CoreBridge.StartPlayback(" ", 180, 12, "max"));
+        Assert.Equal("stopped", CoreBridge.GetPlaybackState().Status);
+    }
+
     [Fact]
     public async Task RustBridge_SearchHomeExploreLyrics_EndToEnd()
     {

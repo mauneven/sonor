@@ -142,12 +142,6 @@ public record ArtistDetailDto(
     [property: JsonPropertyName("shelves")] List<ShelfDto> Shelves
 );
 
-public record AudioStreamDto(
-    [property: JsonPropertyName("bitrate_kbps")] uint BitrateKbps,
-    [property: JsonPropertyName("itag")] uint Itag,
-    [property: JsonPropertyName("duration_secs")] double DurationSecs
-);
-
 public record LyricLineDto(
     [property: JsonPropertyName("time_secs")] double TimeSecs,
     [property: JsonPropertyName("text")] string Text
@@ -277,7 +271,9 @@ public static class CoreBridge
         [MarshalAs(UnmanagedType.LPUTF8Str)] string filePath);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern IntPtr sonor_play([MarshalAs(UnmanagedType.LPUTF8Str)] string videoId, double durationHint);
+    private static extern IntPtr sonor_start_playback(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string videoId, double durationHint, double startSecs,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string quality);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern void sonor_preload([MarshalAs(UnmanagedType.LPUTF8Str)] string videoId);
@@ -369,8 +365,8 @@ public static class CoreBridge
 
     public static PlaybackSnapshotDto GetPlaybackState()
     {
-        var (data, _) = Unwrap<PlaybackSnapshotDto>(sonor_playback_state());
-        return data ?? new PlaybackSnapshotDto("stopped", 0, 0, false, 0, null);
+        var (data, error) = Unwrap<PlaybackSnapshotDto>(sonor_playback_state());
+        return data ?? new PlaybackSnapshotDto("error", 0, 0, false, 0, error);
     }
 
     public static AccountInfoDto GetAccount()
@@ -444,8 +440,9 @@ public static class CoreBridge
     public static Task<(string? Data, string? Error)> UploadSongAsync(string filePath) =>
         Task.Run(() => Unwrap<string>(sonor_upload_song(filePath)));
 
-    public static Task<(AudioStreamDto? Data, string? Error)> PlayAsync(string videoId, double durationHint) =>
-        Task.Run(() => Unwrap<AudioStreamDto>(sonor_play(videoId, durationHint)));
+    // Rust queues the request in call order. Completion and errors arrive via the playback snapshot.
+    public static bool StartPlayback(string videoId, double durationHint, double startSecs, string quality) =>
+        Unwrap<bool>(sonor_start_playback(videoId, durationHint, startSecs, quality)).Data;
 
     public static Task<List<TrackDto>> GetUpNextAsync(string videoId) =>
         Task.Run(() => Unwrap<List<TrackDto>>(sonor_get_up_next(videoId)).Data ?? new List<TrackDto>());

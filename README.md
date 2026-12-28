@@ -33,14 +33,14 @@
 
 ## Why Sonor?
 
-Most desktop music clients wrap a heavy Chromium/Electron browser tab that consumes hundreds of megabytes of RAM. **Sonor** is engineered from the ground up for **Windows 11** using **WinUI 3 (Windows App SDK)** on the front and a **pure-Rust audio & API engine** (`sonor_core.dll`) under the hood — delivering instant startup, ultra-low memory usage, native Mica/Acrylic materials, and zero WebView playback overhead.
+**Sonor** is a Windows 11 music player built with WinUI 3 and a Rust audio and API engine (`sonor_core.dll`). It uses native playback by default. For Maximum quality on YouTube Music Premium accounts and for recovery when native playback fails, Sonor can use the official YouTube Music player in WebView2.
 
 ## Features
 
 | Area | Highlights |
 | --- | --- |
 | **Native Windows 11 UI** | Authentic `Mica` / `Mica Alt` / `Acrylic` backdrops, full Light & Dark mode support, native Fluent controls (`AutoSuggestBox`, `SelectorBar`, `PersonPicture`, `Slider`, `Segoe UI Variable`), and seamless Windows 11 titlebar. |
-| **Pure-Rust Audio Engine** | Zero-browser audio pipeline powered by `symphonia` (AAC/MP4 decoding) + direct WASAPI output (`cpal`) with up to 256 kbps AAC support for YouTube Music Premium accounts and instant multi-tier stream fallback. |
+| **Audio playback** | Symphonia decodes AAC/MP4 for WASAPI output. High targets 128 kbps AAC. Maximum supports up to 256 kbps AAC or Opus when available for the track and account. Track info shows the detected format. |
 | **Complete YouTube Music** | Personalized Home feed, Explore (charts, moods, genres, new releases), full Library (Playlists, Albums, Artists, Liked Songs), instant click-to-play search suggestions, Queue & Radio, and automatic native Google Sign-In. |
 | **Live Synced Lyrics** | Real-time animated, tap-to-seek synchronized lyrics powered by `LRCLIB` with YouTube Music fallback. |
 | **Fullscreen & Floating Mini-Player** | Switch effortlessly between the main window, an immersive Fullscreen lyrics experience, an Always-on-Top Acrylic Mini-Player, and the Windows System Tray. |

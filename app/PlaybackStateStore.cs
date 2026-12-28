@@ -85,6 +85,28 @@ public static class PlaybackStateStore
         catch { }
     }
 
+    // Snapshot only the queue window that will be persisted, even for very large libraries.
+    internal static (List<TrackDto> Tracks, int Index) CaptureQueue(IList<TrackDto> queue, int index, TrackDto? current)
+    {
+        if (queue.Count <= MaxPersistedQueueItems)
+            return (queue.ToList(), index);
+
+        int anchor = index;
+        if (current is not null && (index < 0 || index >= queue.Count || queue[index].VideoId != current.VideoId))
+        {
+            anchor = -1;
+            for (int i = 0; i < queue.Count; i++)
+            {
+                if (queue[i].VideoId == current.VideoId) { anchor = i; break; }
+            }
+        }
+        int start = Math.Clamp(Math.Max(0, anchor) - 50, 0, queue.Count - MaxPersistedQueueItems);
+        var tracks = new List<TrackDto>(MaxPersistedQueueItems);
+        for (int i = start; i < start + MaxPersistedQueueItems; i++)
+            tracks.Add(queue[i]);
+        return (tracks, anchor >= start && anchor < start + tracks.Count ? anchor - start : -1);
+    }
+
     public static SavedPlaybackStateDto? Sanitize(SavedPlaybackStateDto? state)
     {
         if (state is null) return null;
@@ -98,24 +120,9 @@ public static class PlaybackStateStore
             ? state.CurrentTrack
             : null;
 
-        // If the queue exceeds MaxPersistedQueueItems, slice a window centered around the active track
-        // (up to 50 tracks before + 150 from active onward) so upcoming tracks after index 200 are preserved!
-        List<TrackDto> cleanQueue;
+        var cleanQueue = validQueue;
         if (validQueue.Count > MaxPersistedQueueItems)
-        {
-            int anchor = (idx >= 0 && idx < validQueue.Count)
-                ? idx
-                : (current is not null ? validQueue.FindIndex(t => t.VideoId == current.VideoId) : 0);
-            if (anchor < 0) anchor = 0;
-            int winStart = Math.Clamp(anchor - 50, 0, Math.Max(0, validQueue.Count - MaxPersistedQueueItems));
-            cleanQueue = validQueue.GetRange(winStart, MaxPersistedQueueItems);
-            if (idx >= 0 && idx < validQueue.Count)
-                idx -= winStart;
-        }
-        else
-        {
-            cleanQueue = validQueue;
-        }
+            (cleanQueue, idx) = CaptureQueue(validQueue, idx, current);
 
         if (current is not null)
         {

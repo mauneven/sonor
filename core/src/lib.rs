@@ -7,7 +7,7 @@ pub mod win11;
 
 use crate::audio::AudioEngine;
 use crate::models::{
-    AccountSession, AppSettings, AudioStreamInfo, LyricsState, PublicAccountInfo, SearchFilter,
+    AccountSession, AppSettings, LyricsState, PublicAccountInfo, SearchFilter,
 };
 use directories::ProjectDirs;
 use reqwest::Client;
@@ -542,66 +542,29 @@ pub unsafe extern "C" fn sonor_upload_song(file_path: *const c_char) -> *mut c_c
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn sonor_play(video_id: *const c_char, duration_hint: f64) -> *mut c_char {
+pub unsafe extern "C" fn sonor_start_playback(
+    video_id: *const c_char,
+    duration_hint: f64,
+    start_secs: f64,
+    quality: *const c_char,
+) -> *mut c_char {
     let vid = from_c_str(video_id);
+    let quality = from_c_str(quality);
     ffi_guard(move || {
+        if vid.trim().is_empty() {
+            return Err("Missing track ID".into());
+        }
         let c = ctx();
-        let track_gen = c.audio.begin_loading(duration_hint);
-        let sess = current_session();
-        let settings = current_settings();
-
-        // Instant volatile RAM preload hit -> zero network round-trip!
-        if c.audio.current_generation() == track_gen {
-            if let Some(preloaded) = c.audio.take_preloaded(&vid, &settings.audio_quality) {
-                let info = AudioStreamInfo {
-                    bitrate_kbps: preloaded.bitrate_kbps,
-                    itag: preloaded.itag,
-                    duration_secs: if preloaded.duration_secs > 0.0 {
-                        preloaded.duration_secs
-                    } else {
-                        duration_hint
-                    },
-                };
-                c.audio.load_preloaded_async(&c.rt, preloaded, track_gen);
-                return Ok(info);
-            }
-        }
-
-        let cands_res = c.rt.block_on(innertube::get_audio_candidates(
-            &c.client,
-            &vid,
-            &settings.audio_quality,
-            sess.as_ref(),
-        ));
-
-        match cands_res {
-            Ok(cands) => {
-                let first = &cands[0];
-                let info = AudioStreamInfo {
-                    bitrate_kbps: first.bitrate_kbps,
-                    itag: first.itag,
-                    duration_secs: if first.duration_secs > 0.0 {
-                        first.duration_secs
-                    } else {
-                        duration_hint
-                    },
-                };
-                c.audio.load_candidates_async(
-                    &c.rt,
-                    c.client.clone(),
-                    vid,
-                    settings.audio_quality,
-                    sess,
-                    cands,
-                    track_gen,
-                );
-                Ok(info)
-            }
-            Err(e) => {
-                c.audio.set_error(track_gen, e.clone());
-                Err(e)
-            }
-        }
+        c.audio.start_playback(
+            &c.rt,
+            c.client.clone(),
+            vid,
+            quality,
+            current_session(),
+            duration_hint,
+            start_secs,
+        );
+        Ok(true)
     })
 }
 
@@ -614,24 +577,13 @@ pub unsafe extern "C" fn sonor_preload(video_id: *const c_char) {
             return;
         }
         let c = ctx();
-        let settings = current_settings();
-        if c.audio.has_preloaded(&vid, &settings.audio_quality) {
-            return;
-        }
-        let pgen = c.audio.begin_preload_generation();
-        let sess = current_session();
-        let client = c.client.clone();
-        let quality = settings.audio_quality;
-
-        c.rt.spawn(async move {
-            if let Ok(cands) =
-                innertube::get_audio_candidates(&client, &vid, &quality, sess.as_ref()).await
-            {
-                let c2 = ctx();
-                c2.audio
-                    .preload_candidates_async(&c2.rt, client, vid, quality, cands, pgen);
-            }
-        });
+        c.audio.preload_async(
+            &c.rt,
+            c.client.clone(),
+            vid,
+            current_settings().audio_quality,
+            current_session(),
+        );
     });
 }
 
@@ -681,7 +633,11 @@ pub unsafe extern "C" fn sonor_get_lyrics(
 
 #[no_mangle]
 pub extern "C" fn sonor_playback_state() -> *mut c_char {
-    ffi_guard(|| Ok(ctx().audio.snapshot()))
+    ffi_guard(|| {
+        let c = ctx();
+        c.audio.recover_output_if_needed(&c.rt);
+        Ok(c.audio.snapshot())
+    })
 }
 
 #[no_mangle]
@@ -691,7 +647,7 @@ pub extern "C" fn sonor_pause() {
 
 #[no_mangle]
 pub extern "C" fn sonor_resume() {
-    ffi_guard_void(|| ctx().audio.play());
+    ffi_guard_void(|| ctx().audio.play(&ctx().rt));
 }
 
 #[no_mangle]
@@ -773,6 +729,9 @@ mod tests {
             serde_json::from_str(r#"{"language":"en","audio_quality":"high"}"#).unwrap();
         assert_eq!(legacy.language, "en");
         assert_eq!(legacy.audio_quality, "high");
+        let mut uppercase = AppSettings { audio_quality: " HIGH ".into(), ..Default::default() };
+        uppercase.normalize();
+        assert_eq!(uppercase.audio_quality, "high");
         assert_eq!(legacy.sidebar_width, 392.0);
     }
 
@@ -890,7 +849,7 @@ mod tests {
     }
 
     #[test]
-    fn live_search_home_explore_lyrics_and_audio_decode() {
+    fn live_search_home_explore_lyrics_and_audio_resolution() {
         let rt = Runtime::new().unwrap();
         let client = Client::builder()
             .timeout(Duration::from_secs(20))
@@ -943,51 +902,12 @@ mod tests {
                 other => panic!("Expected synced lyrics for Instant Crush, got {other:?}"),
             }
 
-            // 5. Live Audio stream resolution & full Symphonia AAC decode (with 403 recovery matching sonor_play!)
-            let mut cands = innertube::get_audio_candidates(&client, "khnokW3Mw24", "max", None)
+            // Only resolve metadata here. Exercise HTTP ranges and AAC decoding
+            // separately with a local server and a known silent fixture.
+            let candidates = innertube::get_audio_candidates(&client, "khnokW3Mw24", "max", None)
                 .await
                 .expect("candidates failed");
-            assert!(!cands.is_empty());
-            let gen_guard = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(1));
-            let mut downloaded: Option<Vec<u8>> = None;
-            let mut last_err = String::new();
-            for cand in &cands {
-                match audio::download_candidate(&client, cand, 1, &gen_guard, 80 * 1024 * 1024).await {
-                    Ok(b) if b.len() > 1_000_000 => {
-                        downloaded = Some(b);
-                        break;
-                    }
-                    Ok(b) => last_err = format!("short download ({} bytes)", b.len()),
-                    Err(e) => last_err = e,
-                }
-            }
-            if downloaded.is_none() {
-                if let Ok(fresh) = innertube::get_audio_candidates_fresh(&client, "khnokW3Mw24", "max", None).await {
-                    cands = fresh;
-                    for cand in &cands {
-                        match audio::download_candidate(&client, cand, 1, &gen_guard, 80 * 1024 * 1024).await {
-                            Ok(b) if b.len() > 1_000_000 => {
-                                downloaded = Some(b);
-                                break;
-                            }
-                            Ok(b) => last_err = format!("short download ({} bytes)", b.len()),
-                            Err(e) => last_err = e,
-                        }
-                    }
-                }
-            }
-            let bytes = downloaded.unwrap_or_else(|| panic!("All audio candidates failed: {last_err}"));
-            assert!(bytes.len() > 1_500_000, "Expected full track > 1.5 MB, got {} bytes", bytes.len());
-            let pcm = audio::decode_mp4_to_pcm_test(bytes).unwrap();
-            assert!(pcm > 100_000);
-            println!(
-                "ALL LIVE RUST CHECKS OK: search={} home_shelves={} explore_moods={} explore_shelves={} pcm={}",
-                results.len(),
-                home.len(),
-                explore.moods.len(),
-                explore.shelves.len(),
-                pcm
-            );
+            assert!(!candidates.is_empty());
         });
     }
 

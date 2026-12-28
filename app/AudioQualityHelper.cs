@@ -12,28 +12,30 @@ public static partial class AudioQualityHelper
     [GeneratedRegex(@"\b(774|141|251|140|250|249|139|18)\b", RegexOptions.CultureInvariant)]
     private static partial Regex KnownItagRegex();
 
-    [GeneratedRegex(@"^\s*(\d{2,3})\b|\b(\d{2,3})\b", RegexOptions.CultureInvariant)]
-    private static partial Regex FallbackItagRegex();
-
-    /// All playback (guest and signed-in, all quality tiers) runs 100% natively in the Rust
-    /// Symphonia + WASAPI engine (0 WebView2 processes during playback -> ~75 MB total RAM).
-    public static bool ShouldUsePremiumMaxAudio(bool signedIn, string audioQuality) => false;
+    // The official player can also use Opus. Keep guests, uploads and the
+    // other quality tiers on the smaller native AAC path.
+    public static bool ShouldUsePremiumMaxAudio(bool signedIn, bool isPremium, string audioQuality, string videoId) =>
+        signedIn && isPremium && string.Equals(audioQuality, "max", StringComparison.OrdinalIgnoreCase)
+        && !videoId.StartsWith("t_", StringComparison.Ordinal);
 
     private static string ExtractItagToken(string? afmtOrItag)
     {
         if (string.IsNullOrWhiteSpace(afmtOrItag)) return string.Empty;
         var known = KnownItagRegex().Match(afmtOrItag);
-        if (known.Success) return known.Groups[1].Value;
-        var fallback = FallbackItagRegex().Match(afmtOrItag);
-        if (!fallback.Success) return string.Empty;
-        return fallback.Groups[1].Success ? fallback.Groups[1].Value : fallback.Groups[2].Value;
+        return known.Success ? known.Groups[1].Value : string.Empty;
     }
 
     /// Parses YouTube Music movie_player.getStatsForNerds().afmt or videoplayback itag into a human-readable badge.
-    public static string ParseAudioFormatLabel(string? afmtOrItag)
+    public static string ParseAudioFormatLabel(string? afmtOrItag, int averageKbps = 0)
     {
         var token = ExtractItagToken(afmtOrItag);
         if (string.IsNullOrEmpty(token)) return string.Empty;
+
+        if (averageKbps is > 0 and <= 1000)
+        {
+            var codec = token is "774" or "251" or "250" or "249" ? "Opus" : "AAC";
+            return $"{codec} {averageKbps} kbps";
+        }
 
         return token switch
         {
@@ -45,7 +47,7 @@ public static partial class AudioQualityHelper
             "249" => "Opus 50 kbps",
             "139" => "AAC 48 kbps",
             "18" => "AAC 128 kbps",
-            var other => $"HQ ({other})"
+            _ => string.Empty
         };
     }
 

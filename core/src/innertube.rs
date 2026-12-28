@@ -2094,9 +2094,122 @@ pub async fn resolve_album_browse_id(
     Err("Album not found for this track".into())
 }
 
-/// Builds a prioritized, ZERO-403 list of pure-Rust audio stream candidates respecting the user's audio quality setting.
-/// Uses Apple VISIONOS adaptive MP4/AAC streams downloaded via fast HTTP 206 Range chunks (no WebView2, no PO token),
-/// with automatic visitorData refresh on LOGIN_REQUIRED and clean ANDROID fallback.
+// Sort the combined response too. A low-bitrate result from the first client
+// must not outrank the preferred format returned by another client.
+fn prioritize_audio(candidates: &mut Vec<AudioStreamCandidate>, quality: &str) {
+    use std::cmp::Reverse;
+    candidates.sort_by_key(|c| {
+        let rate = c.bitrate_kbps;
+        let rank = match quality {
+            "low" => rate,
+            // Prefer the standard AAC tier. If it is missing, avoid falling
+            // directly to the data saver stream when better audio is available.
+            "normal" | "high" if rate < 96 => 1000 + (96 - rate),
+            "normal" | "high" => rate.abs_diff(128),
+            _ => u32::MAX - rate,
+        };
+        (
+            Reverse(c.is_default),
+            Reverse(c.prefer_chunked),
+            rank,
+            Reverse(rate),
+        )
+    });
+    let mut seen = HashSet::new();
+    candidates.retain(|c| seen.insert((c.url.clone(), c.cookie.is_some(), c.user_agent.clone())));
+}
+
+fn audio_candidates_from_response(
+    data: &Value,
+    quality: &str,
+    user_agent: &str,
+    session: Option<&AccountSession>,
+    origin: Option<&str>,
+    allow_progressive: bool,
+) -> Vec<AudioStreamCandidate> {
+    let duration_secs = data
+        .pointer("/videoDetails/lengthSeconds")
+        .and_then(Value::as_str)
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|n| n.is_finite() && *n > 0.0)
+        .unwrap_or_default();
+    let mut candidates = Vec::new();
+    for (path, adaptive) in [
+        ("/streamingData/adaptiveFormats", true),
+        ("/streamingData/formats", false),
+    ] {
+        if !adaptive && !allow_progressive {
+            break;
+        }
+        let Some(formats) = data.pointer(path).and_then(Value::as_array) else {
+            continue;
+        };
+        for fmt in formats {
+            let mime = fmt
+                .get("mimeType")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if !mime.contains("mp4a")
+                || !(mime.starts_with("audio/mp4") || (!adaptive && mime.starts_with("video/mp4")))
+            {
+                continue;
+            }
+            let Some(url) = fmt
+                .get("url")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            let itag = fmt.get("itag").and_then(Value::as_u64).unwrap_or_default() as u32;
+            // The combined bitrate of a progressive video is not its audio bitrate.
+            let bitrate_kbps = fmt
+                .get("averageBitrate")
+                .or_else(|| fmt.get("bitrate"))
+                .and_then(Value::as_u64)
+                .filter(|n| adaptive && *n >= 1000)
+                .map(|n| (n / 1000) as u32)
+                .unwrap_or(match itag {
+                    139 => 48,
+                    141 => 256,
+                    _ => 128,
+                });
+            let content_length = fmt
+                .get("contentLength")
+                .and_then(|n| n.as_u64().or_else(|| n.as_str()?.parse().ok()))
+                .filter(|n| *n > 0);
+            candidates.push(AudioStreamCandidate {
+                url: url.to_owned(),
+                user_agent: user_agent.to_owned(),
+                cookie: session.map(|s| s.cookie.clone()),
+                origin: origin.map(str::to_owned),
+                bitrate_kbps,
+                itag,
+                duration_secs,
+                content_length,
+                prefer_chunked: adaptive,
+                is_default: fmt
+                    .pointer("/audioTrack/audioIsDefault")
+                    .and_then(Value::as_bool)
+                    != Some(false),
+            });
+        }
+    }
+    prioritize_audio(&mut candidates, quality);
+    // Keep one progressive fallback in case the adaptive URLs fail.
+    let (mut adaptive, mut progressive) = (0, 0);
+    candidates.retain(|c| {
+        if c.prefer_chunked {
+            adaptive += 1;
+            adaptive <= 3
+        } else {
+            progressive += 1;
+            progressive == 1
+        }
+    });
+    candidates
+}
+
 pub async fn get_audio_candidates(
     client: &Client,
     video_id: &str,
@@ -2107,12 +2220,9 @@ pub async fn get_audio_candidates(
     let mut candidates = Vec::new();
     let mut last_status: Option<(String, String)> = None;
 
-    // 1 + 2. Run authenticated VISIONOS (Premium 256k) only when the account actually has Premium,
-    //        or authenticated ANDROID_MUSIC immediately for `t_` private YouTube Music locker IDs;
-    //        otherwise go straight to clean unauthenticated VISIONOS (avoids cookie-bound 403s!).
+    // Uploaded songs need the owner's authenticated music session.
     let is_locker_upload = video_id.starts_with("t_");
-    let try_auth_visionos =
-        session.map(|s| s.is_premium).unwrap_or(false) && (quality == "max" || quality == "high");
+    let try_auth_visionos = session.is_some_and(|s| s.is_premium) && quality == "max";
     let (auth_vis_res, locker_res, unauth_vis_res) = tokio::join!(
         async {
             if try_auth_visionos {
@@ -2124,7 +2234,10 @@ pub async fn get_audio_candidates(
         async {
             if is_locker_upload {
                 if let Some(sess) = session {
-                    return fetch_authenticated_music_candidates(client, video_id, quality, &vd, sess).await;
+                    return fetch_authenticated_music_candidates(
+                        client, video_id, quality, &vd, sess,
+                    )
+                    .await;
                 }
             }
             Ok(Vec::new())
@@ -2150,7 +2263,8 @@ pub async fn get_audio_candidates(
     }
 
     if let Ok((mut vis_cands, status_info)) = unauth_vis_res {
-        if vis_cands.is_empty()
+        if candidates.is_empty()
+            && vis_cands.is_empty()
             && status_info
                 .as_ref()
                 .map(|(st, _)| st == "LOGIN_REQUIRED")
@@ -2172,7 +2286,7 @@ pub async fn get_audio_candidates(
         candidates.extend(vis_cands);
     }
 
-    // 3. Fallback: unauthenticated ANDROID + TVHTML5_SIMPLY_EMBEDDED_PLAYER (bypasses IP bot-checks!).
+    // Try other supported clients if no usable formats were returned.
     if candidates.is_empty() && !(is_locker_upload && session.is_some()) {
         let (android_res, tv_res) = tokio::join!(
             fetch_android_candidates(client, video_id, quality, &vd),
@@ -2233,6 +2347,7 @@ pub async fn get_audio_candidates(
         return Err("No playable stream found for this track".into());
     }
 
+    prioritize_audio(&mut candidates, quality);
     Ok(candidates)
 }
 
@@ -2247,8 +2362,10 @@ pub async fn get_audio_candidates_fresh(
     let vd = refresh_visitor_data(client).await;
     let mut candidates = Vec::new();
 
-    // Try fresh anonymous visitorData VISIONOS, empty-visitorData VISIONOS (bypasses flagged buckets),
-    // TVHTML5_SIMPLY_EMBEDDED_PLAYER, and ANDROID concurrently for bulletproof 403 / bot-check recovery.
+    if video_id.starts_with("t_") {
+        let sess = session.ok_or("Sign-in required for uploads")?;
+        return fetch_authenticated_music_candidates(client, video_id, quality, &vd, sess).await;
+    }
     let (vis_fresh_res, vis_novd_res, tv_res, and_res) = tokio::join!(
         fetch_visionos_candidates(client, video_id, quality, &vd, None),
         fetch_visionos_candidates(client, video_id, quality, "", None),
@@ -2288,6 +2405,7 @@ pub async fn get_audio_candidates_fresh(
     if candidates.is_empty() {
         return Err("No playable stream found after refresh".into());
     }
+    prioritize_audio(&mut candidates, quality);
     Ok(candidates)
 }
 
@@ -2347,7 +2465,10 @@ async fn fetch_visionos_candidates(
 
     if !resp.status().is_success() {
         let code = resp.status();
-        return Ok((Vec::new(), Some((format!("HTTP_{}", code.as_u16()), code.to_string()))));
+        return Ok((
+            Vec::new(),
+            Some((format!("HTTP_{}", code.as_u16()), code.to_string())),
+        ));
     }
 
     let data: Value = resp.json().await.map_err(|e| e.to_string())?;
@@ -2365,83 +2486,15 @@ async fn fetch_visionos_candidates(
         return Ok((Vec::new(), Some((status, reason))));
     }
 
-    let duration_secs = data
-        .pointer("/videoDetails/lengthSeconds")
-        .and_then(|v| v.as_str())
-        .and_then(|s| s.parse::<f64>().ok())
-        .unwrap_or(0.0);
-
-    let mut found: Vec<(u64, AudioStreamCandidate)> = Vec::new();
-    if let Some(adapt) = data
-        .pointer("/streamingData/adaptiveFormats")
-        .and_then(|v| v.as_array())
-    {
-        for fmt in adapt {
-            let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
-            // Require AAC-in-MP4 (`mp4a`): skip EC-3/AC-3 Dolby streams which Symphonia cannot decode
-            if !mime.starts_with("audio/mp4") || !mime.contains("mp4a") {
-                continue;
-            }
-            let Some(url) = fmt.get("url").and_then(|v| v.as_str()) else {
-                continue;
-            };
-            // Skip non-default AI-dubbed tracks when audioTrack.audioIsDefault == false
-            let is_non_default_dub = fmt
-                .pointer("/audioTrack/audioIsDefault")
-                .and_then(|v| v.as_bool())
-                == Some(false);
-            let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(0);
-            let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            let len = fmt
-                .get("contentLength")
-                .and_then(|v| v.as_str())
-                .and_then(|s| s.parse::<u64>().ok());
-
-            // Quality preference score: higher score tried first (default/original audio track strongly prioritized)
-            let base_priority: u64 = match quality {
-                "low" => match itag {
-                    139 => 1_000_000,
-                    140 => 500_000,
-                    _ => bitrate.min(400_000),
-                },
-                "high" => {
-                    if bitrate > 175_000 {
-                        200_000 + bitrate
-                    } else {
-                        1_000_000 + bitrate
-                    }
-                }
-                _ => {
-                    // "max": prefer 256 kbps (itag 141) -> 128 kbps (itag 140) -> 48 kbps (itag 139)
-                    1_000_000 + bitrate
-                }
-            };
-            let priority = if is_non_default_dub {
-                base_priority / 10
-            } else {
-                base_priority + 10_000_000
-            };
-
-            found.push((
-                priority,
-                AudioStreamCandidate {
-                    url: url.to_string(),
-                    user_agent: VISIONOS_USER_AGENT.to_string(),
-                    cookie: session.map(|s| s.cookie.clone()),
-                    origin: session.map(|_| YT_WWW_ORIGIN.to_string()),
-                    bitrate_kbps: (bitrate / 1000).max(48) as u32,
-                    itag,
-                    duration_secs,
-                    content_length: len,
-                    prefer_chunked: true,
-                },
-            ));
-        }
-    }
-
-    found.sort_by(|a, b| b.0.cmp(&a.0));
-    let out: Vec<AudioStreamCandidate> = found.into_iter().take(3).map(|(_, c)| c).collect();
-    Ok((out, Some(("OK".into(), String::new()))))
+    let candidates = audio_candidates_from_response(
+        &data,
+        quality,
+        VISIONOS_USER_AGENT,
+        session,
+        session.map(|_| YT_WWW_ORIGIN),
+        false,
+    );
+    Ok((candidates, Some(("OK".into(), String::new()))))
 }
 
 async fn fetch_android_candidates(
@@ -2487,7 +2540,10 @@ async fn fetch_android_candidates(
 
     if !resp.status().is_success() {
         let code = resp.status();
-        return Ok((Vec::new(), Some((format!("HTTP_{}", code.as_u16()), code.to_string()))));
+        return Ok((
+            Vec::new(),
+            Some((format!("HTTP_{}", code.as_u16()), code.to_string())),
+        ));
     }
 
     let data: Value = resp.json().await.map_err(|e| e.to_string())?;
@@ -2505,84 +2561,8 @@ async fn fetch_android_candidates(
         return Ok((Vec::new(), Some((status, reason))));
     }
 
-    let duration_secs = data
-        .pointer("/videoDetails/lengthSeconds")
-        .and_then(|v| v.as_str())
-        .and_then(|s| s.parse::<f64>().ok())
-        .unwrap_or(0.0);
-
-    let mut candidates = Vec::new();
-    if let Some(adapt) = data
-        .pointer("/streamingData/adaptiveFormats")
-        .and_then(|v| v.as_array())
-    {
-        let target_itags: &[u32] = if quality == "low" { &[139, 140] } else { &[140, 139] };
-        for &target in target_itags {
-            for default_only in [true, false] {
-                for fmt in adapt {
-                    let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-                    if itag != target {
-                        continue;
-                    }
-                    let is_non_default_dub = fmt
-                        .pointer("/audioTrack/audioIsDefault")
-                        .and_then(|v| v.as_bool())
-                        == Some(false);
-                    if default_only && is_non_default_dub {
-                        continue;
-                    }
-                    if !default_only && !is_non_default_dub {
-                        continue;
-                    }
-                    if let Some(url) = fmt.get("url").and_then(|v| v.as_str()) {
-                        let len = fmt
-                            .get("contentLength")
-                            .and_then(|v| v.as_str())
-                            .and_then(|s| s.parse::<u64>().ok());
-                        let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(128_000);
-                        candidates.push(AudioStreamCandidate {
-                            url: url.to_string(),
-                            user_agent: ANDROID_USER_AGENT.to_string(),
-                            cookie: None,
-                            origin: None,
-                            bitrate_kbps: (bitrate / 1000).max(48) as u32,
-                            itag,
-                            duration_secs,
-                            content_length: len,
-                            prefer_chunked: true,
-                        });
-                    }
-                }
-            }
-        }
-    }
-
-    if let Some(formats) = data
-        .pointer("/streamingData/formats")
-        .and_then(|v| v.as_array())
-    {
-        for fmt in formats {
-            let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
-            if !mime.contains("mp4") {
-                continue;
-            }
-            if let Some(url) = fmt.get("url").and_then(|v| v.as_str()) {
-                let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(18) as u32;
-                candidates.push(AudioStreamCandidate {
-                    url: url.to_string(),
-                    user_agent: ANDROID_USER_AGENT.to_string(),
-                    cookie: None,
-                    origin: None,
-                    bitrate_kbps: 128,
-                    itag,
-                    duration_secs,
-                    content_length: None,
-                    prefer_chunked: false,
-                });
-            }
-        }
-    }
-
+    let candidates =
+        audio_candidates_from_response(&data, quality, ANDROID_USER_AGENT, None, None, true);
     Ok((candidates, Some(("OK".into(), String::new()))))
 }
 
@@ -2633,90 +2613,29 @@ async fn fetch_authenticated_adaptive(
         req = req.header("X-Goog-Visitor-Id", vd);
     }
 
-    let resp = req
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let resp = req.json(&body).send().await.map_err(|e| e.to_string())?;
 
     if !resp.status().is_success() {
         return Ok(Vec::new());
     }
     let data: Value = resp.json().await.map_err(|e| e.to_string())?;
-    if data.pointer("/playabilityStatus/status").and_then(|v| v.as_str()) != Some("OK") {
+    if data
+        .pointer("/playabilityStatus/status")
+        .and_then(|v| v.as_str())
+        != Some("OK")
+    {
         return Ok(Vec::new());
     }
 
-    let duration_secs = data
-        .pointer("/videoDetails/lengthSeconds")
-        .and_then(|v| v.as_str())
-        .and_then(|s| s.parse::<f64>().ok())
-        .unwrap_or(0.0);
-
-    let mut found: Vec<(u64, AudioStreamCandidate)> = Vec::new();
-    if let Some(adapt) = data
-        .pointer("/streamingData/adaptiveFormats")
-        .and_then(|v| v.as_array())
-    {
-        for fmt in adapt {
-            let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
-            if !mime.starts_with("audio/mp4") || !mime.contains("mp4a") {
-                continue;
-            }
-            let Some(url) = fmt.get("url").and_then(|v| v.as_str()) else {
-                continue;
-            };
-            let is_non_default_dub = fmt
-                .pointer("/audioTrack/audioIsDefault")
-                .and_then(|v| v.as_bool())
-                == Some(false);
-            let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(0);
-            let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            let len = fmt
-                .get("contentLength")
-                .and_then(|v| v.as_str())
-                .and_then(|s| s.parse::<u64>().ok());
-
-            let base_priority: u64 = match quality {
-                "low" => match itag {
-                    139 => 1_000_000,
-                    140 => 500_000,
-                    _ => bitrate.min(400_000),
-                },
-                "high" => {
-                    if bitrate > 165_000 {
-                        200_000 + bitrate
-                    } else {
-                        1_000_000 + bitrate
-                    }
-                }
-                _ => 1_000_000 + bitrate,
-            };
-            let priority = if is_non_default_dub {
-                base_priority / 10
-            } else {
-                base_priority + 10_000_000
-            };
-
-            found.push((
-                priority,
-                AudioStreamCandidate {
-                    url: url.to_string(),
-                    user_agent: ANDROID_VR_USER_AGENT.to_string(),
-                    cookie: Some(sess.cookie.clone()),
-                    origin: Some(YT_WWW_ORIGIN.into()),
-                    bitrate_kbps: (bitrate / 1000).max(48) as u32,
-                    itag,
-                    duration_secs,
-                    content_length: len,
-                    prefer_chunked: true,
-                },
-            ));
-        }
-    }
-
-    found.sort_by(|a, b| b.0.cmp(&a.0));
-    Ok(found.into_iter().take(2).map(|(_, c)| c).collect())
+    let candidates = audio_candidates_from_response(
+        &data,
+        quality,
+        ANDROID_VR_USER_AGENT,
+        Some(sess),
+        Some(YT_WWW_ORIGIN),
+        false,
+    );
+    Ok(candidates)
 }
 
 /// Authenticated `ANDROID_MUSIC` player request against `music.youtube.com/youtubei/v1/player`.
@@ -2754,7 +2673,10 @@ async fn fetch_authenticated_music_candidates(
         .header("Content-Type", "application/json")
         .header("User-Agent", ANDROID_MUSIC_USER_AGENT)
         .header("Cookie", &sess.cookie)
-        .header("Authorization", compute_authorization_header(&sess.cookie, &sess.sapisid))
+        .header(
+            "Authorization",
+            compute_authorization_header(&sess.cookie, &sess.sapisid),
+        )
         .header("Origin", "https://music.youtube.com")
         .header("X-Origin", "https://music.youtube.com")
         .header("X-Goog-AuthUser", "0");
@@ -2762,119 +2684,29 @@ async fn fetch_authenticated_music_candidates(
         req = req.header("X-Goog-Visitor-Id", vd);
     }
 
-    let resp = req
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let resp = req.json(&body).send().await.map_err(|e| e.to_string())?;
 
     if !resp.status().is_success() {
         return Ok(Vec::new());
     }
     let data: Value = resp.json().await.map_err(|e| e.to_string())?;
-    if data.pointer("/playabilityStatus/status").and_then(|v| v.as_str()) != Some("OK") {
+    if data
+        .pointer("/playabilityStatus/status")
+        .and_then(|v| v.as_str())
+        != Some("OK")
+    {
         return Ok(Vec::new());
     }
 
-    let duration_secs = data
-        .pointer("/videoDetails/lengthSeconds")
-        .and_then(|v| v.as_str())
-        .and_then(|s| s.parse::<f64>().ok())
-        .unwrap_or(0.0);
-
-    let mut found: Vec<(u64, AudioStreamCandidate)> = Vec::new();
-    if let Some(adapt) = data
-        .pointer("/streamingData/adaptiveFormats")
-        .and_then(|v| v.as_array())
-    {
-        for fmt in adapt {
-            let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
-            if !mime.starts_with("audio/mp4") || !mime.contains("mp4a") {
-                continue;
-            }
-            let Some(url) = fmt.get("url").and_then(|v| v.as_str()) else {
-                continue;
-            };
-            let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(0);
-            let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            let len = fmt
-                .get("contentLength")
-                .and_then(|v| v.as_str())
-                .and_then(|s| s.parse::<u64>().ok());
-
-            let priority: u64 = match quality {
-                "low" => match itag {
-                    139 => 1_000_000,
-                    140 => 500_000,
-                    _ => bitrate.min(400_000),
-                },
-                "high" => {
-                    if bitrate > 165_000 {
-                        200_000 + bitrate
-                    } else {
-                        1_000_000 + bitrate
-                    }
-                }
-                _ => 1_000_000 + bitrate,
-            };
-
-            found.push((
-                priority,
-                AudioStreamCandidate {
-                    url: url.to_string(),
-                    user_agent: ANDROID_MUSIC_USER_AGENT.to_string(),
-                    cookie: Some(sess.cookie.clone()),
-                    origin: Some("https://music.youtube.com".into()),
-                    bitrate_kbps: (bitrate / 1000).max(48) as u32,
-                    itag,
-                    duration_secs,
-                    content_length: len,
-                    prefer_chunked: true,
-                },
-            ));
-        }
-    }
-
-    // Fallback to progressive MP4/AAC formats if adaptiveFormats had no direct MP4 audio URL
-    if found.is_empty() {
-        if let Some(fmts) = data
-            .pointer("/streamingData/formats")
-            .and_then(|v| v.as_array())
-        {
-            for fmt in fmts {
-                let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
-                if !mime.contains("mp4") || !mime.contains("mp4a") {
-                    continue;
-                }
-                let Some(url) = fmt.get("url").and_then(|v| v.as_str()) else {
-                    continue;
-                };
-                let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(96_000);
-                let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(18) as u32;
-                let len = fmt
-                    .get("contentLength")
-                    .and_then(|v| v.as_str())
-                    .and_then(|s| s.parse::<u64>().ok());
-                found.push((
-                    bitrate,
-                    AudioStreamCandidate {
-                        url: url.to_string(),
-                        user_agent: ANDROID_MUSIC_USER_AGENT.to_string(),
-                        cookie: Some(sess.cookie.clone()),
-                        origin: Some("https://music.youtube.com".into()),
-                        bitrate_kbps: (bitrate / 1000).max(48) as u32,
-                        itag,
-                        duration_secs,
-                        content_length: len,
-                        prefer_chunked: false,
-                    },
-                ));
-            }
-        }
-    }
-
-    found.sort_by(|a, b| b.0.cmp(&a.0));
-    Ok(found.into_iter().take(2).map(|(_, c)| c).collect())
+    let candidates = audio_candidates_from_response(
+        &data,
+        quality,
+        ANDROID_MUSIC_USER_AGENT,
+        Some(sess),
+        Some("https://music.youtube.com"),
+        true,
+    );
+    Ok(candidates)
 }
 
 /// `TVHTML5_SIMPLY_EMBEDDED_PLAYER` resolver (works both anonymously and with signed-in `www.youtube.com` SAPISIDHASH).
@@ -2933,7 +2765,10 @@ async fn fetch_tv_embedded_candidates(
         .map_err(|e| format!("TV embedded request failed: {e}"))?;
     if !resp.status().is_success() {
         let code = resp.status();
-        return Ok((Vec::new(), Some((format!("HTTP_{}", code.as_u16()), code.to_string()))));
+        return Ok((
+            Vec::new(),
+            Some((format!("HTTP_{}", code.as_u16()), code.to_string())),
+        ));
     }
 
     let data: Value = resp.json().await.map_err(|e| e.to_string())?;
@@ -2951,64 +2786,15 @@ async fn fetch_tv_embedded_candidates(
         return Ok((Vec::new(), Some((status, reason))));
     }
 
-    let duration_secs = data
-        .pointer("/videoDetails/lengthSeconds")
-        .and_then(|v| v.as_str())
-        .and_then(|s| s.parse::<f64>().ok())
-        .unwrap_or(0.0);
-
-    let mut found: Vec<(u64, AudioStreamCandidate)> = Vec::new();
-    if let Some(adapt) = data
-        .pointer("/streamingData/adaptiveFormats")
-        .and_then(|v| v.as_array())
-    {
-        for fmt in adapt {
-            let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
-            if !mime.starts_with("audio/mp4") || !mime.contains("mp4a") {
-                continue;
-            }
-            let Some(url) = fmt.get("url").and_then(|v| v.as_str()) else {
-                continue;
-            };
-            let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(0);
-            let itag = fmt.get("itag").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            let len = fmt
-                .get("contentLength")
-                .and_then(|v| v.as_str())
-                .and_then(|s| s.parse::<u64>().ok());
-            let priority: u64 = match quality {
-                "low" => match itag {
-                    139 => 1_000_000,
-                    140 => 500_000,
-                    _ => bitrate.min(400_000),
-                },
-                "high" => {
-                    if bitrate > 165_000 { 200_000 + bitrate } else { 1_000_000 + bitrate }
-                }
-                _ => 1_000_000 + bitrate,
-            };
-            found.push((
-                priority,
-                AudioStreamCandidate {
-                    url: url.to_string(),
-                    user_agent: TV_EMBEDDED_USER_AGENT.to_string(),
-                    cookie: session.map(|s| s.cookie.clone()),
-                    origin: Some(YT_WWW_ORIGIN.to_string()),
-                    bitrate_kbps: (bitrate / 1000).max(48) as u32,
-                    itag,
-                    duration_secs,
-                    content_length: len,
-                    prefer_chunked: true,
-                },
-            ));
-        }
-    }
-
-    found.sort_by(|a, b| b.0.cmp(&a.0));
-    Ok((
-        found.into_iter().take(2).map(|(_, c)| c).collect(),
-        Some(("OK".into(), String::new())),
-    ))
+    let candidates = audio_candidates_from_response(
+        &data,
+        quality,
+        TV_EMBEDDED_USER_AGENT,
+        session,
+        Some(YT_WWW_ORIGIN),
+        false,
+    );
+    Ok((candidates, Some(("OK".into(), String::new()))))
 }
 
 pub async fn get_up_next(
@@ -4408,4 +4194,80 @@ pub(crate) fn has_explicit_badge(val: &Value) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod audio_quality_tests {
+    use super::*;
+
+    fn formats() -> Value {
+        json!({
+            "streamingData": {
+                "adaptiveFormats": [
+                    {"itag":139,"mimeType":"audio/mp4; codecs=mp4a.40.5","url":"low"},
+                    {"itag":140,"mimeType":"audio/mp4; codecs=mp4a.40.2","url":"high","bitrate":130000,"contentLength":"4567"},
+                    {"itag":141,"mimeType":"audio/mp4; codecs=mp4a.40.2","url":"max","contentLength":7890},
+                    {"itag":774,"mimeType":"audio/webm; codecs=opus","url":"web"},
+                    {"itag":0,"mimeType":"audio/mp4; codecs=ec-3","url":"unsupported","bitrate":500000}
+                ]
+            }
+        })
+    }
+
+    #[test]
+    fn quality_controls_aac_priority_and_respects_available_formats() {
+        for (quality, itag) in [("max", 141), ("high", 140), ("normal", 140), ("low", 139)] {
+            let result =
+                audio_candidates_from_response(&formats(), quality, "test", None, None, false);
+            assert_eq!(result.len(), 3);
+            assert_eq!(result[0].itag, itag);
+            assert_eq!(
+                result
+                    .iter()
+                    .find(|c| c.itag == 141)
+                    .unwrap()
+                    .content_length,
+                Some(7890)
+            );
+            assert_eq!(
+                result
+                    .iter()
+                    .find(|c| c.itag == 140)
+                    .unwrap()
+                    .content_length,
+                Some(4567)
+            );
+        }
+    }
+
+    #[test]
+    fn high_prefers_better_audio_over_data_saver_and_retains_progressive_fallback() {
+        let mut data = formats();
+        data["streamingData"]["adaptiveFormats"]
+            .as_array_mut()
+            .unwrap()
+            .remove(1);
+        data["streamingData"]["formats"] = json!([
+            {"itag":18,"mimeType":"video/mp4; codecs=avc1, mp4a.40.2","url":"progressive","bitrate":999000}
+        ]);
+        let result = audio_candidates_from_response(&data, "high", "test", None, None, true);
+        assert_eq!(
+            result.iter().map(|c| c.itag).collect::<Vec<_>>(),
+            vec![141, 139, 18]
+        );
+        assert_eq!(result[2].bitrate_kbps, 128);
+    }
+
+    #[test]
+    fn sort_after_merging_clients_preserves_original_audio_and_deduplicates() {
+        let mut data = formats();
+        data["streamingData"]["adaptiveFormats"][2]["audioTrack"] = json!({"audioIsDefault":false});
+        let mut result = audio_candidates_from_response(&data, "low", "test", None, None, false);
+        result.extend(result.clone());
+        prioritize_audio(&mut result, "max");
+        assert_eq!(
+            result.iter().map(|c| c.itag).collect::<Vec<_>>(),
+            vec![140, 139, 141]
+        );
+    }
 }

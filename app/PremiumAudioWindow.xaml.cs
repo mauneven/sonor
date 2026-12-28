@@ -17,7 +17,9 @@ public sealed record PremiumAudioStateDto(
     [property: JsonPropertyName("dur")] double Dur,
     [property: JsonPropertyName("ended")] bool Ended,
     [property: JsonPropertyName("afmt")] string Afmt,
-    [property: JsonPropertyName("hasPlayer")] bool HasPlayer
+    [property: JsonPropertyName("hasPlayer")] bool HasPlayer,
+    [property: JsonPropertyName("request")] long Request,
+    [property: JsonPropertyName("averageKbps")] int AverageKbps = 0
 );
 
 /// Dedicated off-screen 480x360 tool window (no taskbar, no Alt+Tab, zero focus/scroll interference)
@@ -41,6 +43,10 @@ public sealed partial class PremiumAudioWindow : Window
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
     private bool _ready;
+    private Task<bool>? _initialization;
+    private long _request;
+    private bool _closed;
+    public bool PreferMaximum { get; }
     private string? _targetVideoId;
     private double _volume = 85;
     private bool _muted;
@@ -48,9 +54,17 @@ public sealed partial class PremiumAudioWindow : Window
     /// Fired at ~4 Hz from WebView2's push loop with verified state (zero ExecuteScriptAsync polling!).
     public event Action<PremiumAudioStateDto>? StateReceived;
 
-    public PremiumAudioWindow()
+    public PremiumAudioWindow(bool preferMaximum)
     {
+        PreferMaximum = preferMaximum;
         this.InitializeComponent();
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _request++;
+            _targetVideoId = null;
+            try { AudioWebView.Close(); } catch { }
+        };
 
         // Hide from taskbar, Alt+Tab, and place completely off-screen at 480x360 so #movie_player mounts cleanly
         try { AppWindow.IsShownInSwitchers = false; } catch { }
@@ -73,16 +87,25 @@ public sealed partial class PremiumAudioWindow : Window
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
     }
 
-    public async Task<bool> EnsureReadyAsync()
+    public Task<bool> EnsureReadyAsync() => _initialization ??= InitializePlayerAsync();
+
+    private async Task<bool> InitializePlayerAsync()
     {
         if (_ready && AudioWebView.CoreWebView2 is not null) return true;
 
         try
         {
             var env = await WebViewEnv.GetSharedEnvironmentAsync();
+            if (_closed) return false;
             await AudioWebView.EnsureCoreWebView2Async(env);
+            if (_closed) return false;
             var core = AudioWebView.CoreWebView2;
             if (core is null) return false;
+            core.IsMuted = true;
+            // The audio host has no visible surface. Keep scripts and audio active
+            // while letting WebView2 reclaim memory from its background processes.
+            try { core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; }
+            catch (NotImplementedException) { } // Older installed runtimes
 
             // Block ALL script dialogs (never allow "Leave site?" popup!)
             core.Settings.AreDefaultScriptDialogsEnabled = false;
@@ -111,10 +134,11 @@ public sealed partial class PremiumAudioWindow : Window
             {
                 try
                 {
+                    if (_closed || !args.Source.StartsWith("https://music.youtube.com/", StringComparison.Ordinal)) return;
                     var json = args.TryGetWebMessageAsString();
                     if (string.IsNullOrEmpty(json)) return;
                     var dto = JsonSerializer.Deserialize<PremiumAudioStateDto>(json);
-                    if (dto is not null)
+                    if (dto is not null && dto.Request == _request && dto.VideoId == _targetVideoId)
                     {
                         StateReceived?.Invoke(dto);
                     }
@@ -127,7 +151,10 @@ public sealed partial class PremiumAudioWindow : Window
 
             // Inject beforeunload blocker + highest-bitrate audio format enforcer (256 kbps Opus 774 / AAC 141)
             // + strict videoId guard + 4 Hz push emitter
-            await core.AddScriptToExecuteOnDocumentCreatedAsync(@"
+            if (_closed) return false;
+            var maxAudio = PreferMaximum ? "true" : "false";
+            await core.AddScriptToExecuteOnDocumentCreatedAsync("(() => { if (window !== top || location.origin !== 'https://music.youtube.com') return; const preferMax = " + maxAudio + @";
+
                 try {
                     const origAdd = Window.prototype.addEventListener;
                     Window.prototype.addEventListener = function(type, listener, options) {
@@ -135,22 +162,6 @@ public sealed partial class PremiumAudioWindow : Window
                         return origAdd.call(this, type, listener, options);
                     };
                     Object.defineProperty(window, 'onbeforeunload', { set: function(){}, get: function(){ return null; }, configurable: true });
-                } catch {}
-
-                // Pre-seed YouTube player bandwidth & quality prefs BEFORE base.js boots so ABR never starts at 128 kbps!
-                try {
-                    const nowMs = Date.now();
-                    const expMs = nowMs + 30 * 24 * 3600 * 1000;
-                    localStorage.setItem('yt-player-bandwidth', JSON.stringify({
-                        data: JSON.stringify({ delay: 0.02, bps: 80000000 }),
-                        expiration: expMs,
-                        creation: nowMs
-                    }));
-                    localStorage.setItem('yt-player-quality', JSON.stringify({
-                        data: JSON.stringify({ quality: 2160, previousQuality: 1080 }),
-                        expiration: expMs,
-                        creation: nowMs
-                    }));
                 } catch {}
 
                 // Suppress Chromium/WebView2 MediaSession so Sonor's native Windows 11 SMTC is the ONLY media session
@@ -167,319 +178,60 @@ public sealed partial class PremiumAudioWindow : Window
                     }
                 } catch {}
 
-                // Enforce highest available audio stream tier in /youtubei/v1/player responses so YouTube Music's
-                // web ABR NEVER silently downgrades Premium 256 kbps (774 Opus / 141 AAC) or 160 kbps (251 Opus) to 128 kbps (140)!
-                (function installAudioQualityEnforcer() {
-                    const AUDIO_TIER_PRIORITY = { 774: 100, 141: 95, 251: 80, 140: 60, 250: 40, 249: 30, 139: 20 };
-
-                    function filterPlayerResponse(data) {
-                        try {
-                            if (data && data.videoDetails && data.videoDetails.videoId) {
-                                const vdId = String(data.videoDetails.videoId);
-                                const vdLen = Number(data.videoDetails.lengthSeconds) || 0;
-                                if (vdId && vdLen > 0) {
-                                    window.__sonorRealDurations = window.__sonorRealDurations || {};
-                                    window.__sonorRealDurations[vdId] = vdLen;
-                                }
-                            }
-                            if (!data || !data.streamingData || !Array.isArray(data.streamingData.adaptiveFormats)) {
-                                return data;
-                            }
-                            const formats = data.streamingData.adaptiveFormats;
-                            const audioFormats = formats.filter(f => f && typeof f.mimeType === 'string' && f.mimeType.startsWith('audio/'));
-                            if (audioFormats.length <= 1) return data;
-
-                            const allItags = audioFormats.map(f => Number(f.itag) || 0);
-                            const ranked = audioFormats.slice().sort((a, b) => {
-                                const pa = AUDIO_TIER_PRIORITY[Number(a.itag)] || 0;
-                                const pb = AUDIO_TIER_PRIORITY[Number(b.itag)] || 0;
-                                if (pb !== pa) return pb - pa;
-                                return (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0);
-                            });
-
-                            const top = ranked[0];
-                            const topItag = Number(top.itag) || 0;
-                            const topBitrate = Number(top.bitrate) || 0;
-
-                            // Keep ONLY the highest audio tier:
-                            // - If 256 kbps Premium (774/141) is present, drop 251/140/250/249/139 completely!
-                            // - Else if 160 kbps (251) is present, drop 140/250/249/139!
-                            let keepAudio;
-                            if (allItags.includes(774) || allItags.includes(141)) {
-                                keepAudio = audioFormats.filter(f => Number(f.itag) === 774 || Number(f.itag) === 141);
-                            } else if (topBitrate >= 135000 || allItags.includes(251)) {
-                                keepAudio = audioFormats.filter(f => Number(f.itag) === 251 || Number(f.bitrate) >= Math.max(135000, topBitrate * 0.85));
-                            } else {
-                                keepAudio = [top];
-                            }
-
-                            if (keepAudio.length > 0) {
-                                const nonAudio = formats.filter(f => !(f && typeof f.mimeType === 'string' && f.mimeType.startsWith('audio/')));
-                                data.streamingData.adaptiveFormats = nonAudio.concat(keepAudio);
-                                const keptItags = keepAudio.map(f => Number(f.itag) || 0);
-                                window.__sonorLastAvailableItags = allItags.join(',');
-                                window.__sonorLastKeptItags = keptItags.join(',');
-                                if (window.chrome && window.chrome.webview) {
-                                    window.chrome.webview.postMessage(JSON.stringify({
-                                        videoId: (data.videoDetails && data.videoDetails.videoId) || window.__sonorTargetId || '',
-                                        status: '__diag__',
-                                        pos: 0,
-                                        dur: 0,
-                                        ended: false,
-                                        afmt: 'avail=[' + allItags.join(',') + '] kept=[' + keptItags.join(',') + '] top=' + topItag + '(' + Math.round(topBitrate / 1000) + 'k)',
-                                        hasPlayer: true
-                                    }));
-                                }
-                            }
-                        } catch {}
-                        return data;
+                // Only prefer a top audio tier if the service offers it for the
+                // current session. Leave the adaptive ladder intact on recovery.
+                if (preferMax) {
+                    function selectAudio(data) {
+                        const stream = data?.streamingData;
+                        const formats = stream?.adaptiveFormats;
+                        if (!Array.isArray(formats)) return false;
+                        const isAudio = f => f?.mimeType?.startsWith('audio/');
+                        const best = formats.filter(f => isAudio(f) && [774, 141].includes(Number(f.itag))
+                            && f.audioTrack?.audioIsDefault !== false);
+                        if (!best.length) return false;
+                        stream.adaptiveFormats = formats.filter(f => !isAudio(f)).concat(best);
+                        return true;
                     }
-
-                    // Single volatile in-RAM preload slot for the next queued track (0 disk writes!)
-                    window.__sonorPlayerReqTemplate = null;
-                    window.__sonorPreloadedPlayer = null;
-                    window.__sonorPreloadInFlight = '';
-
-                    // 1. Intercept window.fetch for /youtubei/v1/player (serves RAM-preloaded response in 0ms + enforces 256kbps!)
-                    try {
-                        const origFetch = window.fetch;
-                        window.__sonorOrigFetch = origFetch;
-                        window.fetch = async function(input, init) {
-                            const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-                            if (url.includes('/youtubei/v1/player')) {
-                                let reqVid = '';
-                                try {
-                                    let rawBody = (init && typeof init.body === 'string') ? init.body : '';
-                                    if (!rawBody && input && typeof input.clone === 'function') {
-                                        rawBody = await input.clone().text();
-                                    }
-                                    if (rawBody) {
-                                        const parsedReq = JSON.parse(rawBody);
-                                        if (parsedReq && parsedReq.videoId) {
-                                            reqVid = String(parsedReq.videoId);
-                                        }
-                                        // Capture live auth headers + client context template for background RAM preloading
-                                        const hdrs = {};
-                                        const srcHdrs = (init && init.headers) ? init.headers : (input && input.headers ? input.headers : null);
-                                        if (srcHdrs) {
-                                            if (typeof srcHdrs.forEach === 'function') {
-                                                srcHdrs.forEach((v, k) => { hdrs[k] = v; });
-                                            } else if (typeof srcHdrs === 'object') {
-                                                Object.keys(srcHdrs).forEach(k => { hdrs[k] = srcHdrs[k]; });
-                                            }
-                                        }
-                                        if (!hdrs['content-type'] && !hdrs['Content-Type']) {
-                                            hdrs['Content-Type'] = 'application/json';
-                                        }
-                                        window.__sonorPlayerReqTemplate = { url, headers: hdrs, body: parsedReq };
-                                    }
-                                } catch {}
-
-                                // Instant 0ms RAM hit if next track was preloaded!
-                                const cached = window.__sonorPreloadedPlayer;
-                                if (reqVid && cached && cached.videoId === reqVid && (Date.now() - cached.ts) < 300000) {
-                                    window.__sonorPreloadedPlayer = null;
-                                    if (window.chrome && window.chrome.webview) {
-                                        window.chrome.webview.postMessage(JSON.stringify({
-                                            videoId: reqVid,
-                                            status: '__diag__',
-                                            pos: 0,
-                                            dur: 0,
-                                            ended: false,
-                                            afmt: 'RAM PRELOAD HIT (0ms player fetch!)',
-                                            hasPlayer: true
-                                        }));
-                                    }
-                                    return new Response(cached.text, {
-                                        status: 200,
-                                        statusText: 'OK',
-                                        headers: { 'Content-Type': 'application/json; charset=UTF-8' }
-                                    });
-                                }
-
-                                const resp = await origFetch.apply(this, arguments);
-                                try {
-                                    const clone = resp.clone();
-                                    const json = await clone.json();
-                                    const modified = filterPlayerResponse(json);
-                                    const headers = new Headers(resp.headers);
-                                    headers.delete('content-length');
-                                    headers.delete('content-encoding');
-                                    return new Response(JSON.stringify(modified), {
-                                        status: resp.status,
-                                        statusText: resp.statusText,
-                                        headers
-                                    });
-                                } catch {}
-                                return resp;
-                            }
-                            return origFetch.apply(this, arguments);
-                        };
-                    } catch {}
-
-                    async function computeSapisidHash() {
+                    const fetchPlayer = window.fetch;
+                    window.fetch = async function(input, init) {
+                        const resp = await fetchPlayer.apply(this, arguments);
+                        if (!resp.ok || !resp.url.startsWith('https://music.youtube.com/youtubei/v1/player')) return resp;
                         try {
-                            const m = document.cookie.match(/(?:^|;\s*)(?:__Secure-3PAPISID|SAPISID)=([^;]+)/);
-                            if (!m || !m[1] || !window.crypto || !window.crypto.subtle) return '';
-                            const ts = Math.floor(Date.now() / 1000);
-                            const data = new TextEncoder().encode(ts + ' ' + m[1] + ' https://music.youtube.com');
-                            const buf = await window.crypto.subtle.digest('SHA-1', data);
-                            const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-                            return 'SAPISIDHASH ' + ts + '_' + hex;
-                        } catch { return ''; }
-                    }
-
-                    // Background volatile RAM preloader for the single next queued track
-                    window.__sonorPreload = async function(nextVid) {
-                        try {
-                            if (!nextVid) return;
-                            if (window.__sonorPreloadedPlayer && window.__sonorPreloadedPlayer.videoId === nextVid) return;
-                            if (window.__sonorPreloadInFlight === nextVid) return;
-                            const origFetch = window.__sonorOrigFetch || window.fetch;
-                            if (!origFetch) return;
-
-                            let reqUrl = '';
-                            let reqHeaders = {};
-                            let reqBody = null;
-
-                            const tpl = window.__sonorPlayerReqTemplate;
-                            if (tpl && tpl.url && tpl.body) {
-                                reqUrl = tpl.url;
-                                reqHeaders = Object.assign({}, tpl.headers);
-                                reqBody = JSON.parse(JSON.stringify(tpl.body));
-                            } else if (window.ytcfg && typeof window.ytcfg.get === 'function') {
-                                const apiKey = window.ytcfg.get('INNERTUBE_API_KEY');
-                                const ctx = window.ytcfg.get('INNERTUBE_CONTEXT');
-                                if (!apiKey || !ctx) return;
-                                reqUrl = 'https://music.youtube.com/youtubei/v1/player?key=' + encodeURIComponent(apiKey) + '&prettyPrint=false';
-                                reqHeaders = {
-                                    'Content-Type': 'application/json',
-                                    'X-YouTube-Client-Name': String(window.ytcfg.get('INNERTUBE_CONTEXT_CLIENT_NAME') || 67),
-                                    'X-YouTube-Client-Version': String(window.ytcfg.get('INNERTUBE_CONTEXT_CLIENT_VERSION') || ''),
-                                    'X-Origin': 'https://music.youtube.com',
-                                    'X-Goog-AuthUser': '0'
-                                };
-                                const vd = window.ytcfg.get('VISITOR_DATA');
-                                if (vd) reqHeaders['X-Goog-Visitor-Id'] = vd;
-                                const auth = await computeSapisidHash();
-                                if (auth) reqHeaders['Authorization'] = auth;
-                                reqBody = {
-                                    context: JSON.parse(JSON.stringify(ctx)),
-                                    contentCheckOk: true,
-                                    racyCheckOk: true
-                                };
-                            } else {
-                                return;
-                            }
-
-                            window.__sonorPreloadInFlight = nextVid;
-                            reqBody.videoId = nextVid;
-                            delete reqBody.playlistId;
-                            delete reqBody.params;
-                            delete reqBody.startTimeSecs;
-
-                            const resp = await origFetch(reqUrl, {
-                                method: 'POST',
-                                headers: reqHeaders,
-                                credentials: 'include',
-                                body: JSON.stringify(reqBody)
-                            });
-                            if (!resp || !resp.ok) return;
-                            const json = await resp.json();
-                            const modified = filterPlayerResponse(json);
-                            const text = JSON.stringify(modified);
-
-                            // Only keep if still the requested preload slot
-                            if (window.__sonorPreloadInFlight !== nextVid) return;
-                            window.__sonorPreloadedPlayer = { videoId: nextVid, text, ts: Date.now() };
-
-                            // Warm TCP/TLS + HTTP cache for first 256 KB of the top 256 kbps audio stream!
-                            try {
-                                const fmts = modified && modified.streamingData && modified.streamingData.adaptiveFormats;
-                                if (Array.isArray(fmts)) {
-                                    const topAudio = fmts.find(f => f && f.url && typeof f.mimeType === 'string' && f.mimeType.startsWith('audio/'));
-                                    if (topAudio && topAudio.url) {
-                                        origFetch(topAudio.url + '&range=0-262143', { method: 'GET', mode: 'cors', credentials: 'omit' }).catch(() => {});
-                                    }
-                                }
-                            } catch {}
-                        } catch {}
-                        finally {
-                            if (window.__sonorPreloadInFlight === nextVid) window.__sonorPreloadInFlight = '';
-                        }
+                            const data = await resp.clone().json();
+                            if (!selectAudio(data)) return resp;
+                            const headers = new Headers(resp.headers);
+                            headers.delete('content-length');
+                            headers.delete('content-encoding');
+                            return new Response(JSON.stringify(data), {status: resp.status, headers});
+                        } catch { return resp; }
                     };
-
-                    window.__sonorClearPreload = function() {
-                        window.__sonorPreloadInFlight = '';
-                        window.__sonorPreloadedPlayer = null;
-                    };
-
-                    // 2. Intercept XMLHttpRequest for /youtubei/v1/player
-                    try {
-                        const origOpen = XMLHttpRequest.prototype.open;
-                        const origSend = XMLHttpRequest.prototype.send;
-                        XMLHttpRequest.prototype.open = function(method, url) {
-                            this.__sonorUrl = typeof url === 'string' ? url : String(url || '');
-                            return origOpen.apply(this, arguments);
-                        };
-                        XMLHttpRequest.prototype.send = function() {
-                            if (this.__sonorUrl && this.__sonorUrl.includes('/youtubei/v1/player')) {
-                                this.addEventListener('readystatechange', function() {
-                                    if (this.readyState === 4 && this.status === 200) {
-                                        try {
-                                            const parsed = JSON.parse(this.responseText);
-                                            const modified = JSON.stringify(filterPlayerResponse(parsed));
-                                            Object.defineProperty(this, 'responseText', { get: () => modified, configurable: true });
-                                            Object.defineProperty(this, 'response', { get: () => modified, configurable: true });
-                                        } catch {}
-                                    }
-                                });
-                            }
-                            return origSend.apply(this, arguments);
-                        };
-                    } catch {}
-
-                    // 3. Intercept initial inline ytInitialPlayerResponse on watch?v=... page loads!
-                    try {
-                        let _ytInitResp = undefined;
-                        Object.defineProperty(window, 'ytInitialPlayerResponse', {
-                            configurable: true,
-                            get() { return _ytInitResp; },
-                            set(val) { _ytInitResp = filterPlayerResponse(val); }
-                        });
-                    } catch {}
-
-                    // 4. Intercept JSON.parse as a catch-all for YouTube Music SPA embedded playerResponse blobs
-                    try {
-                        const origParse = JSON.parse;
-                        JSON.parse = function() {
-                            const res = origParse.apply(this, arguments);
-                            if (res && typeof res === 'object' && res.streamingData && Array.isArray(res.streamingData.adaptiveFormats)) {
-                                return filterPlayerResponse(res);
-                            }
-                            if (res && typeof res === 'object' && res.playerResponse && res.playerResponse.streamingData) {
-                                filterPlayerResponse(res.playerResponse);
-                            }
-                            return res;
-                        };
-                    } catch {}
-                })();
+                    let initial;
+                    Object.defineProperty(window, 'ytInitialPlayerResponse', {
+                        configurable: true,
+                        get() { return initial; },
+                        set(data) { initial = data; try { selectAudio(data); } catch {} }
+                    });
+                }
 
                 // Read the exact target videoId and optional start time (?v=...&t=...s) from the URL from frame 0!
                 const __initParams = new URLSearchParams(location.search);
-                window.__sonorTargetId = __initParams.get('v') || '';
+                window.__sonorTargetId = '';
+                window.__sonorRequest = 0;
                 window.__sonorVol = 85;
-                window.__sonorMuted = false;
+                window.__sonorMuted = true;
+                window.__sonorPaused = false;
                 window.__sonorEndedSent = false;
                 window.__sonorCachedAfmt = '';
+                window.__sonorAverageKbps = 0;
                 window.__sonorLastAfmtCheck = 0;
-                window.__sonorQualityApplied = false;
+                window.__sonorVolumeApplied = false;
                 window.__sonorPendingStartSecs = parseFloat((__initParams.get('t') || '').replace(/s$/i, '')) || 0;
                 window.__sonorSeekTries = 0;
                 window.__sonorMountedId = '';
                 window.__sonorLockedDur = 0;
 
-                window.__sonorSetTarget = function(videoId, vol, muted, startSecs) {
+                window.__sonorSetTarget = function(videoId, vol, muted, startSecs, request) {
+                    window.__sonorRequest = request;
                     if (videoId) {
                         if (window.__sonorTargetId !== videoId) {
                             window.__sonorMountedId = '';
@@ -500,21 +252,24 @@ public sealed partial class PremiumAudioWindow : Window
 
                 // Zero-reload in-page track switch using the already-mounted movie_player!
                 // Returns 'in_page' when switched seamlessly without reloading WebView2, or 'need_nav' on cold boot.
-                window.__sonorSwitchTo = function(videoId, vol, muted, startSecs) {
+                window.__sonorSwitchTo = function(videoId, vol, muted, startSecs, request) {
                     try {
                         if (!location.href.startsWith('https://music.youtube.com/')) return 'need_nav';
                         const p = document.getElementById('movie_player');
                         if (!p || typeof p.loadVideoById !== 'function') return 'need_nav';
 
+                        window.__sonorRequest = request;
                         window.__sonorTargetId = videoId;
+                        window.__sonorPaused = false;
                         window.__sonorMountedId = '';
                         window.__sonorLockedDur = 0;
                         window.__sonorVol = vol;
                         window.__sonorMuted = !!muted;
                         window.__sonorEndedSent = false;
                         window.__sonorCachedAfmt = '';
+                        window.__sonorAverageKbps = 0;
                         window.__sonorLastAfmtCheck = 0;
-                        window.__sonorQualityApplied = false;
+                        window.__sonorVolumeApplied = false;
                         window.__sonorPendingStartSecs = Number(startSecs) || 0;
                         window.__sonorSeekTries = 0;
 
@@ -548,6 +303,7 @@ public sealed partial class PremiumAudioWindow : Window
                 };
 
                 window.__sonorSetPaused = function(paused, vol, muted) {
+                    window.__sonorPaused = paused;
                     window.__sonorVol = vol;
                     window.__sonorMuted = !!muted;
                     const p = document.getElementById('movie_player');
@@ -579,9 +335,7 @@ public sealed partial class PremiumAudioWindow : Window
                     window.__sonorEndedSent = false;
                     window.__sonorApplyVol && window.__sonorApplyVol(vol, muted);
                     const p = document.getElementById('movie_player');
-                    const target = window.__sonorTargetId || '';
-                    const realDur = (window.__sonorRealDurations && target && window.__sonorRealDurations[target])
-                        || window.__sonorLockedDur
+                    const realDur = window.__sonorLockedDur
                         || (p && p.getDuration ? Number(p.getDuration()) : 0)
                         || 0;
                     const safe = (realDur > 3) ? Math.max(0, Math.min(secs, realDur - 1.2)) : Math.max(0, secs);
@@ -625,16 +379,24 @@ public sealed partial class PremiumAudioWindow : Window
                 setInterval(() => {
                     try {
                         const target = window.__sonorTargetId;
-                        if (!target || !window.chrome || !window.chrome.webview) return;
+                        if (!target || window.__sonorPaused || !window.chrome || !window.chrome.webview) return;
 
                         const p = document.getElementById('movie_player');
                         if (!p || typeof p.getPlayerState !== 'function') {
                             window.chrome.webview.postMessage(JSON.stringify({
+                                request: window.__sonorRequest,
                                 videoId: target, status: 'loading', pos: 0, dur: 0, ended: false, afmt: '', hasPlayer: false
                             }));
                             return;
                         }
 
+                        if (p.getPlayerState() === -1 && p.getPlayerResponse?.()?.playabilityStatus?.status === 'ERROR') {
+                            window.chrome.webview.postMessage(JSON.stringify({
+                                request: window.__sonorRequest,
+                                videoId: target, status: 'error', pos: 0, dur: 0, ended: false, afmt: '', hasPlayer: true
+                            }));
+                            return;
+                        }
                         const vdata = p.getVideoData ? p.getVideoData() : null;
                         const curId = (vdata && vdata.video_id) ? String(vdata.video_id) : '';
 
@@ -647,8 +409,9 @@ public sealed partial class PremiumAudioWindow : Window
                             if (v) { try { v.pause(); } catch {} }
                             if (window.__sonorMountedId === target && !window.__sonorEndedSent) {
                                 window.__sonorEndedSent = true;
-                                const realD = (window.__sonorRealDurations && window.__sonorRealDurations[target]) || window.__sonorLockedDur || 0;
+                                const realD = window.__sonorLockedDur || 0;
                                 window.chrome.webview.postMessage(JSON.stringify({
+                                    request: window.__sonorRequest,
                                     videoId: target,
                                     status: 'paused',
                                     pos: realD,
@@ -676,6 +439,7 @@ public sealed partial class PremiumAudioWindow : Window
                                 }
                             }
                             window.chrome.webview.postMessage(JSON.stringify({
+                                request: window.__sonorRequest,
                                 videoId: target, status: 'loading', pos: 0, dur: 0, ended: false, afmt: '', hasPlayer: true
                             }));
                             return;
@@ -684,20 +448,17 @@ public sealed partial class PremiumAudioWindow : Window
                         // Exact target video is mounted (curId === target)!
                         if (curId === target) {
                             window.__sonorMountedId = curId;
-                            if (!window.__sonorQualityApplied) {
-                                window.__sonorQualityApplied = true;
+                            if (!window.__sonorVolumeApplied) {
+                                window.__sonorVolumeApplied = true;
                                 try {
                                     p.setVolume(Math.round(window.__sonorVol));
                                     if (window.__sonorMuted) p.mute(); else p.unMute();
-                                    if (typeof p.setPlaybackQualityRange === 'function') {
-                                        p.setPlaybackQualityRange('hd1080', 'hd1080');
-                                    }
                                 } catch {}
                             }
 
                             const ps = p.getPlayerState();
                             const rawDur = Number(p.getDuration ? p.getDuration() : 0) || 0;
-                            const realDur = (window.__sonorRealDurations && window.__sonorRealDurations[target]) || 0;
+                            const realDur = window.__sonorLockedDur || Number(p.getPlayerResponse?.()?.videoDetails?.lengthSeconds) || 0;
                             // IMMUNE TO GAPLESS INFLATION: YouTube Music expands MediaSource.duration when pre-buffering
                             // the next web track (e.g. 250s -> 326s). Always trust videoDetails.lengthSeconds or initial locked duration!
                             if (realDur > 1) {
@@ -735,31 +496,33 @@ public sealed partial class PremiumAudioWindow : Window
                                 }
                             }
 
-                            // Refresh audio format from getStatsForNerds every 4s (catches ABR step-ups 140 -> 251/774/141!)
+                            // Only label the active format. An offered Premium stream
+                            // may never have been selected by the adaptive player.
                             const now = Date.now();
                             const intervalMs = window.__sonorCachedAfmt ? 4000 : 1200;
                             if (now - window.__sonorLastAfmtCheck > intervalMs) {
                                 window.__sonorLastAfmtCheck = now;
-                                try {
-                                    if (p.getStatsForNerds) {
-                                        const stats = p.getStatsForNerds();
-                                        if (stats) {
-                                            const raw = String(stats.afmt || stats.audio_fmt || stats.fmt || '');
-                                            if (raw) window.__sonorCachedAfmt = raw;
+                                let raw;
+                                try { raw = p.getVideoStats?.()?.afmt; } catch {}
+                                if (!raw) {
+                                    try {
+                                        const stats = p.getStatsForNerds?.();
+                                        raw = stats?.afmt || stats?.audio_fmt ||
+                                            String(stats?.codecs || '').split('/').pop().match(/(?:opus|mp4a[\d.]*)\s*\((\d+)\)/i)?.[1];
+                                    } catch {}
+                                }
+                                if (raw) {
+                                    window.__sonorCachedAfmt = String(raw);
+                                    window.__sonorAverageKbps = 0;
+                                    try {
+                                        const response = p.getPlayerResponse?.();
+                                        if (response?.videoDetails?.videoId === curId) {
+                                            const format = response.streamingData?.adaptiveFormats?.find(
+                                                f => Number(f.itag) === Number(raw) && f.mimeType?.startsWith('audio/'));
+                                            window.__sonorAverageKbps = Math.round(format?.averageBitrate / 1000) || 0;
                                         }
-                                    }
-                                    if (!window.__sonorCachedAfmt && performance && performance.getEntriesByType) {
-                                        const entries = performance.getEntriesByType('resource');
-                                        const stopAt = Math.max(0, entries.length - 30);
-                                        for (let i = entries.length - 1; i >= stopAt; i--) {
-                                            const n = entries[i].name || '';
-                                            if (n.includes('videoplayback')) {
-                                                const m = n.match(/[?&]itag=(774|141|251|140|250|249|139)\b/);
-                                                if (m) { window.__sonorCachedAfmt = m[1]; break; }
-                                            }
-                                        }
-                                    }
-                                } catch {}
+                                    } catch {}
+                                }
                             }
 
                             let status = 'loading';
@@ -801,36 +564,56 @@ public sealed partial class PremiumAudioWindow : Window
                             if (ended) window.__sonorEndedSent = true;
 
                             window.chrome.webview.postMessage(JSON.stringify({
+                                request: window.__sonorRequest,
                                 videoId: curId,
                                 status,
                                 pos,
                                 dur,
                                 ended,
                                 afmt: window.__sonorCachedAfmt,
+                                averageKbps: window.__sonorAverageKbps,
                                 hasPlayer: true
                             }));
                         }
                     } catch {}
                 }, 250);
-            ");
+            })();");
 
-            core.NavigationCompleted += async (_, args) =>
+            core.ProcessFailed += (_, args) =>
+            {
+                if (args.ProcessFailedKind is CoreWebView2ProcessFailedKind.BrowserProcessExited
+                    or CoreWebView2ProcessFailedKind.RenderProcessExited)
+                    ReportFailure();
+            };
+
+            core.DOMContentLoaded += async (_, _) =>
             {
                 try
                 {
-                    AudioQualityHelper.LogDiagnostic($"PremiumAudioWindow NavigationCompleted ok={args.IsSuccess} url={core.Source}");
-                    if (string.IsNullOrEmpty(core.Source) || !core.Source.Contains("music.youtube.com/watch", StringComparison.OrdinalIgnoreCase))
+                    if (_closed || _targetVideoId is not { } target ||
+                        !core.Source.StartsWith("https://music.youtube.com/watch?v=" + Uri.EscapeDataString(target),
+                            StringComparison.Ordinal)) return;
+                    var request = _request;
+                    // Only an explicit signed-out response is conclusive. A missing
+                    // config key or a slow document must not disable Premium.
+                    if (PreferMaximum && await ExecJsAsync("window.ytcfg?.get?.('LOGGED_IN') === false") == "true")
+                    {
+                        if (!_closed && request == _request && target == _targetVideoId)
+                            StateReceived?.Invoke(new PremiumAudioStateDto(target, "signed_out", 0, 0, false, "", false, request));
                         return;
-                    var target = _targetVideoId ?? "";
+                    }
+                    if (_closed || request != _request) return;
                     var v = _volume.ToString("0.0", CultureInfo.InvariantCulture);
                     var m = _muted ? "true" : "false";
                     var s = _pendingStartSecs.ToString("0.00", CultureInfo.InvariantCulture);
                     _pendingStartSecs = 0;
-                    await ExecJsAsync($"window.__sonorSetTarget && window.__sonorSetTarget('{target}', {v}, {m}, {s})");
+                    await ExecJsAsync($"window.__sonorSetTarget && window.__sonorSetTarget({JsonSerializer.Serialize(target)}, {v}, {m}, {s}, {request})");
+                    if (!_closed && request == _request)
+                        core.IsMuted = _muted;
                 }
                 catch (Exception ex)
                 {
-                    AudioQualityHelper.LogDiagnostic($"PremiumAudioWindow NavigationCompleted error: {ex.Message}");
+                    AudioQualityHelper.LogDiagnostic($"PremiumAudioWindow DOMContentLoaded error: {ex.Message}");
                 }
             };
 
@@ -848,9 +631,15 @@ public sealed partial class PremiumAudioWindow : Window
     private static async Task SyncSessionCookiesIfNeededAsync(CoreWebView2 core)
     {
         var saved = CoreBridge.GetSessionCookies();
-        if (string.IsNullOrWhiteSpace(saved)) return;
-
         var existing = await core.CookieManager.GetCookiesAsync("https://music.youtube.com");
+        if (string.IsNullOrWhiteSpace(saved))
+        {
+            if (!existing.Any(c => c.Name is "__Secure-3PAPISID" or "SAPISID")) return;
+            // A previously released host may have left cookies in the shared profile.
+            foreach (var cookie in existing)
+                core.CookieManager.DeleteCookie(cookie);
+            return;
+        }
         bool hasAuth = existing.Any(c => c.Name == "__Secure-3PAPISID" || c.Name == "SAPISID");
         if (hasAuth)
         {
@@ -885,60 +674,59 @@ public sealed partial class PremiumAudioWindow : Window
         AudioQualityHelper.LogDiagnostic($"Seeded {added} session cookies into WebView2.");
     }
 
+    private void ReportFailure()
+    {
+        if (_closed || _targetVideoId is not { } videoId) return;
+        StateReceived?.Invoke(new PremiumAudioStateDto(videoId, "error", 0, 0, false, "", false, _request));
+    }
+
     private double _pendingStartSecs;
 
     public async Task PlayVideoAsync(string videoId, double volume, bool muted, double startSeconds = 0)
     {
+        var request = ++_request;
+        _transportCommandSeq++;
         _targetVideoId = videoId;
         _volume = volume;
         _muted = muted;
         _pendingStartSecs = Math.Max(0, startSeconds);
 
         if (!await EnsureReadyAsync() || AudioWebView.CoreWebView2 is null) return;
-        if (_targetVideoId != videoId) return;
+        if (_closed || _request != request) return;
 
         var v = volume.ToString("0.0", CultureInfo.InvariantCulture);
         var m = muted ? "true" : "false";
         var s = _pendingStartSecs.ToString("0.00", CultureInfo.InvariantCulture);
 
-        // 1. Fast path: switch tracks IN-PAGE via live movie_player.loadVideoById (0 page reload, uses RAM preload!)
-        var switchRes = await ExecJsAsync($"window.__sonorSwitchTo ? window.__sonorSwitchTo('{videoId}', {v}, {m}, {s}) : 'need_nav'");
-        if (_targetVideoId != videoId) return;
+        AudioWebView.CoreWebView2.IsMuted = true;
+        // Reuse the mounted player for consecutive tracks.
+        var switchRes = await ExecJsAsync($"window.__sonorSwitchTo ? window.__sonorSwitchTo({JsonSerializer.Serialize(videoId)}, {v}, {m}, {s}, {request}) : 'need_nav'");
+        if (_closed || _request != request) return;
         if (switchRes.Contains("in_page", StringComparison.Ordinal))
         {
             _pendingStartSecs = 0;
+            AudioWebView.CoreWebView2.IsMuted = _muted;
             AudioQualityHelper.LogDiagnostic($"In-page instant switch in PremiumAudioWindow to {videoId} (start={s}s)");
             return;
         }
 
         // 2. Cold boot fallback: immediately mute/stop previous audio and navigate to watch?v={videoId}
         await ExecJsAsync("window.__sonorStopAll && window.__sonorStopAll()");
-        if (_targetVideoId != videoId) return;
+        if (_closed || _request != request) return;
 
         try
         {
+            var encodedId = Uri.EscapeDataString(videoId);
             string navUrl = _pendingStartSecs >= 1.0
-                ? $"https://music.youtube.com/watch?v={videoId}&t={(int)Math.Floor(_pendingStartSecs)}s"
-                : $"https://music.youtube.com/watch?v={videoId}";
-            AudioQualityHelper.LogDiagnostic($"Cold navigating PremiumAudioWindow to {navUrl}");
+                ? $"https://music.youtube.com/watch?v={encodedId}&t={(int)Math.Floor(_pendingStartSecs)}s"
+                : $"https://music.youtube.com/watch?v={encodedId}";
             AudioWebView.CoreWebView2.Navigate(navUrl);
         }
         catch (Exception ex)
         {
-            AudioQualityHelper.LogDiagnostic($"PremiumAudioWindow Navigate error for {videoId}: {ex.Message}");
+            AudioQualityHelper.LogDiagnostic($"Audio navigation failed: {ex.GetType().Name}");
+            throw;
         }
-    }
-
-    public Task PreloadVideoAsync(string videoId)
-    {
-        if (string.IsNullOrWhiteSpace(videoId) || !_ready) return Task.CompletedTask;
-        return ExecJsAsync($"window.__sonorPreload && window.__sonorPreload('{videoId}')");
-    }
-
-    public Task ClearPreloadAsync()
-    {
-        if (!_ready) return Task.CompletedTask;
-        return ExecJsAsync("window.__sonorClearPreload && window.__sonorClearPreload()");
     }
 
     private int _transportCommandSeq;
@@ -981,6 +769,8 @@ public sealed partial class PremiumAudioWindow : Window
     {
         _volume = volume;
         _muted = muted;
+        if (_ready && !_closed && AudioWebView.CoreWebView2 is { } core)
+            core.IsMuted = muted;
         var v = volume.ToString("0.0", CultureInfo.InvariantCulture);
         var m = muted ? "true" : "false";
         return ExecJsAsync($"window.__sonorApplyVol && window.__sonorApplyVol({v}, {m})");
@@ -988,6 +778,8 @@ public sealed partial class PremiumAudioWindow : Window
 
     public Task StopAsync()
     {
+        _request++;
+        _transportCommandSeq++;
         _targetVideoId = null;
         return ExecJsAsync("window.__sonorStopAll && window.__sonorStopAll()");
     }
@@ -1016,7 +808,7 @@ public sealed partial class PremiumAudioWindow : Window
 
     private async Task<string> ExecJsAsync(string script)
     {
-        if (!_ready || AudioWebView.CoreWebView2 is null) return string.Empty;
+        if (_closed || !_ready || AudioWebView.CoreWebView2 is null) return string.Empty;
         try { return await AudioWebView.CoreWebView2.ExecuteScriptAsync(script) ?? string.Empty; }
         catch { return string.Empty; }
     }

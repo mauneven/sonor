@@ -435,6 +435,18 @@ public class QualityOfLifeTests
     }
 
     [Fact]
+    public void CaptureQueue_BoundsLargeSnapshotsAndLocatesTrackAfterReordering()
+    {
+        var queue = Enumerable.Range(0, 10_000).Select(i =>
+            new TrackDto($"q{i}", null, "Song", "Artist", null, 180, "3:00", "", "", false)).ToList();
+        var (tracks, index) = PlaybackStateStore.CaptureQueue(queue, 12, queue[6000]);
+        Assert.Equal(PlaybackStateStore.MaxPersistedQueueItems, tracks.Count);
+        Assert.Equal(50, index);
+        Assert.Same(queue[6000], tracks[index]);
+        Assert.Same(queue[6149], tracks[^1]);
+    }
+
+    [Fact]
     public void PlaybackStateStore_Sanitize_CentersLargeQueueWindowAndGuardsNonFiniteValues()
     {
         static TrackDto T(string id) => new(id, null, $"Song {id}", "Artist", null, 180, "3:00", "", "", false);

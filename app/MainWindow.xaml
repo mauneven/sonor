@@ -245,7 +245,6 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- STAGE 1: Centered Album Cover & Metadata (scales smoothly with sidebar width!) -->
@@ -550,17 +549,9 @@
                                 VerticalAlignment="Center"
                                 Margin="0,4,0,10" />
 
-            <!-- Error InfoBar (lazy-loaded only on actual error) -->
-            <InfoBar x:Name="PlaybackErrorBar"
-                     Grid.Row="2"
-                     IsOpen="False"
-                     Severity="Error"
-                     IsClosable="True"
-                     Margin="0,0,0,6" />
-
             <!-- Seek Slider & Timestamps (constrained cleanly to cover art width!) -->
             <StackPanel x:Name="SeekBarHost"
-                        Grid.Row="3"
+                        Grid.Row="2"
                         Width="280"
                         HorizontalAlignment="Center"
                         Spacing="0"
@@ -586,7 +577,7 @@
 
             <!-- Centered Native Transport Controls -->
             <StackPanel x:Name="SidebarTransportRow"
-                        Grid.Row="4"
+                        Grid.Row="3"
                         Orientation="Horizontal"
                         HorizontalAlignment="Center"
                         Spacing="12"
@@ -642,7 +633,7 @@
 
             <!-- Volume Bar (constrained cleanly within cover art width!) -->
             <Grid x:Name="VolumeBarHost"
-                  Grid.Row="5"
+                  Grid.Row="4"
                   Width="264"
                   HorizontalAlignment="Center"
                   ColumnSpacing="8"
@@ -848,75 +839,6 @@
                                  VerticalAlignment="Top"
                                  Canvas.ZIndex="10" />
 
-                        <!-- Floating Rounded Dark Acrylic Animated Notification Toast (lazy-loaded on first toast!) -->
-                        <Border x:Name="ToastHost"
-                                Visibility="Collapsed"
-                                Opacity="0"
-                                VerticalAlignment="Bottom"
-                                HorizontalAlignment="Right"
-                                MaxWidth="390"
-                                Margin="0,0,16,14"
-                                Padding="12,10,10,10"
-                                CornerRadius="12"
-                                BorderThickness="1"
-                                BorderBrush="#36FFFFFF"
-                                Canvas.ZIndex="20"
-                                RenderTransformOrigin="0.5,1.0">
-                            <Border.Background>
-                                <AcrylicBrush TintColor="#1C1C20"
-                                              TintOpacity="0.86"
-                                              TintLuminosityOpacity="0.88"
-                                              FallbackColor="#EE1C1C20" />
-                            </Border.Background>
-                            <Border.RenderTransform>
-                                <CompositeTransform x:Name="ToastTransform" />
-                            </Border.RenderTransform>
-                            <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Border x:Name="ToastIconBadge"
-                                        Grid.Column="0"
-                                        Width="28" Height="28"
-                                        CornerRadius="14"
-                                        VerticalAlignment="Center"
-                                        Background="#2834D399">
-                                    <FontIcon x:Name="ToastIcon"
-                                              Glyph="&#xE73E;"
-                                              FontSize="13"
-                                              Foreground="#FF6EE7B7"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center" />
-                                </Border>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                    <TextBlock x:Name="ToastTitleText"
-                                               Visibility="Collapsed"
-                                               Style="{StaticResource CaptionTextBlockStyle}"
-                                               FontWeight="SemiBold"
-                                               Foreground="#FFE5E7EB" />
-                                    <TextBlock x:Name="ToastMessageText"
-                                               Style="{StaticResource BodyTextBlockStyle}"
-                                               Foreground="White"
-                                               TextWrapping="Wrap"
-                                               MaxLines="3"
-                                               TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                                <Button x:Name="ToastCloseButton"
-                                        Grid.Column="2"
-                                        Width="26" Height="26"
-                                        Padding="0"
-                                        CornerRadius="13"
-                                        Background="Transparent"
-                                        BorderThickness="0"
-                                        VerticalAlignment="Center"
-                                        Click="ToastCloseButton_Click">
-                                    <FontIcon x:Name="ToastCloseIcon" Glyph="&#xE711;" FontSize="10" Foreground="#CCFFFFFF" />
-                                </Button>
-                            </Grid>
-                        </Border>
-
                         <Grid x:Name="MainContentAnimatedHost"
                               Background="Transparent"
                               RenderTransformOrigin="0.5,0.0">
@@ -1039,6 +961,76 @@
                 </Grid>
             </Border>
         </Grid>
+
+        <!-- Keep notifications visible over the compact, mini and fullscreen players. -->
+        <Border x:Name="ToastHost"
+                Grid.Row="1" Grid.ColumnSpan="3"
+                Visibility="Collapsed"
+                Opacity="0"
+                VerticalAlignment="Bottom"
+                HorizontalAlignment="Right"
+                MaxWidth="390"
+                Margin="12,0,16,14"
+                Padding="12,10,10,10"
+                CornerRadius="12"
+                BorderThickness="1"
+                BorderBrush="#36FFFFFF"
+                Canvas.ZIndex="110"
+                RenderTransformOrigin="0.5,1.0">
+            <Border.Background>
+                <AcrylicBrush TintColor="#1C1C20"
+                              TintOpacity="0.86"
+                              TintLuminosityOpacity="0.88"
+                              FallbackColor="#EE1C1C20" />
+            </Border.Background>
+            <Border.RenderTransform>
+                <CompositeTransform x:Name="ToastTransform" />
+            </Border.RenderTransform>
+            <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="ToastIconBadge"
+                        Grid.Column="0"
+                        Width="28" Height="28"
+                        CornerRadius="14"
+                        VerticalAlignment="Center"
+                        Background="#2834D399">
+                    <FontIcon x:Name="ToastIcon"
+                              Glyph="&#xE73E;"
+                              FontSize="13"
+                              Foreground="#FF6EE7B7"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock x:Name="ToastTitleText"
+                               Visibility="Collapsed"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               FontWeight="SemiBold"
+                               Foreground="#FFE5E7EB" />
+                    <TextBlock x:Name="ToastMessageText"
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               Foreground="White"
+                               TextWrapping="Wrap"
+                               MaxLines="4"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button x:Name="ToastCloseButton"
+                        Grid.Column="2"
+                        Width="26" Height="26"
+                        Padding="0"
+                        CornerRadius="13"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        VerticalAlignment="Center"
+                        Click="ToastCloseButton_Click">
+                    <FontIcon x:Name="ToastCloseIcon" Glyph="&#xE711;" FontSize="10" Foreground="#CCFFFFFF" />
+                </Button>
+            </Grid>
+        </Border>
 
     </Grid>
 </Window>

@@ -43,7 +43,7 @@ public sealed partial class MainWindow : Window
     private bool _isDraggingSeek;
     private bool _initialized;
     private string _playbackStatus = "stopped";
-    private bool _nativePlayInFlight;
+    private PlaybackAttempt? _playbackAttempt;
     private double _durationSecs;
     private double _restoredPendingSeekSecs;
     private double _premiumResumeTargetSecs;
@@ -51,7 +51,10 @@ public sealed partial class MainWindow : Window
     private string? _premiumDesiredStatus;
     private DateTime _premiumTransportLockUntilUtc = DateTime.MinValue;
     private readonly object _sessionSaveLock = new();
-    private CancellationTokenSource? _sessionSaveCts;
+    private DispatcherTimer? _sessionSaveTimer;
+    private long _sessionSaveSequence;
+    private bool _pendingPlaybackNotification;
+    private long _playbackToastGen = -1;
     private DateTime _lastStateSaveAt = DateTime.MinValue;
     private string _currentSearchQuery = string.Empty;
     private string _currentSearchFilter = "all";
@@ -124,12 +127,10 @@ public sealed partial class MainWindow : Window
     // Dedicated off-screen Premium 256 kbps audio window (push model — zero UI-thread IPC polling!)
     private PremiumAudioWindow? _premiumWindow;
     private SignInWindow? _signInWindow;
-    private bool _usePremiumWebAudio;
-    private bool _premiumEverPlayed;
+    private bool _usePremiumWebAudio => _playbackAttempt?.UseWeb == true;
     private bool _premiumEndedHandled;
-    private string? _premiumActiveVideoId;
-    private long _webFallbackAttemptedGen = -1;
-    private string _lastLoggedAfmt = string.Empty;
+    private string _lastAudioFormat = string.Empty;
+    private int _lastAverageKbps;
     private string _currentQualityLabel = string.Empty;
     private double _premiumLastPos;
     private long _premiumLastTick;
@@ -299,7 +300,6 @@ public sealed partial class MainWindow : Window
     private bool _compactPlayerBarLoaded;
     private bool _toastHostLoaded;
     private bool _artistHeroLoaded;
-    private bool _playbackErrorBarLoaded;
     private bool _contentErrorBarLoaded;
     private bool _searchFilterBarLoaded;
     private bool _librarySubBarLoaded;
@@ -398,7 +398,7 @@ public sealed partial class MainWindow : Window
                 CompactTitleText.Text = L10n.Get("not_playing");
                 CompactArtistText.Text = L10n.Get("select_song");
             }
-            UpdateTransportUi(_playbackStatus, _currentQualityLabel, null);
+            UpdateTransportUi(_playbackStatus, _currentQualityLabel);
             _appliedBackdropKey = null;
             ApplyPersonalizationBackdrop();
             ApplyPersonalizationAccent();
@@ -417,16 +417,6 @@ public sealed partial class MainWindow : Window
         if (_artistHeroLoaded) return;
         if (ArtistHeroBackdropLayer is not null)
             _artistHeroLoaded = true;
-    }
-
-    private void EnsurePlaybackErrorBarLoaded()
-    {
-        if (_playbackErrorBarLoaded) return;
-        if (PlaybackErrorBar is not null)
-        {
-            _playbackErrorBarLoaded = true;
-            PlaybackErrorBar.Title = L10n.Get("playback_error");
-        }
     }
 
     private void EnsureContentErrorBarLoaded()
@@ -536,7 +526,7 @@ public sealed partial class MainWindow : Window
             MiniCompactArtistText.Text = L10n.Get("select_song");
         }
         UpdateLikeButtonState();
-        UpdateTransportUi(_playbackStatus, _currentQualityLabel, null);
+        UpdateTransportUi(_playbackStatus, _currentQualityLabel);
         ApplyPersonalizationAccent();
         ApplyCoverStyleVisuals();
     }
@@ -582,7 +572,7 @@ public sealed partial class MainWindow : Window
 
         UpdateLikeButtonState();
         UpdateSleepTimerUi();
-        UpdateTransportUi(_playbackStatus, _currentQualityLabel, null);
+        UpdateTransportUi(_playbackStatus, _currentQualityLabel);
         ApplyPersonalizationAccent();
         ApplyCoverStyleVisuals();
     }
@@ -665,13 +655,16 @@ public sealed partial class MainWindow : Window
         });
     }
 
+    private Task _settingsWrite = Task.CompletedTask;
+
     private void SaveSettingsBackground(AppSettingsDto next)
     {
         _settings = next;
-        _ = Task.Run(() =>
+        // Serialize writes so a slow previous save cannot restore a stale quality.
+        _settingsWrite = _settingsWrite.ContinueWith(_ =>
         {
             try { CoreBridge.SaveSettings(next); } catch { }
-        });
+        }, TaskScheduler.Default);
     }
 
     private const int SW_HIDE = 0;
@@ -1010,6 +1003,9 @@ public sealed partial class MainWindow : Window
             try { _activeSkeletonStoryboard?.Resume(); } catch { }
             UpdateRenderedTrackRowsNowPlaying();
 
+            if (_pendingPlaybackNotification)
+                NotifyPlaybackFailure();
+
             // Immediately sync visual progress/lyrics on restore
             if (_playbackStatus == "playing")
                 SyncVisiblePlaybackPositionOnce();
@@ -1018,126 +1014,37 @@ public sealed partial class MainWindow : Window
         SyncPollTimerState();
     }
 
-    /// Adaptive timer controller:
-    /// - Idle / paused / stopped with no sleep timer -> STOPPED (0.0% CPU, 0 FFI calls!)
-    /// - Hidden or minimized while playing (Premium push, no sleep timer) -> STOPPED (push ended event works with 0 timer!)
-    /// - Hidden or minimized while playing (Rust WASAPI or sleep timer) -> 1 Hz (only checks track_ended & sleep timer; 0 XAML churn!)
-    /// - Visible while playing / loading / sleep timer -> 10 Hz smooth slider & synced lyrics!
+    private bool _showingSyncedLyrics;
+    private bool HasVisibleSyncedLyrics => !_isWindowHiddenOrMinimized && _syncedLines.Count > 0 &&
+        (_isMiniPlayer ? _miniMode == "lyrics" :
+         _isFullScreen ? _fsSideMode == "lyrics" :
+         _lyricsStageLoaded && LeftSidebarGrid.Visibility == Visibility.Visible && LyricsStage.Visibility == Visibility.Visible);
+
     private void SyncPollTimerState()
     {
         if (_pollTimer is null || _isWindowClosed) return;
-
-        bool activePlayback = _playbackStatus is "playing" or "loading";
-        bool sleepActive = _sleepTimer.IsActive;
-
-        if (!activePlayback && !sleepActive)
+        if (_playbackStatus is not ("playing" or "loading") && !_sleepTimer.IsActive)
         {
-            if (_pollTimer.IsEnabled)
-                _pollTimer.Stop();
+            _pollTimer.Stop();
             return;
         }
 
-        if (_isWindowHiddenOrMinimized)
-        {
-            if (_usePremiumWebAudio && !sleepActive)
-            {
-                if (_pollTimer.IsEnabled)
-                    _pollTimer.Stop();
-                return;
-            }
-            var slowInterval = TimeSpan.FromMilliseconds(1000);
-            if (_pollTimer.Interval != slowInterval)
-                _pollTimer.Interval = slowInterval;
-            if (!_pollTimer.IsEnabled)
-                _pollTimer.Start();
-            return;
-        }
-
-        var fastInterval = TimeSpan.FromMilliseconds(100);
-        if (_pollTimer.Interval != fastInterval)
-            _pollTimer.Interval = fastInterval;
+        // Web playback sends its own timeline. Keep a slow watchdog even in the tray.
+        int intervalMs = _isWindowHiddenOrMinimized || _usePremiumWebAudio ? 1000
+            : _playbackStatus == "playing" && HasVisibleSyncedLyrics ? 100 : 250;
+        var interval = TimeSpan.FromMilliseconds(intervalMs);
+        if (_pollTimer.Interval != interval)
+            _pollTimer.Interval = interval;
         if (!_pollTimer.IsEnabled)
             _pollTimer.Start();
     }
 
     private void SyncVisiblePlaybackPositionOnce()
     {
-        try
-        {
-            double pos = GetCurrentLyricPositionSecs();
-            bool trackEnded = false;
-            if (!_usePremiumWebAudio && _currentTrack is not null)
-            {
-                var snap = CoreBridge.GetPlaybackState();
-                pos = snap.PositionSecs;
-                trackEnded = snap.TrackEnded;
-
-                if (snap.Status != _playbackStatus && !(_nativePlayInFlight && snap.Status is "stopped" or "paused"))
-                {
-                    _playbackStatus = snap.Status;
-                    var qLabel = snap.BitrateKbps > 0 ? $"AAC {snap.BitrateKbps} kbps" : "";
-                    UpdateTransportUi(_playbackStatus, qLabel, snap.Error);
-                    UpdateSmtcStatus(_playbackStatus);
-                }
-                if (snap.DurationSecs > 0.5)
-                {
-                    _durationSecs = snap.DurationSecs;
-                    _lastDisplayedDuration = _durationSecs;
-                    var durTxt = FormatTime(_durationSecs);
-                    if (!_isDraggingSeek)
-                    {
-                        SeekSlider.Maximum = _durationSecs;
-                        TotalTimeText.Text = durTxt;
-                    }
-                    if (_isFullScreen && _fullScreenLoaded && !_isDraggingFsSeek)
-                    {
-                        _syncingFsSliders = true;
-                        FsSeekSlider.Maximum = _durationSecs;
-                        FsTotalTimeText.Text = durTxt;
-                        _syncingFsSliders = false;
-                    }
-                    if (_isMiniPlayer && _miniPlayerLoaded && !_isDraggingMiniSeek)
-                    {
-                        _syncingMiniSlider = true;
-                        MiniSeekSlider.Maximum = _durationSecs;
-                        MiniTotalTimeText.Text = durTxt;
-                        _syncingMiniSlider = false;
-                    }
-                }
-            }
-
-            double clamped = Math.Clamp(pos, 0, Math.Max(1, _durationSecs));
-            var posTxt = FormatTime(clamped);
-            _lastDisplayedSecond = (int)Math.Floor(clamped);
-
-            if (!_isDraggingSeek)
-            {
-                SeekSlider.Value = clamped;
-                CurrentTimeText.Text = posTxt;
-                if (_compactPlayerBarLoaded && CompactProgressBar is not null)
-                    CompactProgressBar.Value = _durationSecs > 0 ? (clamped / _durationSecs) * 100.0 : 0;
-            }
-            if (_isFullScreen && _fullScreenLoaded && !_isDraggingFsSeek)
-            {
-                _syncingFsSliders = true;
-                FsSeekSlider.Value = clamped;
-                FsCurrentTimeText.Text = posTxt;
-                _syncingFsSliders = false;
-            }
-            if (_isMiniPlayer && _miniPlayerLoaded && !_isDraggingMiniSeek)
-            {
-                _syncingMiniSlider = true;
-                MiniSeekSlider.Value = clamped;
-                MiniCurrentTimeText.Text = posTxt;
-                _syncingMiniSlider = false;
-            }
-            if (_syncedLines.Count > 0 && !_isDraggingSeek)
-                UpdateActiveLyricLine(clamped, forceScroll: true);
-
-            if (trackEnded)
-                HandleTrackEnded();
-        }
-        catch { }
+        _lastDisplayedSecond = -1;
+        _lastDisplayedDuration = -1;
+        if (_playbackAttempt is { } active)
+            UpdatePlaybackProgress(active.Position, _durationSecs);
     }
 
     // ==================== WINDOWS 11 SYSTEM TRAY & CLOSE LIFECYCLE ====================
@@ -1195,9 +1102,8 @@ public sealed partial class MainWindow : Window
 
     private void TogglePlayPauseFromTray()
     {
-        if (_playbackStatus == "playing") PauseCurrent();
-        else if (_playbackStatus == "paused") ResumeCurrent();
-        else if (_currentTrack is not null) _ = PlayTrackAsync(_currentTrack, resetQueue: false, startSecs: _restoredPendingSeekSecs, isResume: true);
+        if (_playbackStatus is "playing" or "loading") PauseCurrent();
+        else ResumeCurrent();
     }
 
     private void ExitApplication()
@@ -1208,15 +1114,38 @@ public sealed partial class MainWindow : Window
 
     private void SavePlaybackSession(bool immediate = false)
     {
+        // Debounce before copying the queue/history, including during volume drags.
+        _sessionSaveTimer?.Stop();
+        _lastStateSaveAt = DateTime.UtcNow;
+        if (immediate)
+        {
+            WritePlaybackSession(immediate: true);
+            return;
+        }
+        if (_sessionSaveTimer is null)
+        {
+            _sessionSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            _sessionSaveTimer.Tick += (_, _) =>
+            {
+                _sessionSaveTimer.Stop();
+                WritePlaybackSession(immediate: false);
+            };
+        }
+        _sessionSaveTimer.Start();
+    }
+
+    private void WritePlaybackSession(bool immediate)
+    {
         try
         {
-            double pos = _currentTrack is not null ? Math.Max(0, SeekSlider.Value) : 0;
+            double pos = _currentTrack is not null ? Math.Max(0, _playbackAttempt?.Position ?? SeekSlider.Value) : 0;
             if (_playbackStatus == "stopped" && _restoredPendingSeekSecs > 0 && pos <= 0.1)
                 pos = _restoredPendingSeekSecs;
 
+            var (tracks, index) = PlaybackStateStore.CaptureQueue(_queue, _queueIndex, _currentTrack);
             var snapshot = new SavedPlaybackStateDto(
-                _queue.ToList(),
-                _queueIndex,
+                tracks,
+                index,
                 _currentTrack,
                 pos,
                 _durationSecs,
@@ -1227,41 +1156,18 @@ public sealed partial class MainWindow : Window
                 _recentlyPlayedMap.Count > 0 ? new Dictionary<string, long>(_recentlyPlayedMap) : null,
                 _librarySortMode,
                 _recentTracks.Count > 0 ? _recentTracks.Take(PlaybackStateStore.MaxPersistedRecentTracks).ToList() : null);
-            _lastStateSaveAt = DateTime.UtcNow;
-
-            if (immediate)
+            long sequence = System.Threading.Interlocked.Increment(ref _sessionSaveSequence);
+            void Write()
             {
-                var oldCts = _sessionSaveCts;
-                _sessionSaveCts = null;
-                try { oldCts?.Cancel(); oldCts?.Dispose(); } catch { }
                 lock (_sessionSaveLock)
                 {
-                    PlaybackStateStore.Save(snapshot);
+                    if (sequence == System.Threading.Interlocked.Read(ref _sessionSaveSequence))
+                        PlaybackStateStore.Save(snapshot);
                 }
-                return;
             }
 
-            // Debounced background write so rapid Pause/Play/Seek clicks NEVER stall the UI thread!
-            var prevCts = _sessionSaveCts;
-            try { prevCts?.Cancel(); prevCts?.Dispose(); } catch { }
-            var cts = new CancellationTokenSource();
-            _sessionSaveCts = cts;
-            var token = cts.Token;
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await Task.Delay(250, token);
-                    if (token.IsCancellationRequested) return;
-                    lock (_sessionSaveLock)
-                    {
-                        PlaybackStateStore.Save(snapshot);
-                    }
-                }
-                catch (TaskCanceledException) { }
-                catch (ObjectDisposedException) { }
-                catch { }
-            });
+            if (immediate) Write();
+            else _ = Task.Run(Write);
         }
         catch { }
     }
@@ -1843,14 +1749,18 @@ public sealed partial class MainWindow : Window
     }
 
     // ==================== PREMIUM 256 KBPS AUDIO ENGINE (Dedicated Off-Screen Window) ====================
-    private bool ShouldUsePremiumMaxAudio() =>
-        AudioQualityHelper.ShouldUsePremiumMaxAudio(_account.SignedIn, _settings.AudioQuality);
+    private bool _premiumSignInRequired;
 
-    private PremiumAudioWindow GetOrCreatePremiumWindow()
+    private bool PreferWebAudio(string videoId) =>
+        !_premiumSignInRequired && AudioQualityHelper.ShouldUsePremiumMaxAudio(_account.SignedIn, _account.IsPremium, _settings.AudioQuality, videoId);
+
+    private PremiumAudioWindow GetOrCreatePremiumWindow(bool preferMaximum)
     {
+        if (_premiumWindow is not null && _premiumWindow.PreferMaximum != preferMaximum)
+            ReleaseWebAudio();
         if (_premiumWindow is null)
         {
-            _premiumWindow = new PremiumAudioWindow();
+            _premiumWindow = new PremiumAudioWindow(preferMaximum);
             _premiumWindow.StateReceived += OnPremiumStateReceived;
         }
         return _premiumWindow;
@@ -1859,22 +1769,13 @@ public sealed partial class MainWindow : Window
     private Task SyncPremiumAudioVolumeAsync() =>
         _premiumWindow is not null ? _premiumWindow.ApplyVolumeAsync(_volume, _isMuted) : Task.CompletedTask;
 
-    private async Task StopPremiumWebAudioAsync()
+    private void ReleaseWebAudio()
     {
-        _premiumActiveVideoId = null;
-        if (_premiumWindow is not null)
-        {
-            await _premiumWindow.StopAsync();
-        }
-    }
-
-    private async Task ClearPremiumWebAudioSessionAsync()
-    {
-        _premiumActiveVideoId = null;
-        if (_premiumWindow is not null)
-        {
-            await _premiumWindow.ClearYouTubeSessionAsync();
-        }
+        var host = _premiumWindow;
+        if (host is null) return;
+        _premiumWindow = null;
+        host.StateReceived -= OnPremiumStateReceived;
+        try { host.Close(); } catch { }
     }
 
     // ==================== LOCALIZATION (ES / EN / PT) ====================
@@ -1953,8 +1854,6 @@ public sealed partial class MainWindow : Window
         UpdateRepeatTooltip();
         SyncBottomBarLocalization();
 
-        if (_playbackErrorBarLoaded && PlaybackErrorBar is not null)
-            PlaybackErrorBar.Title = L10n.Get("playback_error");
         if (_currentTrack is null)
         {
             TrackTitleText.Text = L10n.Get("not_playing");
@@ -2258,91 +2157,144 @@ public sealed partial class MainWindow : Window
                 "loading" => MediaPlaybackStatus.Changing,
                 _ => MediaPlaybackStatus.Stopped
             };
-            UpdateSmtcTimeline(SeekSlider.Value, _durationSecs, force: true);
+            UpdateSmtcTimeline(_playbackAttempt?.Position ?? SeekSlider.Value, _durationSecs, force: true);
         }
         catch { }
     }
 
-    // ==================== ZERO-FREEZE PUSH UPDATES + 10 HZ LOCAL INTERPOLATION ====================
+    // ==================== PLAYBACK AND RECOVERY ====================
+    private async Task StartEngineAsync(TrackDto track, PlaybackAttempt attempt)
+    {
+        _pendingPlaybackNotification = false;
+        if (_playbackToastGen == _toastGen)
+        {
+            _toastGen++;
+            HideToastAnimated();
+        }
+        _playbackAttempt = attempt;
+        _playbackStatus = "loading";
+        _currentQualityLabel = _lastAudioFormat = string.Empty;
+        UpdateTransportUi("loading", "");
+        UpdateSmtcStatus("loading");
+        try
+        {
+            if (!attempt.UseWeb)
+            {
+                ReleaseWebAudio();
+                if (!CoreBridge.StartPlayback(track.VideoId, track.DurationSecs, attempt.Position, _settings.AudioQuality))
+                    RecoverPlayback(attempt, "Native initialization failed");
+                return;
+            }
+
+            CoreBridge.Stop();
+            _premiumEndedHandled = false;
+            _premiumDesiredStatus = null;
+            _premiumLastPos = attempt.Position;
+            _premiumLastTick = 0;
+            _premiumResumeTargetSecs = attempt.Position;
+            _premiumResumeStartedAtUtc = DateTime.UtcNow;
+
+            var host = GetOrCreatePremiumWindow(preferMaximum: !attempt.IsFallback);
+            bool ready = await host.EnsureReadyAsync();
+            if (_playbackAttempt != attempt || _isWindowClosed) return;
+            if (!ready)
+            {
+                RecoverPlayback(attempt, "Web player unavailable");
+                return;
+            }
+            await host.PlayVideoAsync(track.VideoId, _volume, _isMuted, attempt.Position);
+        }
+        catch (Exception ex)
+        {
+            RecoverPlayback(attempt, ex.GetType().Name);
+        }
+    }
+
+    private void RecoverPlayback(PlaybackAttempt attempt, string reason)
+    {
+        if (_isWindowClosed || _playbackAttempt != attempt || _currentTrack is null) return;
+        AudioQualityHelper.LogDiagnostic($"Playback failed (web={attempt.UseWeb}, fallback={attempt.IsFallback}): {reason}");
+        if (attempt.Fallback(Environment.TickCount64) is { } next)
+            _ = StartEngineAsync(_currentTrack, next);
+        else
+            ShowPlaybackFailure(attempt.Position);
+    }
+
+    private void StopForRetry(double position)
+    {
+        _playbackAttempt = null;
+        _restoredPendingSeekSecs = position;
+        _playbackStatus = "stopped";
+        _currentQualityLabel = "";
+        ClearVolatilePreload();
+        CoreBridge.Stop();
+        ApplySeekPositionToUi(position);
+        UpdateTransportUi("stopped", "");
+        UpdateSmtcStatus("stopped");
+    }
+
+    private void ShowPlaybackFailure(double position)
+    {
+        StopForRetry(position);
+        ReleaseWebAudio();
+        NotifyPlaybackFailure();
+    }
+
+    private void NotifyPlaybackFailure()
+    {
+        _pendingPlaybackNotification = _isWindowHiddenOrMinimized;
+        if (_pendingPlaybackNotification) return;
+        _ = ShowAnimatedToastAsync(L10n.Get("playback_error"), L10n.Get("playback_retry"), isError: true);
+        _playbackToastGen = _toastGen;
+    }
+
     private void OnPremiumStateReceived(PremiumAudioStateDto st)
     {
-        if (st.Status == "__diag__")
+        if (_playbackAttempt is not { UseWeb: true } attempt || _isWindowClosed
+            || string.IsNullOrEmpty(st.VideoId) || st.VideoId != _currentTrack?.VideoId) return;
+        if (st.Status == "signed_out" && !attempt.IsFallback)
         {
-            AudioQualityHelper.LogDiagnostic($"PremiumAudioFormats [{st.VideoId}] {st.Afmt}");
+            // A saved Premium flag can outlive the web session. Switch before
+            // unmuting, and avoid starting a new browser for every queued song.
+            _premiumSignInRequired = true;
+            UpdateAccountUi();
+            _ = StartEngineAsync(_currentTrack!, new PlaybackAttempt(false, attempt.Position, Environment.TickCount64));
+            _ = ShowAnimatedToastAsync("YouTube Music Premium", L10n.Get("premium_sign_in"), isError: true);
+            return;
+        }
+        if (st.Status == "error")
+        {
+            if (_playbackStatus != "paused") RecoverPlayback(attempt, "Web player error");
             return;
         }
 
-        if (!_usePremiumWebAudio || _currentTrack is null) return;
-        // STRICT TRACK SYNC: Ignore any event that doesn't match the exact song currently on screen!
-        if (string.IsNullOrEmpty(st.VideoId) || st.VideoId != _currentTrack.VideoId) return;
-
-        var qualityLabel = AudioQualityHelper.ParseAudioFormatLabel(st.Afmt);
-        if (!string.IsNullOrEmpty(st.Afmt) && st.Afmt != _lastLoggedAfmt)
-        {
-            _lastLoggedAfmt = st.Afmt;
-            AudioQualityHelper.LogDiagnostic($"Active Premium stream [{st.VideoId}] afmt='{st.Afmt}' => '{qualityLabel}'");
-        }
-
+        // The web player can report paused/cued during initialization. An explicit
+        // pause during loading cancels the attempt, so it cannot trigger recovery.
+        if (!attempt.Started && (st.Ended || st.Status == "paused")) return;
         var mappedStatus = st.Ended ? "paused" : st.Status;
-        if (mappedStatus == "playing") _premiumEverPlayed = true;
-
-        // Ignore stale in-flight WebView2 status pushes briefly after an explicit user Play/Pause click
-        // so rapid Pause/Play toggles stay 100% silky smooth with zero icon/state ping-pong!
-        bool inTransportGrace = _premiumDesiredStatus is not null && DateTime.UtcNow < _premiumTransportLockUntilUtc;
-        if (inTransportGrace)
+        if (_premiumDesiredStatus is not null && !st.Ended)
         {
-            if (mappedStatus == _premiumDesiredStatus)
-            {
-                _premiumDesiredStatus = null;
-                inTransportGrace = false;
-            }
-            else if (!st.Ended)
-            {
-                mappedStatus = _playbackStatus;
-            }
+            if (mappedStatus != _premiumDesiredStatus && DateTime.UtcNow < _premiumTransportLockUntilUtc)
+                return;
+            _premiumDesiredStatus = null;
         }
 
+        if (st.Afmt != _lastAudioFormat || st.AverageKbps != _lastAverageKbps)
+        {
+            _lastAudioFormat = st.Afmt;
+            _lastAverageKbps = st.AverageKbps;
+            _currentQualityLabel = AudioQualityHelper.ParseAudioFormatLabel(st.Afmt, st.AverageKbps);
+        }
+        // A pause reported by the hidden player without a user command can
+        // mean buffering. Keep the watchdog running until playback resumes.
+        if (!st.Ended && mappedStatus == "paused" && _playbackStatus != "paused")
+            mappedStatus = "loading";
         if (mappedStatus != _playbackStatus)
         {
             _playbackStatus = mappedStatus;
-            AudioQualityHelper.LogDiagnostic($"Premium status [{st.VideoId}] => {mappedStatus} (pos={st.Pos:0.0}/{st.Dur:0.0}s, afmt='{st.Afmt}')");
-            UpdateTransportUi(mappedStatus, qualityLabel, null);
-            UpdateSmtcStatus(_playbackStatus);
-        }
-        else if (!string.IsNullOrEmpty(qualityLabel))
-        {
-            _currentQualityLabel = qualityLabel;
-        }
-
-        if (st.Dur > 0.5)
-        {
-            // Reject sudden gapless MediaSource inflation jumps (> +15s once a real duration is known)
-            bool acceptDur = _durationSecs <= 1.5
-                || st.Dur < _durationSecs
-                || (st.Dur - _durationSecs) <= 15.0;
-            if (acceptDur)
-            {
-                _durationSecs = st.Dur;
-                if (!_isDraggingSeek)
-                {
-                    SeekSlider.Maximum = _durationSecs;
-                    TotalTimeText.Text = FormatTime(_durationSecs);
-                }
-                if (_isFullScreen && !_isDraggingFsSeek)
-                {
-                    _syncingFsSliders = true;
-                    FsSeekSlider.Maximum = _durationSecs;
-                    FsTotalTimeText.Text = FormatTime(_durationSecs);
-                    _syncingFsSliders = false;
-                }
-                if (_isMiniPlayer && !_isDraggingMiniSeek)
-                {
-                    _syncingMiniSlider = true;
-                    MiniSeekSlider.Maximum = _durationSecs;
-                    MiniTotalTimeText.Text = FormatTime(_durationSecs);
-                    _syncingMiniSlider = false;
-                }
-            }
+            UpdateTransportUi(mappedStatus, _currentQualityLabel);
+            UpdateSmtcStatus(mappedStatus);
+            if (mappedStatus == "playing") ScheduleNextTrackPreload();
         }
 
         double effectivePos = st.Pos;
@@ -2361,41 +2313,16 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        _premiumLastPos = effectivePos;
-        _premiumLastTick = Stopwatch.GetTimestamp();
-
-        if (!_isDraggingSeek && (mappedStatus == "playing" || mappedStatus == "paused"))
+        if (mappedStatus == "playing")
+            attempt.ObservePlaying(effectivePos, Environment.TickCount64);
+        if (mappedStatus is "playing" or "paused")
         {
-            var clamped = Math.Clamp(effectivePos, 0, Math.Max(1, _durationSecs));
-            SeekSlider.Value = clamped;
-            CurrentTimeText.Text = FormatTime(effectivePos);
-            if (_compactPlayerBarLoaded && CompactProgressBar is not null)
-                CompactProgressBar.Value = _durationSecs > 0 ? (clamped / _durationSecs) * 100.0 : 0;
-            UpdateSmtcTimeline(clamped, _durationSecs);
-            if (_isFullScreen && !_isDraggingFsSeek)
-            {
-                _syncingFsSliders = true;
-                FsSeekSlider.Value = clamped;
-                FsCurrentTimeText.Text = FormatTime(effectivePos);
-                _syncingFsSliders = false;
-            }
-            if (_isMiniPlayer && !_isDraggingMiniSeek)
-            {
-                _syncingMiniSlider = true;
-                double targetMax = Math.Max(1, _durationSecs);
-                if (Math.Abs(MiniSeekSlider.Maximum - targetMax) > 0.25)
-                {
-                    MiniSeekSlider.Maximum = targetMax;
-                    MiniTotalTimeText.Text = FormatTime(_durationSecs);
-                }
-                MiniSeekSlider.Value = clamped;
-                MiniCurrentTimeText.Text = FormatTime(effectivePos);
-                _syncingMiniSlider = false;
-            }
+            _premiumLastPos = effectivePos;
+            _premiumLastTick = Stopwatch.GetTimestamp();
+            // Gapless web playback sometimes reports the next track's duration as well.
+            var duration = _durationSecs > 1.5 && st.Dur > _durationSecs + 15 ? _durationSecs : st.Dur;
+            UpdatePlaybackProgress(effectivePos, duration);
         }
-
-        if (_syncedLines.Count > 0 && !_isDraggingSeek)
-            UpdateActiveLyricLine(effectivePos);
 
         if (st.Ended && !_premiumEndedHandled)
         {
@@ -2414,82 +2341,45 @@ public sealed partial class MainWindow : Window
             SavePlaybackSession();
         }
 
-        // 1. Premium push mode: ZERO WebView2 IPC calls! Just interpolate smoothly between 4 Hz push updates.
-        if (_usePremiumWebAudio)
+        if (_playbackAttempt is not { } attempt || _playbackStatus is not ("playing" or "loading")) return;
+        if (!attempt.UseWeb)
         {
-            if (_isWindowHiddenOrMinimized) return;
-            if (_playbackStatus == "playing" && !_isDraggingSeek && _premiumLastTick > 0)
+            var snap = CoreBridge.GetPlaybackState();
+            if (snap.Status is "error" or "stopped")
             {
-                double elapsed = (Stopwatch.GetTimestamp() - _premiumLastTick) / (double)Stopwatch.Frequency;
-                double interpPos = Math.Clamp(_premiumLastPos + Math.Clamp(elapsed, 0, 1.0), 0, Math.Max(1, _durationSecs));
-                SeekSlider.Value = interpPos;
-                CurrentTimeText.Text = FormatTime(interpPos);
-                if (_compactPlayerBarLoaded && CompactProgressBar is not null)
-                    CompactProgressBar.Value = _durationSecs > 0 ? (interpPos / _durationSecs) * 100.0 : 0;
-                if (_isFullScreen && !_isDraggingFsSeek)
-                {
-                    _syncingFsSliders = true;
-                    FsSeekSlider.Value = interpPos;
-                    FsCurrentTimeText.Text = FormatTime(interpPos);
-                    _syncingFsSliders = false;
-                }
-                if (_isMiniPlayer && !_isDraggingMiniSeek)
-                {
-                    _syncingMiniSlider = true;
-                    double targetMax = Math.Max(1, _durationSecs);
-                    if (Math.Abs(MiniSeekSlider.Maximum - targetMax) > 0.25)
-                    {
-                        MiniSeekSlider.Maximum = targetMax;
-                        MiniTotalTimeText.Text = FormatTime(_durationSecs);
-                    }
-                    MiniSeekSlider.Value = interpPos;
-                    MiniCurrentTimeText.Text = FormatTime(interpPos);
-                    _syncingMiniSlider = false;
-                }
-                if (_syncedLines.Count > 0)
-                    UpdateActiveLyricLine(interpPos);
-            }
-            return;
-        }
-
-        // 2. Native Rust WASAPI mode: do NOTHING when stopped/paused/idle (0 FFI overhead!)
-        if (_playbackStatus is not ("playing" or "loading"))
-        {
-            SyncPollTimerState();
-            return;
-        }
-
-        var snap = CoreBridge.GetPlaybackState();
-
-        // While CoreBridge.PlayAsync is starting on the thread pool (before Rust begin_loading runs),
-        // ignore stale "stopped"/"paused" snapshots so we never prematurely stop _pollTimer!
-        if (_nativePlayInFlight && snap.Status is "stopped" or "paused")
-            return;
-
-        if (snap.Status != _playbackStatus)
-        {
-            AudioQualityHelper.LogDiagnostic($"Native status [{_currentTrack?.VideoId}] {_playbackStatus} => {snap.Status} (pos={snap.PositionSecs:0.0}/{snap.DurationSecs:0.0}s, kbps={snap.BitrateKbps}, err='{snap.Error}')");
-            if (snap.Status == "error"
-                && !_usePremiumWebAudio
-                && _currentTrack is not null
-                && _webFallbackAttemptedGen != _playGeneration)
-            {
-                _webFallbackAttemptedGen = _playGeneration;
-                _ = TrySeamlessWebAudioFallbackAsync(_currentTrack.VideoId, snap.PositionSecs, _playGeneration, snap.Error);
+                RecoverPlayback(attempt, snap.Error ?? "Native player stopped");
                 return;
             }
-            _playbackStatus = snap.Status;
-            var qLabel = snap.BitrateKbps > 0 ? $"AAC {snap.BitrateKbps} kbps" : "";
-            UpdateTransportUi(_playbackStatus, qLabel, snap.Error);
-            UpdateSmtcStatus(_playbackStatus);
+            if (snap.Status == "playing")
+                attempt.ObservePlaying(snap.PositionSecs, Environment.TickCount64);
+            if (snap.Status != _playbackStatus)
+            {
+                _playbackStatus = snap.Status;
+                var label = snap.BitrateKbps > 0 && snap.Status != "loading" ? $"AAC {snap.BitrateKbps} kbps" : "";
+                UpdateTransportUi(_playbackStatus, label);
+                if (_playbackStatus == "playing") ScheduleNextTrackPreload();
+                UpdateSmtcStatus(_playbackStatus);
+            }
+            UpdatePlaybackProgress(snap.PositionSecs, snap.DurationSecs);
+            if (snap.TrackEnded)
+            {
+                HandleTrackEnded();
+                return;
+            }
         }
 
+        if (attempt.TimedOut(_playbackStatus, Environment.TickCount64))
+            RecoverPlayback(attempt, "No playback progress");
+    }
+
+    private void UpdatePlaybackProgress(double position, double duration)
+    {
         bool durationChanged = false;
-        if (snap.DurationSecs > 0.5)
+        if (duration > 0.5)
         {
-            if (Math.Abs(snap.DurationSecs - _durationSecs) > 0.25)
+            if (Math.Abs(duration - _durationSecs) > 0.25)
                 durationChanged = true;
-            _durationSecs = snap.DurationSecs;
+            _durationSecs = duration;
             if (!_isWindowHiddenOrMinimized && Math.Abs(_durationSecs - _lastDisplayedDuration) > 0.25)
             {
                 _lastDisplayedDuration = _durationSecs;
@@ -2518,8 +2408,7 @@ public sealed partial class MainWindow : Window
 
         if (_playbackStatus == "playing" || _playbackStatus == "paused")
         {
-            var clamped = Math.Clamp(snap.PositionSecs, 0, Math.Max(1, _durationSecs));
-            // Keep Windows 11 SMTC media flyout / lock screen timeline synced during native Rust playback!
+            var clamped = Math.Clamp(position, 0, Math.Max(1, _durationSecs));
             UpdateSmtcTimeline(clamped, _durationSecs, force: durationChanged);
 
             if (!_isWindowHiddenOrMinimized && !_isDraggingSeek)
@@ -2556,15 +2445,15 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        if (!_isWindowHiddenOrMinimized && _syncedLines.Count > 0 && !_isDraggingSeek && (_playbackStatus == "playing" || _playbackStatus == "paused"))
+        bool visible = HasVisibleSyncedLyrics;
+        bool changed = visible != _showingSyncedLyrics;
+        if (changed)
         {
-            UpdateActiveLyricLine(snap.PositionSecs);
+            _showingSyncedLyrics = visible;
+            SyncPollTimerState();
         }
-
-        if (snap.TrackEnded)
-        {
-            HandleTrackEnded();
-        }
+        if (visible && !_isDraggingSeek && _playbackStatus is "playing" or "paused")
+            UpdateActiveLyricLine(position, forceScroll: changed);
     }
 
     private void HandleTrackEnded()
@@ -2590,7 +2479,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void UpdateTransportUi(string status, string qualityLabel, string? error)
+    private void UpdateTransportUi(string status, string qualityLabel)
     {
         bool loading = status == "loading";
         bool playing = status == "playing";
@@ -2630,21 +2519,6 @@ public sealed partial class MainWindow : Window
             _currentQualityLabel = qualityLabel;
         }
         SyncPollTimerState();
-
-        if (status == "error" && !string.IsNullOrEmpty(error))
-        {
-            EnsurePlaybackErrorBarLoaded();
-            if (_playbackErrorBarLoaded)
-            {
-                PlaybackErrorBar.Message = error;
-                PlaybackErrorBar.IsOpen = true;
-            }
-        }
-        else if (playing || loading)
-        {
-            if (_playbackErrorBarLoaded)
-                PlaybackErrorBar.IsOpen = false;
-        }
 
         UpdateRenderedTrackRowsNowPlaying();
         SyncDiscordPresence();
@@ -2693,6 +2567,12 @@ public sealed partial class MainWindow : Window
             flyout.Items.Add(infoItem);
             flyout.Items.Add(new MenuFlyoutSeparator());
             flyout.Items.Add(refreshItem);
+            if (_premiumSignInRequired)
+            {
+                var reconnect = new MenuFlyoutItem { Text = L10n.Get("sign_in_google") };
+                reconnect.Click += (_, _) => OpenAutomaticSignIn();
+                flyout.Items.Add(reconnect);
+            }
             flyout.Items.Add(signOutItem);
             AccountButton.Flyout = flyout;
         }
@@ -2710,9 +2590,16 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            await ClearPremiumWebAudioSessionAsync();
+            if (_usePremiumWebAudio)
+                StopForRetry(_playbackAttempt?.Position ?? 0);
+            if (_premiumWindow is { } host)
+            {
+                await host.ClearYouTubeSessionAsync();
+                if (host == _premiumWindow) ReleaseWebAudio();
+            }
             ClearVolatilePreload();
             CoreBridge.SignOut();
+            _premiumSignInRequired = false;
             _account = new AccountInfoDto(false, "", "", null, false);
             _homeCache = null;
             _exploreCache = null;
@@ -2767,6 +2654,7 @@ public sealed partial class MainWindow : Window
                 {
                     if (acct is not null && acct.SignedIn)
                     {
+                        _premiumSignInRequired = false;
                         _account = acct;
                         _homeCache = null;
                         _exploreCache = null;
@@ -6998,6 +6886,20 @@ public sealed partial class MainWindow : Window
             if (qualityCombo.SelectedItem is ComboBoxItem item && item.Tag is string q && q != _settings.AudioQuality)
             {
                 SaveSettingsBackground(_settings with { AudioQuality = q });
+                ClearVolatilePreload();
+                if (_currentTrack is { } track && _playbackAttempt is { } active)
+                {
+                    if (_playbackStatus == "paused")
+                    {
+                        StopForRetry(active.Position);
+                        ReleaseWebAudio();
+                    }
+                    else
+                    {
+                        _ = StartEngineAsync(track, new PlaybackAttempt(PreferWebAudio(track.VideoId),
+                            active.Position, Environment.TickCount64));
+                    }
+                }
             }
         };
         MainContentStack.Children.Add(BuildSettingsCard(
@@ -9446,6 +9348,7 @@ public sealed partial class MainWindow : Window
         }
         catch { }
         _isMiniPlayer = false;
+        _showingSyncedLyrics = false;
         _isDraggingMiniSeek = false;
         _isDraggingMiniWindow = false;
 
@@ -9577,7 +9480,7 @@ public sealed partial class MainWindow : Window
         _syncingMiniSlider = false;
 
         UpdateLikeButtonState();
-        UpdateTransportUi(_playbackStatus, _currentQualityLabel, null);
+        UpdateTransportUi(_playbackStatus, _currentQualityLabel);
 
         if (_isMiniPlayer && _miniMode == "lyrics")
             RenderMiniLyrics();
@@ -10395,6 +10298,7 @@ public sealed partial class MainWindow : Window
     {
         if (!_isFullScreen) return;
         _isFullScreen = false;
+        _showingSyncedLyrics = false;
         try
         {
             AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
@@ -10582,7 +10486,7 @@ public sealed partial class MainWindow : Window
         _syncingFsSliders = false;
 
         UpdateLikeButtonState();
-        UpdateTransportUi(_playbackStatus, _currentQualityLabel, null);
+        UpdateTransportUi(_playbackStatus, _currentQualityLabel);
 
         if (_isFullScreen && _fsSideMode == "lyrics")
             RenderFullScreenLyrics();
@@ -12786,38 +12690,32 @@ public sealed partial class MainWindow : Window
 
     private async Task PlayTrackAsync(TrackDto track, bool resetQueue, double startSecs = 0, bool isResume = false)
     {
-        try
-        {
-            await PlayTrackCoreAsync(track, resetQueue, startSecs, isResume);
-        }
-        catch (Exception ex)
-        {
-            AudioQualityHelper.LogDiagnostic($"PlayTrackAsync EXCEPTION for {track?.VideoId}: {ex}");
-            EnsurePlaybackErrorBarLoaded();
-            if (_playbackErrorBarLoaded)
-            {
-                PlaybackErrorBar.Message = ex.Message;
-                PlaybackErrorBar.IsOpen = true;
-            }
-        }
-    }
-
-    private async Task PlayTrackCoreAsync(TrackDto track, bool resetQueue, double startSecs = 0, bool isResume = false)
-    {
         if (track is null || string.IsNullOrWhiteSpace(track.VideoId)) return;
-
-        // Guard against rapid duplicate triggers (e.g. double-click or suggestion events)
         var now = DateTime.UtcNow;
-        if (_lastPlayedVideoId == track.VideoId && (now - _lastPlayedAt).TotalMilliseconds < 300)
-            return;
+        if (!isResume && _lastPlayedVideoId == track.VideoId && _playbackStatus == "loading"
+            && (now - _lastPlayedAt).TotalMilliseconds < 300) return;
         _lastPlayedVideoId = track.VideoId;
         _lastPlayedAt = now;
         long playGen = ++_playGeneration;
+        _preloadGeneration++;
+        try
+        {
+            await PlayTrackCoreAsync(track, resetQueue, startSecs, isResume, playGen);
+        }
+        catch (Exception ex)
+        {
+            AudioQualityHelper.LogDiagnostic($"Track setup failed: {ex.GetType().Name}");
+            if (playGen == _playGeneration && !_isWindowClosed)
+                ShowPlaybackFailure(startSecs);
+        }
+    }
+
+    private async Task PlayTrackCoreAsync(TrackDto track, bool resetQueue, double startSecs, bool isResume, long playGen)
+    {
         var title = track.Title ?? "";
         var artist = track.Artist ?? "";
         double clampedStart = Math.Max(0, startSecs);
         _restoredPendingSeekSecs = 0;
-        AudioQualityHelper.LogDiagnostic($"PlayTrack [{track.VideoId}] '{title}' (signedIn={_account.SignedIn}, quality={_settings.AudioQuality}, premium={ShouldUsePremiumMaxAudio()}, start={clampedStart:0.0}s, resume={isResume})");
 
         bool sameTrack = _currentTrack?.VideoId == track.VideoId;
         _currentTrack = track;
@@ -12986,8 +12884,6 @@ public sealed partial class MainWindow : Window
             lyricsTask = LoadLyricsForTrackAsync(track, playGen);
         }
 
-        if (_playbackErrorBarLoaded && PlaybackErrorBar is not null)
-            PlaybackErrorBar.IsOpen = false;
         UpdateSmtcMetadata(track);
         UpdateLikeButtonState();
         SyncBottomBarTrackMeta(title, artist, CoverImage.Source);
@@ -12999,85 +12895,25 @@ public sealed partial class MainWindow : Window
 
         Task<List<TrackDto>>? upNextTask = resetQueue ? CoreBridge.GetUpNextAsync(track.VideoId) : null;
 
-        // Route playback: Signed-in + Maximum quality -> Dedicated off-screen 480x360 PremiumAudioWindow (movie_player 256 kbps)!
-        // Otherwise -> 100% Native Pure Rust WASAPI engine!
-        if (ShouldUsePremiumMaxAudio())
-        {
-            CoreBridge.Stop();
-            _usePremiumWebAudio = true;
-            _premiumEverPlayed = false;
-            _premiumEndedHandled = false;
-            _premiumActiveVideoId = track.VideoId;
-            _premiumDesiredStatus = null;
-            _premiumLastPos = clampedPos;
-            _premiumLastTick = 0;
-            _premiumResumeTargetSecs = clampedPos > 0.5 ? clampedPos : 0;
-            _premiumResumeStartedAtUtc = DateTime.UtcNow;
-            _lastLoggedAfmt = string.Empty;
-            _playbackStatus = "loading";
-            UpdateTransportUi("loading", "256 kbps", null);
-
-            var host = GetOrCreatePremiumWindow();
-            bool ready = await host.EnsureReadyAsync();
-            if (playGen != _playGeneration) return;
-
-            if (ready)
-            {
-                await host.PlayVideoAsync(track.VideoId, _volume, _isMuted, clampedStart);
-                if (playGen != _playGeneration) return;
-
-                // Watchdog ONLY triggers if track NEVER started playing (status still "loading") — NEVER interrupts user pause!
-                var watchVid = track.VideoId;
-                var watchDur = track.DurationSecs;
-                _ = Task.Run(async () =>
-                {
-                    await Task.Delay(10000);
-                    DispatcherQueue.TryEnqueue(async () =>
-                    {
-                        try
-                        {
-                            if (playGen == _playGeneration
-                                && _usePremiumWebAudio
-                                && !_premiumEverPlayed
-                                && _playbackStatus == "loading"
-                                && _currentTrack?.VideoId == watchVid)
-                            {
-                                AudioQualityHelper.LogDiagnostic($"Watchdog triggered after 10s for {watchVid} (stuck loading) -> falling back to Rust WASAPI");
-                                _usePremiumWebAudio = false;
-                                await StopPremiumWebAudioAsync();
-                                if (playGen != _playGeneration) return;
-                                await StartNativeRustPlaybackAsync(watchVid, watchDur, 0, playGen, allowWebFallback: false);
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            AudioQualityHelper.LogDiagnostic($"Watchdog fallback error: {ex.Message}");
-                        }
-                    });
-                });
-            }
-            else
-            {
-                AudioQualityHelper.LogDiagnostic($"PremiumAudioWindow not ready for {track.VideoId} -> Rust WASAPI");
-                _usePremiumWebAudio = false;
-                await StartNativeRustPlaybackAsync(track.VideoId, track.DurationSecs, clampedStart, playGen, allowWebFallback: false);
-            }
-        }
-        else
-        {
-            _usePremiumWebAudio = false;
-            await StopPremiumWebAudioAsync();
-            if (playGen != _playGeneration) return;
-            await StartNativeRustPlaybackAsync(track.VideoId, track.DurationSecs, clampedStart, playGen);
-        }
-
+        await StartEngineAsync(track, new PlaybackAttempt(PreferWebAudio(track.VideoId), clampedStart, Environment.TickCount64));
+        if (_isWindowClosed || playGen != _playGeneration) return;
         SavePlaybackSession();
 
-        await lyricsTask;
+        // A failed lyrics or queue refresh must not interrupt working audio.
+        try { await lyricsTask; }
+        catch (Exception ex) { AudioQualityHelper.LogDiagnostic($"Lyrics failed: {ex.GetType().Name}"); }
+        if (playGen != _playGeneration || _isWindowClosed) return;
+        SyncPollTimerState();
 
         if (upNextTask is not null)
         {
-            var upNext = await upNextTask;
+            List<TrackDto> upNext;
+            try { upNext = await upNextTask; }
+            catch (Exception ex)
+            {
+                AudioQualityHelper.LogDiagnostic($"Queue refresh failed: {ex.GetType().Name}");
+                upNext = new();
+            }
             if (playGen == _playGeneration && _currentTrack?.VideoId == track.VideoId && upNext.Count > 0)
             {
                 _suppressQueueSync = true;
@@ -13105,103 +12941,6 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task StartNativeRustPlaybackAsync(
-        string videoId,
-        double durationSecs,
-        double clampedStart,
-        long playGen,
-        bool allowWebFallback = true)
-    {
-        _playbackStatus = "loading";
-        _nativePlayInFlight = true;
-        UpdateTransportUi("loading", "", null);
-        UpdateSmtcStatus("loading");
-        try
-        {
-            var (streamInfo, playErr) = await CoreBridge.PlayAsync(videoId, durationSecs);
-            if (playGen != _playGeneration) return;
-
-            if (!string.IsNullOrEmpty(playErr))
-            {
-                AudioQualityHelper.LogDiagnostic($"Native PlayAsync ERROR [{videoId}]: {playErr}");
-
-                // Automatic seamless WebView2 audio fallback when YouTube flags an IP/account with
-                // "Sign in to confirm you're not a bot" (LOGIN_REQUIRED) or blocks direct native streams (403/Unplayable).
-                // Shares the exact signed-in Chromium session + real BotGuard PO-Token so playback ALWAYS succeeds!
-                if (allowWebFallback && _webFallbackAttemptedGen != playGen)
-                {
-                    _webFallbackAttemptedGen = playGen;
-                    if (await TrySeamlessWebAudioFallbackAsync(videoId, clampedStart, playGen, playErr))
-                        return;
-                }
-
-                _playbackStatus = "error";
-                UpdateTransportUi("error", "", playErr);
-                UpdateSmtcStatus("stopped");
-                return;
-            }
-            AudioQualityHelper.LogDiagnostic($"Native PlayAsync OK [{videoId}]: itag={streamInfo?.Itag}, kbps={streamInfo?.BitrateKbps}, dur={streamInfo?.DurationSecs:0.0}s");
-
-            if (streamInfo is not null && streamInfo.DurationSecs > 0.5)
-                _durationSecs = streamInfo.DurationSecs;
-
-            if (clampedStart > 1.0)
-                CoreBridge.Seek(clampedStart);
-
-            if (_playbackStatus is not ("playing" or "loading"))
-                _playbackStatus = "loading";
-            SyncPollTimerState();
-        }
-        finally
-        {
-            if (playGen == _playGeneration)
-                _nativePlayInFlight = false;
-        }
-    }
-
-    private async Task<bool> TrySeamlessWebAudioFallbackAsync(
-        string videoId,
-        double startSecs,
-        long playGen,
-        string? originalErr)
-    {
-        try
-        {
-            AudioQualityHelper.LogDiagnostic($"Native playback failed for {videoId} ({originalErr}) -> seamless signed-in Web Audio fallback");
-            _playbackStatus = "loading";
-            UpdateTransportUi("loading", "", null);
-            UpdateSmtcStatus("loading");
-
-            var pw = GetOrCreatePremiumWindow();
-            if (await pw.EnsureReadyAsync() && playGen == _playGeneration)
-            {
-                _usePremiumWebAudio = true;
-                _premiumActiveVideoId = videoId;
-                _premiumEverPlayed = false;
-                _premiumEndedHandled = false;
-                _premiumDesiredStatus = "playing";
-                _premiumLastPos = Math.Max(0, startSecs);
-                _premiumLastTick = Stopwatch.GetTimestamp();
-                _premiumTransportLockUntilUtc = DateTime.UtcNow.AddMilliseconds(900);
-                await pw.PlayVideoAsync(videoId, _volume, _isMuted, Math.Max(0, startSecs));
-                SyncPollTimerState();
-                return true;
-            }
-        }
-        catch (Exception ex)
-        {
-            AudioQualityHelper.LogDiagnostic($"Seamless Web Audio fallback failed [{videoId}]: {ex.Message}");
-        }
-
-        if (playGen == _playGeneration && !_usePremiumWebAudio)
-        {
-            _playbackStatus = "error";
-            UpdateTransportUi("error", "", originalErr ?? L10n.Get("playback_error"));
-            UpdateSmtcStatus("stopped");
-        }
-        return false;
-    }
-
     private void ClearVolatilePreload()
     {
         _preloadGeneration++;
@@ -13209,16 +12948,12 @@ public sealed partial class MainWindow : Window
         _preloadedLyrics = null;
         _preloadedCover = null;
         _preloadedCoverUrl = null;
-        if (_premiumWindow is not null)
-            _ = _premiumWindow.ClearPreloadAsync();
     }
 
-    /// Automatically preloads ONLY the single next queued track into volatile RAM:
-    /// - Premium mode: preloads /youtubei/v1/player 256kbps metadata + warms first 256KB stream chunk in WebView2 RAM!
-    /// - Rust mode: preloads decoded audio bytes in Rust volatile RAM!
-    /// - Both modes: preloads lyrics + high-res cover art in RAM. Zero disk writes!
+    // Preload at most one queued track. The official web player manages its own buffering.
     private void ScheduleNextTrackPreload(int delayMs = 1200)
     {
+        if (_playbackAttempt is null || _playbackStatus != "playing") return;
         int nextIdx = QueueHelper.PeekNextTrackIndex(_queue.Count, _queueIndex, _shuffle, _repeatMode);
         if (nextIdx < 0 || nextIdx >= _queue.Count) return;
 
@@ -13234,7 +12969,7 @@ public sealed partial class MainWindow : Window
         var nextCoverUrl = !string.IsNullOrEmpty(nextTrack.HighResThumbnailUrl)
             ? nextTrack.HighResThumbnailUrl
             : nextTrack.ThumbnailUrl;
-        bool usePremiumPreload = ShouldUsePremiumMaxAudio();
+        bool preloadNative = !PreferWebAudio(nextVid) && !_usePremiumWebAudio;
 
         _ = Task.Run(async () =>
         {
@@ -13243,19 +12978,8 @@ public sealed partial class MainWindow : Window
                 if (delayMs > 0) await Task.Delay(delayMs);
                 if (preloadGen != _preloadGeneration) return;
 
-                // 1. Preload next audio stream into volatile RAM (Premium WebView2 OR Rust WASAPI!)
-                if (usePremiumPreload)
-                {
-                    DispatcherQueue.TryEnqueue(() =>
-                    {
-                        if (preloadGen == _preloadGeneration && _premiumWindow is not null)
-                            _ = _premiumWindow.PreloadVideoAsync(nextVid);
-                    });
-                }
-                else
-                {
+                if (preloadNative)
                     CoreBridge.PreloadAudio(nextVid);
-                }
 
                 // 2. Preload synced/plain lyrics into RAM
                 var lyrics = await CoreBridge.GetLyricsAsync(nextVid, nextTitle, nextArtist, nextDur);
@@ -13391,7 +13115,7 @@ public sealed partial class MainWindow : Window
             try { lines = elem.Deserialize<List<LyricLineDto>>(CoreBridge.JsonOptions); } catch { }
             if (lines is not null && lines.Count > 0)
             {
-                _syncedLines = lines;
+                _syncedLines = lines.OrderBy(line => line.TimeSecs).ToList();
                 if (_lyricsStageLoaded)
                     SyncLoadedLyricsStageUi();
                 SetLyricsAvailability(hasLyrics: true);
@@ -13596,12 +13320,14 @@ public sealed partial class MainWindow : Window
     private void UpdateActiveLyricLine(double positionSecs, bool forceScroll = false)
     {
         double pos = positionSecs + 0.18;
-        int active = -1;
-        for (int i = 0; i < _syncedLines.Count; i++)
+        int low = 0, high = _syncedLines.Count;
+        while (low < high)
         {
-            if (_syncedLines[i].TimeSecs <= pos) active = i;
-            else break;
+            int middle = low + (high - low) / 2;
+            if (_syncedLines[middle].TimeSecs <= pos) low = middle + 1;
+            else high = middle;
         }
+        int active = low - 1;
 
         if (active == _activeLyricIndex && !forceScroll) return;
         _activeLyricIndex = active;
@@ -13656,10 +13382,15 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        ApplyListVisuals(
-            _lyricControls,
-            GetThemeBrush(ThemeBrushKind.SubtleFillSecondary),
-            pastOp: 0.26, futureOp: 0.50, pastScale: 0.84, futureScale: 0.86);
+        bool sidebarVisible = !_isMiniPlayer && !_isFullScreen && _lyricsStageLoaded
+            && LeftSidebarGrid.Visibility == Visibility.Visible && LyricsStage.Visibility == Visibility.Visible;
+        if (sidebarVisible)
+        {
+            ApplyListVisuals(
+                _lyricControls,
+                GetThemeBrush(ThemeBrushKind.SubtleFillSecondary),
+                pastOp: 0.26, futureOp: 0.50, pastScale: 0.84, futureScale: 0.86);
+        }
 
         void ScrollRowToCenter(ScrollView sv, Panel hostPanel, Button activeBtn)
         {
@@ -13731,7 +13462,7 @@ public sealed partial class MainWindow : Window
         }
 
         // Smooth native Composition ScrollView scroll centered on the active lyric line
-        if (_lyricsStageLoaded && active >= 0 && active < _lyricControls.Count && LyricsStage.Visibility == Visibility.Visible)
+        if (sidebarVisible && active >= 0 && active < _lyricControls.Count)
         {
             ScrollRowToCenter(LyricsScrollView, LyricsLinesPanel, _lyricControls[active].Button);
         }
@@ -13768,6 +13499,14 @@ public sealed partial class MainWindow : Window
     // ==================== UNIFIED TRANSPORT CONTROLS ====================
     private void PauseCurrent()
     {
+        if (_playbackStatus == "stopped") return;
+        if (_playbackStatus == "loading")
+        {
+            StopForRetry(_playbackAttempt?.Position ?? 0);
+            ReleaseWebAudio();
+            SavePlaybackSession();
+            return;
+        }
         if (_usePremiumWebAudio && _premiumWindow is not null)
         {
             if (_playbackStatus == "playing" && _premiumLastTick > 0)
@@ -13775,10 +13514,11 @@ public sealed partial class MainWindow : Window
                 double elapsed = (Stopwatch.GetTimestamp() - _premiumLastTick) / (double)Stopwatch.Frequency;
                 _premiumLastPos = Math.Clamp(_premiumLastPos + Math.Clamp(elapsed, 0, 1.0), 0, Math.Max(1, _durationSecs));
             }
+            _playbackAttempt?.Seek(_premiumLastPos, Environment.TickCount64);
             _premiumDesiredStatus = "paused";
             _premiumTransportLockUntilUtc = DateTime.UtcNow.AddMilliseconds(600);
             _playbackStatus = "paused";
-            UpdateTransportUi("paused", "", null);
+            UpdateTransportUi("paused", "");
             UpdateSmtcStatus("paused");
             _ = _premiumWindow.PauseAsync();
         }
@@ -13786,7 +13526,7 @@ public sealed partial class MainWindow : Window
         {
             CoreBridge.Pause();
             _playbackStatus = "paused";
-            UpdateTransportUi("paused", "", null);
+            UpdateTransportUi("paused", "");
             UpdateSmtcStatus("paused");
         }
         SavePlaybackSession();
@@ -13794,7 +13534,10 @@ public sealed partial class MainWindow : Window
 
     private void ResumeCurrent()
     {
-        if (_playbackStatus == "stopped" && _currentTrack is not null)
+        if (_currentTrack is null || _playbackStatus is "playing" or "loading") return;
+        if (_playbackAttempt is { } active)
+            active.Seek(active.Position, Environment.TickCount64);
+        if (_playbackStatus == "stopped")
         {
             _ = PlayTrackAsync(_currentTrack, resetQueue: false, startSecs: _restoredPendingSeekSecs, isResume: true);
             return;
@@ -13806,7 +13549,7 @@ public sealed partial class MainWindow : Window
             _premiumTransportLockUntilUtc = DateTime.UtcNow.AddMilliseconds(600);
             _premiumLastTick = Stopwatch.GetTimestamp();
             _playbackStatus = "playing";
-            UpdateTransportUi("playing", "", null);
+            UpdateTransportUi("playing", "");
             UpdateSmtcStatus("playing");
             _ = _premiumWindow.ResumeAsync();
         }
@@ -13814,7 +13557,7 @@ public sealed partial class MainWindow : Window
         {
             CoreBridge.Resume();
             _playbackStatus = "playing";
-            UpdateTransportUi("playing", "", null);
+            UpdateTransportUi("playing", "");
             UpdateSmtcStatus("playing");
         }
     }
@@ -13876,6 +13619,7 @@ public sealed partial class MainWindow : Window
             ? Math.Clamp(secs, 0, Math.Max(0, _durationSecs - 1.2))
             : Math.Max(0, secs);
 
+        _playbackAttempt?.Seek(safeSecs, Environment.TickCount64);
         ApplySeekPositionToUi(safeSecs);
 
         if (_usePremiumWebAudio && _premiumWindow is not null)
@@ -13935,9 +13679,8 @@ public sealed partial class MainWindow : Window
 
     private void PlayPauseButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_playbackStatus == "playing") PauseCurrent();
-        else if (_playbackStatus == "paused") ResumeCurrent();
-        else if (_currentTrack is not null) _ = PlayTrackAsync(_currentTrack, resetQueue: false, startSecs: _restoredPendingSeekSecs, isResume: true);
+        if (_playbackStatus is "playing" or "loading") PauseCurrent();
+        else ResumeCurrent();
     }
 
     private void NextButton_Click(object sender, RoutedEventArgs e) => PlayNextTrack();
@@ -14030,7 +13773,7 @@ public sealed partial class MainWindow : Window
 
     private void PlayPrevTrack()
     {
-        if (SeekSlider.Value > 3.0)
+        if ((_playbackAttempt?.Position ?? SeekSlider.Value) > 3.0)
         {
             SeekCurrent(0);
             SeekSlider.Value = 0;
